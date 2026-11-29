@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
+import com.kraat.lostfilmnewtv.data.model.preferKnownArtwork
 import com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer
 import com.kraat.lostfilmnewtv.playback.season.SeasonLoginRequired
 import kotlinx.coroutines.CancellationException
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -38,9 +41,10 @@ class SeriesGuideViewModel @Inject constructor(
     private var loadRequestToken = 0
     private var loadJob: Job? = null
 
-    fun onStart() {
+    fun onStart(initialPreview: ReleaseDetails? = null) {
         if (started) return
         started = true
+        initialPreview?.let(::showPreview)
         loadGuide()
     }
 
@@ -96,6 +100,17 @@ class SeriesGuideViewModel @Inject constructor(
     fun consumePlaylist() { _uiState.update { it.copy(seasonPlaylist = null) } }
     fun consumeLoginRequest() { _uiState.update { it.copy(requiresLogin = false) } }
 
+    private fun showPreview(preview: ReleaseDetails) {
+        _uiState.update {
+            it.copy(
+                title = preview.titleRu,
+                posterUrl = preview.posterUrl,
+                tmdbRating = preview.tmdbRating,
+                catalogPreviewUrl = preview.catalogPreviewUrl,
+            )
+        }
+    }
+
     private fun loadGuide() {
         val detailsUrl = savedStateHandle.get<String>(AppDestination.SeriesGuide.detailsUrlArg).orEmpty()
         val requestToken = ++loadRequestToken
@@ -103,25 +118,36 @@ class SeriesGuideViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
         loadJob = viewModelScope.launch(ioDispatcher) {
-            when (val result = repository.loadSeriesGuide(detailsUrl)) {
-                is SeriesGuideResult.Success -> {
-                    if (loadRequestToken != requestToken) return@launch
-                    _uiState.value = SeriesGuideUiState(
-                        title = result.guide.seriesTitleRu,
-                        seriesUrl = result.guide.seriesUrl,
-                        isFavorite = result.guide.isFavorite,
-                        posterUrl = result.guide.posterUrl,
-                        trailerUrl = result.guide.trailerUrl,
-                        tmdbRating = result.guide.tmdbRating,
-                        seasons = result.guide.seasons,
-                        selectedEpisodeDetailsUrl = result.guide.selectedEpisodeDetailsUrl,
-                        isLoading = false,
-                        errorMessage = null,
-                    )
-                }
-                is SeriesGuideResult.Error -> {
-                    if (loadRequestToken != requestToken) return@launch
-                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+            if (_uiState.value.title.isBlank()) {
+                val preview = repository.restoreCardPreview(detailsUrl)
+                if (loadRequestToken != requestToken) return@launch
+                preview?.let(::showPreview)
+            }
+            var guideDisplayed = false
+            repository.observeSeriesGuide(detailsUrl).collect { result ->
+                if (loadRequestToken != requestToken) return@collect
+                when (result) {
+                    is SeriesGuideResult.Success -> {
+                        val guide = result.guide
+                        _uiState.update { previous ->
+                            val listed = if (guideDisplayed) previous else SeriesGuideUiState(
+                                title = guide.seriesTitleRu,
+                                seriesUrl = guide.seriesUrl,
+                                isFavorite = guide.isFavorite,
+                                trailerUrl = guide.trailerUrl,
+                                seasons = guide.seasons,
+                                selectedEpisodeDetailsUrl = guide.selectedEpisodeDetailsUrl,
+                            )
+                            listed.copy(
+                                posterUrl = guide.posterUrl.preferKnownArtwork(previous.posterUrl),
+                                catalogPreviewUrl = previous.catalogPreviewUrl,
+                                tmdbRating = guide.tmdbRating ?: previous.tmdbRating,
+                            )
+                        }
+                        guideDisplayed = true
+                    }
+                    is SeriesGuideResult.Error ->
+                        _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
                 }
             }
         }

@@ -822,6 +822,40 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun seriesEpisodesCanRenderBeforeArtworkLookupAndBothPagesLoadTogether() = runTest {
+        val root = "https://www.lostfilm.today/series/Ted/"
+        val pagesStarted = mutableSetOf<String>()
+        val bothStarted = CompletableDeferred<Unit>()
+        var artworkRequests = 0
+        val repository = createRepository(
+            pageHandler = { fixture("new-page-1.html") },
+            detailsHandler = { url ->
+                pagesStarted += url
+                if (pagesStarted.size == 2) bothStarted.complete(Unit)
+                bothStarted.await()
+                fixture("series-guide-ted-seasons.html")
+            },
+            tmdbResolver = object : TmdbPosterResolver {
+                override suspend fun resolve(
+                    detailsUrl: String,
+                    titleRu: String,
+                    kind: ReleaseKind,
+                    originalReleaseYear: Int?,
+                ): TmdbImageUrls? {
+                    artworkRequests++
+                    return null
+                }
+            },
+        )
+
+        val first = withTimeoutOrNull(1_000) { repository.observeSeriesGuide(root).first() } as? SeriesGuideResult.Success
+        assertNotNull(first)
+        assertTrue(first!!.guide.seasons.isNotEmpty())
+        assertEquals(setOf(root, "${root}seasons"), pagesStarted)
+        assertEquals(0, artworkRequests)
+    }
+
+    @Test
     fun loadSeriesGuide_returnsError_whenSeasonsPageFails() = runTest {
         val repository = createRepository(
             pageHandler = { fixture("new-page-1.html") },

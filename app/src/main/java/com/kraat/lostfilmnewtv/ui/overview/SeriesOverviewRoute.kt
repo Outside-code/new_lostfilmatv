@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.episodeAndPositionLabel
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
@@ -15,6 +16,7 @@ fun SeriesOverviewRoute(
     playbackHistory: List<PlaybackHistoryEntry> = emptyList(),
     isResumingEpisode: Boolean = false,
     onResumeEpisode: (PlaybackHistoryEntry) -> Unit = {},
+    initialPreview: ReleaseDetails? = null,
 ) {
     val viewModel: SeriesOverviewViewModel = hiltViewModel()
     val state = viewModel.uiState.collectAsStateWithLifecycle()
@@ -23,7 +25,7 @@ fun SeriesOverviewRoute(
     }
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) { viewModel.onStart() }
+    LaunchedEffect(Unit) { viewModel.onStart(initialPreview) }
 
     SeriesOverviewScreen(
         state = state.value,

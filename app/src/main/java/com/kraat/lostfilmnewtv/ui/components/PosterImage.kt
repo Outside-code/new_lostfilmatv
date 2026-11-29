@@ -15,15 +15,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -37,6 +41,8 @@ fun PosterImage(
     alpha: Float = 1f,
     catalogPreviewUrl: String? = null,
     placeholderTitle: String? = null,
+    cachedThumbnail: ImageRequest? = null,
+    catalogPreviewBottomPadding: Dp = 42.dp,
 ) {
     val effectiveModel = when (model) {
         is String -> model.takeIf { it.isNotBlank() }
@@ -65,8 +71,17 @@ fun PosterImage(
                 AsyncImage(
                     model = catalogPreviewUrl,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(bottom = 42.dp),
+                    modifier = Modifier.fillMaxSize().padding(bottom = catalogPreviewBottomPadding),
                     contentScale = ContentScale.Fit,
+                )
+            }
+            if (cachedThumbnail != null) {
+                AsyncImage(
+                    model = cachedThumbnail,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = contentScale,
+                    alpha = alpha,
                 )
             }
         }
@@ -89,6 +104,52 @@ fun PosterImage(
             )
         }
     }
+}
+
+@Composable
+internal fun DetailPosterImage(
+    url: String?,
+    widthPx: Int,
+    heightPx: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    alpha: Float = 1f,
+    catalogPreviewUrl: String? = null,
+) {
+    val context = LocalContext.current
+    val catalogRequestFactory = rememberPosterRequestFactory()
+    val thumbnail = remember(url, catalogRequestFactory) {
+        url?.takeIf(String::isNotBlank)?.let(catalogRequestFactory)
+    }
+    val fullPoster = remember(context, url, widthPx, heightPx, thumbnail) {
+        url?.takeIf(String::isNotBlank)?.let { source ->
+            val catalogUrl = thumbnail?.data as? String ?: source
+            val imageUrl = if (widthPx <= TmdbImageFallbackInterceptor.imageWidth(catalogUrl)) catalogUrl else source
+            ImageRequest.Builder(context)
+                .data(imageUrl)
+                .size(widthPx, heightPx)
+                .placeholderMemoryCacheKey(TmdbImageFallbackInterceptor.directImageUrl(catalogUrl))
+                .build()
+        }
+    }
+    val cachedThumbnail = remember(thumbnail, fullPoster) {
+        thumbnail?.takeIf { it.data != fullPoster?.data }
+            ?.newBuilder()
+            ?.networkCachePolicy(CachePolicy.DISABLED)
+            ?.build()
+    }
+
+    PosterImage(
+        model = fullPoster,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = contentScale,
+        alpha = alpha,
+        catalogPreviewUrl = catalogPreviewUrl,
+        cachedThumbnail = cachedThumbnail,
+        catalogPreviewBottomPadding = 0.dp,
+    )
 }
 
 @Composable

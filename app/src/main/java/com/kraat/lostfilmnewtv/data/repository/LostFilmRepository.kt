@@ -108,13 +108,21 @@ interface LostFilmRepository {
     suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult =
         loadDetails(detailsUrl)
 
+    suspend fun restoreCardPreview(detailsUrl: String): ReleaseDetails? = null
+
+    suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails = details
+
     suspend fun refreshDetailsExtras(details: ReleaseDetails): DetailsResult =
         DetailsResult.Success(details = details, isStale = false)
 
     suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult
 
+    fun observeSeriesGuide(detailsUrl: String): Flow<SeriesGuideResult> = flow { emit(loadSeriesGuide(detailsUrl)) }
+
     suspend fun loadSeriesOverview(detailsUrl: String): SeriesOverviewResult =
         SeriesOverviewResult.Error("Обзор недоступен")
+
+    fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> = flow { emit(loadSeriesOverview(detailsUrl)) }
 
     suspend fun loadSeriesTrailer(detailsUrl: String): String? = null
 

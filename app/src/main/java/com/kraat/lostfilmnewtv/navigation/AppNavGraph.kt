@@ -24,12 +24,14 @@ import com.kraat.lostfilmnewtv.playback.history.ContinueWatchingResult
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
 import com.kraat.lostfilmnewtv.playback.history.prepareEpisodeResume
+import com.kraat.lostfilmnewtv.playback.history.releaseKey
 import com.kraat.lostfilmnewtv.playback.history.toPlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.season.SeasonPlayerActivity
 import com.kraat.lostfilmnewtv.playback.season.openSeriesTrailer
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
+import com.kraat.lostfilmnewtv.data.model.toCardPreview
 import com.kraat.lostfilmnewtv.ui.details.DetailsTorrentRowUiModel
 import com.kraat.lostfilmnewtv.ui.auth.AuthScreen
 import com.kraat.lostfilmnewtv.ui.auth.AuthUiState
@@ -91,6 +93,10 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
     val historyStore = appGraphEntryPoint.playbackHistoryStore()
     var isContinuingWatching by remember { mutableStateOf(false) }
     var pendingBackupUri by remember(backupUri) { mutableStateOf(backupUri) }
+    var cardPreview by remember { mutableStateOf<ReleaseDetails?>(null) }
+
+    fun previewFor(url: String?): ReleaseDetails? =
+        cardPreview?.takeIf { url?.releaseKey() == it.detailsUrl.releaseKey() }
 
     LaunchedEffect(backupUri) {
         if (backupUri != null) {
@@ -216,11 +222,14 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                 onCatalogSortChanged = homeViewModel::onCatalogSortChanged,
                 onSeriesStatusChanged = homeViewModel::onSeriesStatusChanged,
                 onOpenDetails = { url ->
+                    cardPreview = state.modeData(state.selectedMode).items
+                        .firstOrNull { it.detailsUrl == url }?.toCardPreview()
                     homeViewModel.onNavItemSelected(NavItem.HOME)
                     navController.navigate(AppDestination.Details.createRoute(url, isAuthenticated))
                 },
-                onOpenSeriesOverview = { url -> navController.navigate(AppDestination.SeriesOverview.createRoute(url)) },
                 onOpenSeriesGuide = { url ->
+                    cardPreview = state.modeData(state.selectedMode).items
+                        .firstOrNull { it.detailsUrl == url }?.toCardPreview()
                     homeViewModel.onNavItemSelected(NavItem.HOME)
                     navController.navigate(AppDestination.SeriesGuide.createRoute(url))
                 },
@@ -357,6 +366,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             )
             DetailsRoute(
                 detailsUrl = detailsUrl,
+                initialPreview = previewFor(detailsUrl),
                 isAuthenticated = isAuthenticated,
                 preferredPlaybackQuality = appGraphEntryPoint.playbackPreferencesStore().readDefaultQuality(),
                 watchedMarkingMode = appGraphEntryPoint.playbackPreferencesStore().readWatchedMarkingMode(),
@@ -386,10 +396,11 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             arguments = listOf(
                 navArgument(AppDestination.SeriesOverview.detailsUrlArg) { type = NavType.StringType },
             ),
-        ) {
+        ) { entry ->
             val history by historyStore.entries.collectAsStateWithLifecycle()
             val routeScope = rememberCoroutineScope()
             SeriesOverviewRoute(
+                initialPreview = previewFor(entry.arguments?.getString(AppDestination.SeriesOverview.detailsUrlArg)),
                 playbackHistory = history,
                 isResumingEpisode = isContinuingWatching,
                 onResumeEpisode = { entry -> routeScope.launch { resumeWatching(entry) } },
@@ -402,8 +413,10 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             arguments = listOf(
                 navArgument(AppDestination.MovieOverview.detailsUrlArg) { type = NavType.StringType },
             ),
-        ) {
-            MovieOverviewRoute()
+        ) { entry ->
+            MovieOverviewRoute(
+                initialPreview = previewFor(entry.arguments?.getString(AppDestination.MovieOverview.detailsUrlArg)),
+            )
         }
 
         // ── Series Guide ──────────────────────────────────────────────────────
@@ -412,10 +425,11 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             arguments = listOf(
                 navArgument(AppDestination.SeriesGuide.detailsUrlArg) { type = NavType.StringType },
             ),
-        ) {
+        ) { entry ->
             val history by historyStore.entries.collectAsStateWithLifecycle()
             val routeScope = rememberCoroutineScope()
             SeriesGuideRoute(
+                initialPreview = previewFor(entry.arguments?.getString(AppDestination.SeriesGuide.detailsUrlArg)),
                 playbackHistory = history,
                 isResumingEpisode = isContinuingWatching,
                 onResumeEpisode = { entry -> routeScope.launch { resumeWatching(entry) } },
@@ -432,6 +446,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         composable(AppDestination.Search.route) {
             SearchRoute(
                 onOpenItem = { item ->
+                    cardPreview = item.toCardPreview()
                     when (item.kind) {
                         com.kraat.lostfilmnewtv.data.model.ReleaseKind.SERIES -> {
                             navController.navigate(AppDestination.SeriesGuide.createRoute(item.targetUrl))

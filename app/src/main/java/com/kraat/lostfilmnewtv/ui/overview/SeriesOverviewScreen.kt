@@ -40,7 +40,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
-import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.SeriesOverview
 import com.kraat.lostfilmnewtv.playback.season.isYouTubeTrailer
-import com.kraat.lostfilmnewtv.ui.components.PosterImage
+import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
 import com.kraat.lostfilmnewtv.ui.components.ShimmerSkeletonBox
 import com.kraat.lostfilmnewtv.ui.components.rememberShimmerSkeletonBrush
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
@@ -270,7 +268,6 @@ private fun OverviewContent(
     onResumeEpisode: () -> Unit,
 ) {
     val safeOverview = overview ?: return
-    val context = LocalContext.current
     val density = LocalDensity.current
     val posterWidthPx = with(density) { 175.dp.toPx().roundToInt().coerceAtLeast(1) }
     val posterHeightPx = with(density) { 252.dp.toPx().roundToInt().coerceAtLeast(1) }
@@ -367,26 +364,14 @@ private fun OverviewContent(
                         .background(DetailsSurfaceSoft)
                         .border(1.dp, DetailsBorderDefault, RoundedCornerShape(24.dp)),
                 ) {
-                    if (!safeOverview.posterUrl.isNullOrBlank()) {
-                        val request = remember(context, safeOverview.posterUrl, posterWidthPx, posterHeightPx) {
-                            ImageRequest.Builder(context)
-                                .data(safeOverview.posterUrl)
-                                .size(posterWidthPx, posterHeightPx)
-                                .build()
-                        }
-                        PosterImage(
-                            model = request,
-                            contentDescription = safeOverview.titleRu,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        PosterImage(
-                            model = null,
-                            contentDescription = safeOverview.titleRu,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    DetailPosterImage(
+                        url = safeOverview.posterUrl,
+                        widthPx = posterWidthPx,
+                        heightPx = posterHeightPx,
+                        contentDescription = safeOverview.titleRu,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
 
                 Column(

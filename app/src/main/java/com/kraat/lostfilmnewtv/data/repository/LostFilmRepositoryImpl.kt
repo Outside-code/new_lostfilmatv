@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
+import com.kraat.lostfilmnewtv.data.model.toCardPreview
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -450,6 +452,28 @@ class LostFilmRepositoryImpl(
         }
     }
 
+    override suspend fun restoreCardPreview(detailsUrl: String): ReleaseDetails? {
+        val url = resolveUrl(detailsUrl)
+        return releaseDao.getReleaseDetails(url)?.toModel()?.copy(
+            torrentLinks = emptyList(),
+            playEpisodeId = null,
+            favoriteTargetId = null,
+            favoriteTargetKind = null,
+            isFavorite = null,
+        )
+            ?: releaseDao.getSummary(url)?.toModel()?.toCardPreview()
+    }
+
+    override suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails {
+        if (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview()) {
+            return details
+        }
+        return TmdbPosterEnricher.enrichDetails(
+            details,
+            resolveCardArtwork(details.detailsUrl, details.titleRu, details.kind, details.originalReleaseYear),
+        )
+    }
+
     override suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult {
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         cleanupExpiredDataIfNeeded()
@@ -552,63 +576,78 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult {
+    override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult = observeSeriesGuide(detailsUrl).last()
+
+    override fun observeSeriesGuide(detailsUrl: String): Flow<SeriesGuideResult> = flow {
+        val result = loadSeriesGuideContent(detailsUrl)
+        emit(result)
+        if (result !is SeriesGuideResult.Success) return@flow
+        val guide = result.guide
+        if (!guide.posterUrl.isNullOrBlank() && guide.tmdbRating != null) return@flow
+        val artwork = resolveCardArtwork(resolveUrl(detailsUrl), guide.seriesTitleRu, ReleaseKind.SERIES) ?: return@flow
+        val enriched = guide.copy(
+            posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: guide.posterUrl,
+            tmdbRating = artwork.rating ?: guide.tmdbRating,
+        )
+        if (enriched != guide) emit(SeriesGuideResult.Success(enriched))
+    }
+
+    private suspend fun loadSeriesGuideContent(detailsUrl: String): SeriesGuideResult {
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         val seriesRootUrl = seriesRootUrl(normalizedDetailsUrl)
             ?: return SeriesGuideResult.Error("Гид по сериям недоступен")
         val seasonsUrl = "${seriesRootUrl.trimEnd('/')}/seasons"
 
         return try {
-            val seriesRootHtml = httpClient.fetchDetails(seriesRootUrl)
-            val seasonsHtml = httpClient.fetchDetails(seasonsUrl)
-            val watchedEpisodeIdsFromSeriesRoot = seasonEpisodesParser.parseWatchedEpisodeIdsFromPage(seriesRootHtml)
-            val watchedEpisodeIdsFromMarks = if (hasAuthenticatedSession()) {
-                seasonEpisodesParser.parseSerialId(seasonsHtml)
-                    ?.let { serialId ->
-                        try {
-                            seasonEpisodesParser.parseWatchedEpisodeIds(
-                                httpClient.fetchSeasonWatchedEpisodeMarks(
-                                    refererUrl = seasonsUrl,
-                                    serialId = serialId,
-                                ),
-                            )
-                        } catch (e: IOException) {
-                            Log.w(TAG, "Failed to fetch watched marks for series guide", e)
-                            emptySet()
+            coroutineScope {
+                val rootRequest = async { httpClient.fetchDetails(seriesRootUrl) }
+                val seasonsRequest = async { httpClient.fetchDetails(seasonsUrl) }
+                val seasonsHtml = seasonsRequest.await()
+                val seriesRootHtml = rootRequest.await()
+                val watchedEpisodeIdsFromSeriesRoot = seasonEpisodesParser.parseWatchedEpisodeIdsFromPage(seriesRootHtml)
+                val watchedEpisodeIdsFromMarks = if (hasAuthenticatedSession()) {
+                    seasonEpisodesParser.parseSerialId(seasonsHtml)
+                        ?.let { serialId ->
+                            try {
+                                seasonEpisodesParser.parseWatchedEpisodeIds(
+                                    httpClient.fetchSeasonWatchedEpisodeMarks(
+                                        refererUrl = seasonsUrl,
+                                        serialId = serialId,
+                                    ),
+                                )
+                            } catch (e: IOException) {
+                                Log.w(TAG, "Failed to fetch watched marks for series guide", e)
+                                emptySet()
+                            }
                         }
-                    }
-                    .orEmpty()
-            } else {
-                emptySet()
-            }
-            val guideDocument = Jsoup.parse(seasonsHtml, BASE_URL)
-            val seriesTitleRu = guideDocument.selectFirst(".title-block .title-ru, h1.title-ru, h1")
-                .textOrEmpty()
-                .ifBlank { fallbackSeriesTitle(seriesRootUrl) }
+                        .orEmpty()
+                } else {
+                    emptySet()
+                }
+                val guideDocument = Jsoup.parse(seasonsHtml, BASE_URL)
+                val seriesTitleRu = guideDocument.selectFirst(".title-block .title-ru, h1.title-ru, h1")
+                    .textOrEmpty()
+                    .ifBlank { fallbackSeriesTitle(seriesRootUrl) }
 
-            val tmdbUrls = tmdbResolver.resolve(
-                detailsUrl = normalizedDetailsUrl,
-                titleRu = seriesTitleRu,
-                kind = ReleaseKind.SERIES,
-            )
-            val posterUrl = tmdbUrls?.posterUrl?.takeIf { it.isNotBlank() }.orEmpty()
+                val tmdbUrls = catalogPosterIndex?.entry(seriesRootUrl, null)?.artwork()
 
-            SeriesGuideResult.Success(
-                guide = SeriesGuide(
-                    seriesTitleRu = seriesTitleRu,
-                    seriesUrl = seriesRootUrl,
-                    isFavorite = detailsParser.parseFavoriteMetadata(seriesRootHtml)?.isFavorite,
-                    trailerUrl = Jsoup.parse(seriesRootHtml).seriesTrailerUrl()
-                        ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
-                    tmdbRating = tmdbUrls?.rating,
-                    posterUrl = posterUrl,
-                    selectedEpisodeDetailsUrl = normalizedDetailsUrl,
-                    seasons = seasonEpisodesParser.parseGuide(
-                        html = seasonsHtml,
-                        watchedEpisodeIds = watchedEpisodeIdsFromSeriesRoot + watchedEpisodeIdsFromMarks,
+                SeriesGuideResult.Success(
+                    guide = SeriesGuide(
+                        seriesTitleRu = seriesTitleRu,
+                        seriesUrl = seriesRootUrl,
+                        isFavorite = detailsParser.parseFavoriteMetadata(seriesRootHtml)?.isFavorite,
+                        trailerUrl = Jsoup.parse(seriesRootHtml).seriesTrailerUrl()
+                            ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
+                        tmdbRating = tmdbUrls?.rating,
+                        posterUrl = tmdbUrls?.posterUrl.orEmpty(),
+                        selectedEpisodeDetailsUrl = normalizedDetailsUrl,
+                        seasons = seasonEpisodesParser.parseGuide(
+                            html = seasonsHtml,
+                            watchedEpisodeIds = watchedEpisodeIdsFromSeriesRoot + watchedEpisodeIdsFromMarks,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -616,7 +655,27 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override suspend fun loadSeriesOverview(detailsUrl: String): SeriesOverviewResult {
+    override suspend fun loadSeriesOverview(detailsUrl: String): SeriesOverviewResult = observeSeriesOverview(detailsUrl).last()
+
+    override fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> = flow {
+        val result = loadSeriesOverviewContent(detailsUrl)
+        emit(result)
+        if (result !is SeriesOverviewResult.Success) return@flow
+        val overview = result.overview
+        if (!overview.posterUrl.isNullOrBlank() && !overview.backdropUrl.isNullOrBlank() &&
+            !overview.descriptionRu.isNullOrBlank() && overview.tmdbRating != null
+        ) return@flow
+        val artwork = resolveCardArtwork(resolveUrl(detailsUrl), overview.titleRu, ReleaseKind.SERIES) ?: return@flow
+        val enriched = overview.copy(
+            posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: overview.posterUrl,
+            backdropUrl = artwork.backdropUrl.takeIf(String::isNotBlank) ?: overview.backdropUrl,
+            tmdbRating = artwork.rating ?: overview.tmdbRating,
+            descriptionRu = overview.descriptionRu ?: artwork.seriesOverviewRu?.takeIf(String::isNotBlank),
+        )
+        if (enriched != overview) emit(SeriesOverviewResult.Success(enriched))
+    }
+
+    private suspend fun loadSeriesOverviewContent(detailsUrl: String): SeriesOverviewResult {
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         val seriesRootUrl = seriesRootUrl(normalizedDetailsUrl)
             ?: return SeriesOverviewResult.Error("Обзор недоступен")
@@ -629,19 +688,13 @@ class LostFilmRepositoryImpl(
                     seriesUrl = seriesRootUrl,
                 )
             }
-            val tmdbUrls = tmdbResolver.resolve(
-                detailsUrl = normalizedDetailsUrl,
-                titleRu = parsedOverview.titleRu,
-                kind = ReleaseKind.SERIES,
-            )
+            val tmdbUrls = catalogPosterIndex?.entry(seriesRootUrl, null)?.artwork()
 
             SeriesOverviewResult.Success(
                 overview = parsedOverview.copy(
                     posterUrl = tmdbUrls?.posterUrl?.takeIf { it.isNotBlank() },
                     backdropUrl = tmdbUrls?.backdropUrl?.takeIf { it.isNotBlank() } ?: parsedOverview.backdropUrl,
                     tmdbRating = tmdbUrls?.rating?.takeIf { it.isNotBlank() } ?: parsedOverview.tmdbRating,
-                    descriptionRu = parsedOverview.descriptionRu
-                        ?: tmdbUrls?.seriesOverviewRu?.takeIf { it.isNotBlank() },
                     trailerUrl = parsedOverview.trailerUrl ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
                 ),
             )
@@ -650,6 +703,20 @@ class LostFilmRepositoryImpl(
         } catch (exception: Exception) {
             SeriesOverviewResult.Error(exception.message ?: "Не удалось загрузить обзор")
         }
+    }
+
+    private suspend fun resolveCardArtwork(
+        detailsUrl: String,
+        title: String,
+        kind: ReleaseKind,
+        year: Int? = null,
+    ): com.kraat.lostfilmnewtv.data.model.TmdbImageUrls? = try {
+        tmdbResolver.resolve(detailsUrl, title, kind, year)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "Failed to enrich card artwork", error)
+        null
     }
 
     override suspend fun loadSeriesTrailer(detailsUrl: String): String? {

@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
+import com.kraat.lostfilmnewtv.data.model.withCardPreview
 import com.kraat.lostfilmnewtv.data.repository.DetailsResult
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.navigation.AppDestination
@@ -32,9 +34,10 @@ class MovieOverviewViewModel @Inject constructor(
     private var loadRequestToken = 0
     private var loadJob: Job? = null
 
-    fun onStart() {
+    fun onStart(initialPreview: ReleaseDetails? = null) {
         if (started) return
         started = true
+        if (initialPreview != null) _uiState.update { it.copy(details = initialPreview) }
         loadOverview()
     }
 
@@ -47,7 +50,12 @@ class MovieOverviewViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
         loadJob = viewModelScope.launch(ioDispatcher) {
-            when (val result = repository.loadDetails(detailsUrl)) {
+            if (_uiState.value.details == null) {
+                val preview = repository.restoreCardPreview(detailsUrl)
+                if (loadRequestToken != requestToken) return@launch
+                if (preview?.kind == ReleaseKind.MOVIE) _uiState.update { it.copy(details = preview) }
+            }
+            when (val result = repository.loadDetailsPreview(detailsUrl)) {
                 is DetailsResult.Success -> {
                     if (loadRequestToken != requestToken) return@launch
                     if (result.details.kind != ReleaseKind.MOVIE) {
@@ -55,14 +63,17 @@ class MovieOverviewViewModel @Inject constructor(
                         return@launch
                     }
                     _uiState.value = MovieOverviewUiState(
-                        details = result.details,
+                        details = result.details.withCardPreview(_uiState.value.details),
                         isLoading = false,
                         errorMessage = null,
                     )
+                    val enriched = repository.enrichCardArtwork(result.details)
+                    if (loadRequestToken != requestToken) return@launch
+                    _uiState.update { it.copy(details = enriched.withCardPreview(it.details)) }
                 }
                 is DetailsResult.Error -> {
                     if (loadRequestToken != requestToken) return@launch
-                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    _uiState.update { it.copy(details = null, isLoading = false, errorMessage = result.message) }
                 }
             }
         }

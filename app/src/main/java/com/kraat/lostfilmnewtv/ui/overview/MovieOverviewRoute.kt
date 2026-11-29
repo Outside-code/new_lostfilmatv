@@ -4,13 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 
 @Composable
-fun MovieOverviewRoute() {
+fun MovieOverviewRoute(initialPreview: ReleaseDetails? = null) {
     val viewModel: MovieOverviewViewModel = hiltViewModel()
     val state = viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) { viewModel.onStart() }
+    LaunchedEffect(Unit) { viewModel.onStart(initialPreview) }
 
     MovieOverviewScreen(
         state = state.value,

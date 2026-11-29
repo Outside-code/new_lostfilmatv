@@ -28,6 +28,34 @@ class DetailsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
     @Test
+    fun knownMoviePosterAndDescriptionAreVisibleWhileDetailsRequestIsBlocked() = runTest(dispatcher) {
+        val poster = "https://image.tmdb.org/t/p/w780/known-poster.jpg"
+        val seed = details(ReleaseKind.MOVIE, "Фильм", null, null, "").copy(
+            posterUrl = poster,
+            movieOverviewRu = "Описание из каталога",
+        )
+        val gate = CompletableDeferred<Unit>()
+        val result = DetailsResult.Success(seed.copy(posterUrl = "", movieOverviewRu = null), false)
+        val repository = PreviewThenExtrasRepository(result, CompletableDeferred(result), gate)
+        val viewModel = DetailsViewModel(
+            repository,
+            repository,
+            SavedStateHandle(mapOf(AppDestination.Details.detailsUrlArg to seed.detailsUrl)),
+            dispatcher,
+        )
+
+        viewModel.onStart(seed)
+        runCurrent()
+        assertEquals(true, viewModel.uiState.value.isLoading)
+        assertEquals(poster, viewModel.uiState.value.details?.posterUrl)
+        assertEquals("Описание из каталога", viewModel.uiState.value.details?.movieOverviewRu)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.isLoading)
+        assertEquals(poster, viewModel.uiState.value.details?.posterUrl)
+    }
+
+    @Test
     fun seriesDetails_showSeasonEpisodeAndRuDate() = runTest(dispatcher) {
         val repository = FakeDetailsRepository(
             detailsResult = DetailsResult.Success(
@@ -529,6 +557,7 @@ class DetailsViewModelTest {
 private class PreviewThenExtrasRepository(
     private val previewResult: DetailsResult,
     private val extrasResult: CompletableDeferred<DetailsResult>,
+    private val previewGate: CompletableDeferred<Unit>? = null,
 ) : LostFilmRepository, FavoritesRepository {
     override fun observeFavoriteReleases(pageNumber: Int): Flow<FavoriteReleasesResult> = flow { emit(FavoriteReleasesResult.Unavailable()) }
     override suspend fun loadFavoriteSeries(): FavoriteSeriesResult = FavoriteSeriesResult.Unavailable()
@@ -539,7 +568,10 @@ private class PreviewThenExtrasRepository(
 
     override suspend fun loadDetails(detailsUrl: String): DetailsResult = previewResult
 
-    override suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult = previewResult
+    override suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult {
+        previewGate?.await()
+        return previewResult
+    }
 
     override suspend fun refreshDetailsExtras(details: ReleaseDetails): DetailsResult = extrasResult.await()
 

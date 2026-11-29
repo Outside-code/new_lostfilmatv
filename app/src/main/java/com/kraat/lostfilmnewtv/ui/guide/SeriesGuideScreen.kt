@@ -40,8 +40,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -50,8 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.request.ImageRequest
-import com.kraat.lostfilmnewtv.ui.components.PosterImage
+import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
 import com.kraat.lostfilmnewtv.ui.components.PosterRatingBadge
 import com.kraat.lostfilmnewtv.ui.components.tmdbPosterRating
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
@@ -101,11 +98,12 @@ fun SeriesGuideScreen(
     ) {
         when {
             state.isLoading && state.seasons.isEmpty() -> {
-                GuideLoadingState()
+                GuideLoadingState(state)
             }
 
             state.errorMessage != null -> {
                 GuideErrorState(
+                    state = state,
                     message = state.errorMessage,
                     onRetry = onRetry,
                 )
@@ -113,6 +111,7 @@ fun SeriesGuideScreen(
 
             state.seasons.isEmpty() -> {
                 GuideEmptyState(
+                    state = state,
                     onRetry = onRetry,
                     trailerLabel = trailerLabel,
                     onTrailerClick = onTrailerClick,
@@ -146,7 +145,7 @@ fun SeriesGuideScreen(
 }
 
 @Composable
-private fun GuideLoadingState() {
+private fun GuideLoadingState(state: SeriesGuideUiState) {
     val shimmerBrush = rememberShimmerSkeletonBrush(
         label = "guideSkeleton",
         baseColor = DetailsSurfaceSoft,
@@ -167,7 +166,9 @@ private fun GuideLoadingState() {
             .testTag("series-guide-loading"),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(
+        if (state.title.isNotBlank()) {
+            GuideHeroSection(state.title, state.posterUrl, state.catalogPreviewUrl, state.tmdbRating, emptyList())
+        } else Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -224,6 +225,7 @@ private fun GuideLoadingState() {
 
 @Composable
 private fun GuideErrorState(
+    state: SeriesGuideUiState,
     message: String,
     onRetry: () -> Unit,
 ) {
@@ -234,10 +236,7 @@ private fun GuideErrorState(
         runCatching { retryRequester.requestFocus() }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
+    GuideStatusLayout(state) {
         GuideCenteredStatePanel {
             Text(
                 text = message,
@@ -257,6 +256,7 @@ private fun GuideErrorState(
 
 @Composable
 private fun GuideEmptyState(
+    state: SeriesGuideUiState,
     onRetry: () -> Unit,
     trailerLabel: String?,
     onTrailerClick: () -> Unit,
@@ -271,10 +271,7 @@ private fun GuideEmptyState(
         runCatching { retryRequester.requestFocus() }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
+    GuideStatusLayout(state) {
         GuideCenteredStatePanel {
             Text(
                 text = "Список серий пока недоступен",
@@ -294,6 +291,21 @@ private fun GuideEmptyState(
             if (resumeEpisodeLabel != null) {
                 GuideResumeButton(resumeEpisodeLabel, isResumingEpisode, onResumeEpisode)
             }
+        }
+    }
+}
+
+@Composable
+private fun GuideStatusLayout(state: SeriesGuideUiState, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(start = 48.dp, top = 24.dp, end = 48.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (state.title.isNotBlank()) {
+            GuideHeroSection(state.title, state.posterUrl, state.catalogPreviewUrl, state.tmdbRating, emptyList())
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }
@@ -360,7 +372,7 @@ private fun GuideContent(
             .padding(start = 48.dp, top = 24.dp, end = 48.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        GuideHeroSection(title, posterUrl, actions.tmdbRating, seasons)
+        GuideHeroSection(title, posterUrl, actions.catalogPreviewUrl, actions.tmdbRating, seasons)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (resumeEpisodeLabel != null) {
@@ -474,10 +486,10 @@ private fun GuideTrailerButton(label: String, onClick: () -> Unit) {
 private fun GuideHeroSection(
     title: String,
     posterUrl: String?,
+    catalogPreviewUrl: String?,
     rating: String?,
     seasons: List<SeriesGuideSeason>,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val posterWidthPx = with(density) { 104.dp.toPx().roundToInt().coerceAtLeast(1) }
     val posterHeightPx = with(density) { 150.dp.toPx().roundToInt().coerceAtLeast(1) }
@@ -499,29 +511,17 @@ private fun GuideHeroSection(
                 )
                 .border(1.dp, DetailsBorderDefault.copy(alpha = 0.72f), RoundedCornerShape(18.dp)),
         ) {
-            if (!posterUrl.isNullOrBlank()) {
-                val request = remember(context, posterUrl, posterWidthPx, posterHeightPx) {
-                    ImageRequest.Builder(context)
-                        .data(posterUrl)
-                        .size(posterWidthPx, posterHeightPx)
-                        .build()
-                }
-                PosterImage(
-                    model = request,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    alpha = 0.94f,
-                )
-                tmdbPosterRating(rating, posterUrl)?.let { value ->
-                    PosterRatingBadge(value, Modifier.align(Alignment.TopEnd))
-                }
-            } else {
-                PosterImage(
-                    model = null,
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            DetailPosterImage(
+                url = posterUrl,
+                widthPx = posterWidthPx,
+                heightPx = posterHeightPx,
+                contentDescription = title,
+                catalogPreviewUrl = catalogPreviewUrl,
+                modifier = Modifier.fillMaxSize(),
+                alpha = 0.94f,
+            )
+            tmdbPosterRating(rating, posterUrl.orEmpty())?.let { value ->
+                PosterRatingBadge(value, Modifier.align(Alignment.TopEnd))
             }
         }
 
@@ -539,8 +539,10 @@ private fun GuideHeroSection(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GuideInfoChip("Гид по сериям")
-                GuideInfoChip("${seasons.size} сезонов")
-                GuideInfoChip("$episodesCount серий")
+                if (seasons.isNotEmpty()) {
+                    GuideInfoChip("${seasons.size} сезонов")
+                    GuideInfoChip("$episodesCount серий")
+                }
             }
         }
     }

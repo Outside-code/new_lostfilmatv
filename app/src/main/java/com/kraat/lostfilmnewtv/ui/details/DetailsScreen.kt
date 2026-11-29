@@ -60,8 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
-import coil.request.ImageRequest
-import com.kraat.lostfilmnewtv.ui.components.PosterImage
+import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
 import com.kraat.lostfilmnewtv.ui.components.PosterRatingBadge
 import com.kraat.lostfilmnewtv.ui.components.tmdbPosterRating
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
@@ -148,10 +147,11 @@ fun DetailsScreen(
     onOpenTorrServe: (String, String) -> Unit,
 ) {
     when {
-        state.errorMessage != null -> ErrorState(message = state.errorMessage, onRetry = onRetry)
+        state.errorMessage != null && state.details == null -> ErrorState(message = state.errorMessage, onRetry = onRetry)
         state.isLoading && state.details == null -> LoadingState()
         else -> ContentState(
             state = state,
+            onRetry = onRetry,
             isAuthenticated = isAuthenticated,
             availableTorrentRowsCount = availableTorrentRowsCount,
             playbackRow = playbackRow,
@@ -320,6 +320,7 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
 @Composable
 private fun ContentState(
     state: DetailsUiState,
+    onRetry: () -> Unit,
     isAuthenticated: Boolean,
     availableTorrentRowsCount: Int,
     playbackRow: DetailsTorrentRowUiModel?,
@@ -357,6 +358,10 @@ private fun ContentState(
                 .padding(start = 44.dp, top = 44.dp, end = 48.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            state.errorMessage?.let {
+                DetailsStatusPanel(text = "Не удалось загрузить сведения")
+                Button(onClick = onRetry) { Text("Повторить") }
+            }
             if (state.showStaleBanner) {
                 DetailsStatusPanel(
                     text = "Данные показаны из кэша и могут быть устаревшими",
@@ -884,7 +889,6 @@ private fun buildDetailsDescription(details: ReleaseDetails?): String {
 
 @Composable
 private fun PosterCard(details: ReleaseDetails?) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val posterWidthPx = with(density) { 242.dp.toPx().roundToInt().coerceAtLeast(1) }
     val posterHeightPx = with(density) { 360.dp.toPx().roundToInt().coerceAtLeast(1) }
@@ -901,16 +905,11 @@ private fun PosterCard(details: ReleaseDetails?) {
             .border(1.dp, DetailsBorderDefault.copy(alpha = 0.74f), RoundedCornerShape(22.dp)),
     ) {
         if (details != null) {
-            val posterModel = details.posterUrl.takeIf { it.isNotBlank() }?.let { url ->
-                remember(context, url, posterWidthPx, posterHeightPx) {
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .size(posterWidthPx, posterHeightPx)
-                        .build()
-                }
-            }
-            PosterImage(
-                model = posterModel,
+            DetailPosterImage(
+                url = details.posterUrl,
+                widthPx = posterWidthPx,
+                heightPx = posterHeightPx,
+                catalogPreviewUrl = details.catalogPreviewUrl,
                 contentDescription = details.titleRu,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),

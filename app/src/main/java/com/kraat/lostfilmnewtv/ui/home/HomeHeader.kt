@@ -816,45 +816,6 @@ private fun TvIcon(color: Color) {
 }
 
 @Composable
-private fun FavoriteSeriesIcon(color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(24.dp)) {
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 2.0f,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(size.width * 0.20f, size.height * 0.18f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.42f, size.height * 0.64f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
-            style = stroke,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(size.width * 0.38f, size.height * 0.24f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.42f, size.height * 0.58f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
-            style = stroke,
-        )
-        drawLine(
-            color = color,
-            start = Offset(size.width * 0.46f, size.height * 0.42f),
-            end = Offset(size.width * 0.54f, size.height * 0.50f),
-            strokeWidth = 2.0f,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-        drawLine(
-            color = color,
-            start = Offset(size.width * 0.54f, size.height * 0.50f),
-            end = Offset(size.width * 0.72f, size.height * 0.34f),
-            strokeWidth = 2.0f,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-    }
-}
-
-@Composable
 private fun SearchIcon(color: Color) {
     androidx.compose.foundation.Canvas(modifier = Modifier.size(24.dp)) {
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.1f)

@@ -46,6 +46,7 @@ fun DetailsRoute(
     openTorrServe: suspend (Context, String, String, String) -> TorrServeOpenResult = actionHandler::open,
     onPlaybackLaunched: (PlaybackHistoryEntry) -> Unit = {},
     openEpisodePlayer: suspend (ReleaseDetails, DetailsTorrentRowUiModel) -> Boolean = { _, _ -> false },
+    initialPreview: ReleaseDetails? = null,
 ) {
     // hiltViewModel() создаёт ViewModel через Hilt — SavedStateHandle заполняется
     // из nav-аргументов (detailsUrl и isAuthenticated передаются через route)
@@ -77,7 +78,7 @@ fun DetailsRoute(
     var inFlightJob by remember(detailsUrl) { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(isAuthenticated) { detailsViewModel.onAuthenticationChanged(isAuthenticated) }
-    LaunchedEffect(detailsUrl) { detailsViewModel.onStart() }
+    LaunchedEffect(detailsUrl) { detailsViewModel.onStart(initialPreview) }
 
     LaunchedEffect(state.favoriteContentVersion) {
         if (state.favoriteContentVersion > handledFavoriteContentVersion) {

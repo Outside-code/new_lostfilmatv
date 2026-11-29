@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.data.network
 
 import coil.intercept.Interceptor
+import coil.memory.MemoryCache
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import com.kraat.lostfilmnewtv.BuildConfig
@@ -20,6 +21,9 @@ class TmdbImageFallbackInterceptor(
         val imagePath = url.removePrefix(matchedPrefix)
         // Reuse downloaded posters from previous versions independently of the network host.
         val cachedRequest = request.newBuilder().diskCacheKey(request.diskCacheKey ?: previousCachePrefix + imagePath)
+        if (request.memoryCacheKey == null && request.transformations.isEmpty()) {
+            cachedRequest.memoryCacheKey(MemoryCache.Key(directPrefix + imagePath))
+        }
         val directRequest = cachedRequest.data(directPrefix + imagePath).build()
         if (proxyPrefix == directPrefix) return chain.proceed(directRequest)
         val directResult = when (imagePath.substringBefore('/')) {
@@ -40,6 +44,16 @@ class TmdbImageFallbackInterceptor(
             AUTH_BRIDGE_TMDB_IMAGE_PREFIX,
             PREVIOUS_CACHE_PREFIX,
         )
+
+        internal fun directImageUrl(url: String): String {
+            val prefix = thumbnailPrefixes.firstOrNull(url::startsWith) ?: return url
+            return TMDB_DIRECT_IMAGE_PREFIX + url.removePrefix(prefix)
+        }
+
+        internal fun imageWidth(url: String): Int {
+            val prefix = thumbnailPrefixes.firstOrNull(url::startsWith) ?: return 0
+            return url.removePrefix(prefix).substringBefore('/').removePrefix("w").toIntOrNull() ?: 0
+        }
 
         internal fun isTmdbArtworkUrl(url: String): Boolean = thumbnailPrefixes.any { url.startsWith(it) }
 

@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
+import com.kraat.lostfilmnewtv.data.model.withCardPreview
 import com.kraat.lostfilmnewtv.data.repository.DetailsResult
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
@@ -43,9 +45,10 @@ class DetailsViewModel @Inject constructor(
     private var watchedMutationCount = 0
     private var hasValidSession = isAuthenticated
 
-    fun onStart() {
+    fun onStart(initialPreview: ReleaseDetails? = null) {
         if (started) return
         started = true
+        if (initialPreview != null) _uiState.update { it.copy(details = initialPreview) }
         loadDetails()
     }
 
@@ -186,12 +189,17 @@ class DetailsViewModel @Inject constructor(
         }
 
         loadJob = viewModelScope.launch(ioDispatcher) {
+            if (_uiState.value.details == null) {
+                val preview = repository.restoreCardPreview(detailsUrl)
+                if (loadRequestToken != requestToken) return@launch
+                if (preview != null) _uiState.update { it.copy(details = preview) }
+            }
             when (val result = repository.loadDetailsPreview(detailsUrl)) {
                 is DetailsResult.Success -> {
                     if (loadRequestToken != requestToken) return@launch
                     _uiState.update {
                         DetailsUiState(
-                            details = result.details,
+                            details = result.details.withCardPreview(it.details),
                             isLoading = false,
                             showStaleBanner = result.isStale,
                             errorMessage = null,
@@ -207,7 +215,7 @@ class DetailsViewModel @Inject constructor(
                             if (loadRequestToken != requestToken) return@launch
                             _uiState.update { state ->
                                 state.copy(
-                                    details = enrichedResult.details,
+                                    details = enrichedResult.details.withCardPreview(state.details),
                                     showStaleBanner = enrichedResult.isStale,
                                 ).withFavoritePresentation().withWatchedPresentation()
                             }
@@ -218,8 +226,7 @@ class DetailsViewModel @Inject constructor(
                 is DetailsResult.Error -> {
                     if (loadRequestToken != requestToken) return@launch
                     _uiState.update {
-                        DetailsUiState(
-                            details = null,
+                        it.copy(
                             isLoading = false,
                             showStaleBanner = false,
                             errorMessage = result.message,

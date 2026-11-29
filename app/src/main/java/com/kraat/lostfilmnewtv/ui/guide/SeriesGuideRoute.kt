@@ -3,6 +3,7 @@ package com.kraat.lostfilmnewtv.ui.guide
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.episodeAndPositionLabel
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
@@ -20,12 +21,13 @@ fun SeriesGuideRoute(
     playbackHistory: List<PlaybackHistoryEntry> = emptyList(),
     isResumingEpisode: Boolean = false,
     onResumeEpisode: (PlaybackHistoryEntry) -> Unit = {},
+    initialPreview: ReleaseDetails? = null,
 ) {
     val routeViewModel: SeriesGuideViewModel = viewModel ?: hiltViewModel()
     val state = routeViewModel.uiState.collectAsStateWithLifecycle()
     val resumeEpisode = playbackHistory.latestUnfinishedSeriesEpisode(state.value.seriesUrl)
 
-    LaunchedEffect(Unit) { routeViewModel.onStart() }
+    LaunchedEffect(Unit) { routeViewModel.onStart(initialPreview) }
     val context = LocalContext.current
     LaunchedEffect(state.value.seasonPlaylist) {
         state.value.seasonPlaylist?.let { playlist ->

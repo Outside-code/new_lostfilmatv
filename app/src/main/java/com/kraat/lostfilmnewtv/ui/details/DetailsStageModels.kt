@@ -40,6 +40,14 @@ fun buildDetailsStageUi(
     val details = state.details
     val isBusy = isTorrServeBusy && activeTorrServeRowId == playbackRow?.rowId
     val primaryAction = when {
+        state.isLoading && playbackRow == null -> DetailsStageActionUiModel(
+            actionId = "loading-primary",
+            rowId = null,
+            label = "Загружаем сведения…",
+            subtitle = "",
+            actionType = DetailsStageActionType.NONE,
+            enabled = false,
+        )
         !isAuthenticated -> DetailsStageActionUiModel(
             actionId = "auth-primary",
             rowId = null,
