@@ -174,6 +174,8 @@ fun HomeScreen(
     }
     var lastSyncedKey by remember { mutableStateOf<String?>(null) }
     var startupContentFocusPending by rememberSaveable { mutableStateOf(false) }
+    var openedPosterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var returningPosterKey by remember { mutableStateOf<String?>(null) }
     var menuReturnFocusRequestVersion by remember { mutableStateOf(0) }
     var initialMenuFocusIgnored by remember { mutableStateOf(false) }
     var isSwitchingModeFromRail by remember { mutableStateOf(false) }
@@ -195,8 +197,10 @@ fun HomeScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 startupContentFocusPending = false
                 isContentRailFocused = false
-                isHomeMenuFocused = true
-                menuReturnFocusRequestVersion += 1
+                returningPosterKey = openedPosterKey
+                openedPosterKey = null
+                isHomeMenuFocused = returningPosterKey == null
+                if (returningPosterKey == null) menuReturnFocusRequestVersion += 1
                 initialMenuFocusIgnored = false
                 isSwitchingModeFromRail = false
                 onResume()
@@ -219,7 +223,16 @@ fun HomeScreen(
     val loginActionRequester = remember { FocusRequester() }
     val retryActionRequester = remember { FocusRequester() }
     val contentEntryRequester = remember { FocusRequester() }
+    LaunchedEffect(returningPosterKey, activeModeState, itemKeys) {
+        if (returningPosterKey != null && activeModeState != HomeModeContentState.Loading &&
+            returningPosterKey !in itemKeys
+        ) {
+            returningPosterKey = null
+            menuReturnFocusRequestVersion += 1
+        }
+    }
     LaunchedEffect(menuReturnFocusRequestVersion) {
+        if (menuReturnFocusRequestVersion == 0) return@LaunchedEffect
         val modeRequester = (state.selectedMode.takeIf { it in state.availableModes }
             ?: modeSwitchOrder.firstOrNull())?.let(modeFocusRequesters::getValue) ?: searchRequester
         val requester = when (selectedNavItem) {
@@ -335,6 +348,7 @@ fun HomeScreen(
                 availableModes = state.availableModes,
                 onModeActivated = { mode ->
                     startupContentFocusPending = false
+                    returningPosterKey = null
                     isHomeMenuFocused = true
                     onModeSelected(mode)
                     focusScope.launch {
@@ -461,6 +475,11 @@ fun HomeScreen(
                                     cardFocusRequesters = cardFocusRequesters,
                                     shouldRequestFocus = startupContentFocusPending,
                                     returnFocusRequestVersion = contentReturnFocusRequestVersion,
+                                    returningPosterKey = returningPosterKey,
+                                    onPosterFocusRestored = { focused ->
+                                        returningPosterKey = null
+                                        if (!focused) menuReturnFocusRequestVersion += 1
+                                    },
                                     upTargetRequester = filterFocusRequester,
                                     leftTargetRequester = headerPrimaryRequester,
                                     firstCardLeftTarget = filterFocusRequester,
@@ -479,12 +498,15 @@ fun HomeScreen(
                                             isHomeMenuFocused = false
                                         }
                                     },
-                                    onOpenDetails = if (state.selectedMode == HomeFeedMode.Series ||
-                                        state.selectedMode == HomeFeedMode.FavoriteSeries
-                                    ) {
-                                        onOpenSeriesGuide
-                                    } else {
-                                        onOpenDetails
+                                    onOpenDetails = { detailsUrl ->
+                                        openedPosterKey = detailsUrl
+                                        if (state.selectedMode == HomeFeedMode.Series ||
+                                            state.selectedMode == HomeFeedMode.FavoriteSeries
+                                        ) {
+                                            onOpenSeriesGuide(detailsUrl)
+                                        } else {
+                                            onOpenDetails(detailsUrl)
+                                        }
                                     },
                                     onPosterActionsClick = onPosterActionsClick,
                                     onMoveToNextMode = { switchModeFromRail(offset = 1) },

@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.ui.home
 
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbEpisodeOverviewSource
@@ -193,7 +198,7 @@ class HomeScreenTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun returningFromSeries_focusesMenuAndOpensScheduleWithoutExtraBack() {
+    fun resumingWithoutOpeningPoster_focusesMenuAndOpensSchedule() {
         val owner = object : androidx.lifecycle.LifecycleOwner {
             val registry = androidx.lifecycle.LifecycleRegistry(this)
             override val lifecycle: androidx.lifecycle.Lifecycle get() = registry
@@ -225,6 +230,50 @@ class HomeScreenTest {
         composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionCenter) }
         composeRule.runOnIdle { assertEquals(1, scheduleClicks) }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun returningFromMovieRestoresFocusAfterScrollingPastFirstScreen() {
+        val sample = seededState().items.first()
+        val movies = List(20) { index ->
+            sample.copy(
+                detailsUrl = "https://www.lostfilm.today/movies/movie-$index/",
+                titleRu = "Фильм $index",
+                kind = ReleaseKind.MOVIE,
+            )
+        }
+        val state = homeStateWithModes(HomeFeedMode.Movies, movies, movies)
+        lateinit var navController: NavHostController
+
+        composeRule.setContent {
+            LostFilmTheme {
+                navController = rememberNavController()
+                NavHost(navController, startDestination = "catalog") {
+                    composable("catalog") {
+                        HomeScreen(state = state, onOpenDetails = { navController.navigate("details") })
+                    }
+                    composable("details") { Text("Карточка фильма") }
+                }
+            }
+        }
+
+        fun poster(index: Int) = composeRule.onNodeWithTag(posterTag(HOME_RAIL_MOVIES, movies[index].detailsUrl))
+        poster(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        repeat(14) {
+            composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        }
+        poster(14).assertIsFocused()
+        poster(0).assertDoesNotExist()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.onNodeWithText("Карточка фильма").assertExists()
+
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+
+        poster(14).assertIsFocused()
+        poster(0).assertDoesNotExist()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        poster(15).assertIsFocused()
     }
 
     @Test

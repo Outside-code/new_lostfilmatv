@@ -11,18 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -77,18 +79,18 @@ fun HomeRail(
     seriesWithNewEpisodes: Set<String> = emptySet(),
     firstCardLeftTarget: FocusRequester? = leftTargetRequester,
     onPosterActionsClick: ((ReleaseSummary) -> Unit)? = null,
+    returningPosterKey: String? = null,
+    onPosterFocusRestored: (Boolean) -> Unit = {},
 ) {
     val itemKeys = remember(items) { items.map { it.detailsUrl } }
-    val targetKey = if (focusedItemKey in itemKeys) {
-        focusedItemKey
-    } else {
-        itemKeys.firstOrNull()
-    }
+    val targetKey = returningPosterKey
+        ?: focusedItemKey?.takeIf { it in itemKeys }
+        ?: itemKeys.firstOrNull()
     val targetIndex = targetKey?.let(itemKeys::indexOf) ?: -1
     val targetRequester = targetKey?.let { detailsUrl ->
         cardFocusRequesters[homeItemKey(railId, detailsUrl)]
     }
-    val listState = remember(railId) { LazyListState() }
+    val listState = key(railId) { rememberLazyListState() }
     var focusedCardKey by remember(railId) { mutableStateOf<String?>(null) }
     var handledReturnFocusRequestVersion by remember(railId) {
         mutableStateOf(returnFocusRequestVersion)
@@ -138,15 +140,24 @@ fun HomeRail(
         }
     }
 
-    LaunchedEffect(shouldRequestFocus, returnFocusRequestVersion, targetIndex, targetRequester) {
+    LaunchedEffect(shouldRequestFocus, returnFocusRequestVersion, returningPosterKey, targetIndex, targetRequester) {
+        val restoringPoster = returningPosterKey != null
         val hasReturnFocusRequest = returnFocusRequestVersion != handledReturnFocusRequestVersion
-        if ((!shouldRequestFocus && !hasReturnFocusRequest) || targetRequester == null || targetIndex < 0) {
+        if ((!restoringPoster && !shouldRequestFocus && !hasReturnFocusRequest) ||
+            targetRequester == null || targetIndex < 0
+        ) {
             return@LaunchedEffect
         }
 
         handledReturnFocusRequestVersion = returnFocusRequestVersion
-        listState.scrollToItem(targetIndex)
-        requestFocusWhenReady(targetRequester)
+        if (restoringPoster) {
+            withFrameNanos { }
+        }
+        if (!restoringPoster || listState.layoutInfo.visibleItemsInfo.none { it.key == returningPosterKey }) {
+            listState.scrollToItem(targetIndex)
+        }
+        val focused = requestFocusWhenReady(targetRequester)
+        if (restoringPoster) onPosterFocusRestored(focused)
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
