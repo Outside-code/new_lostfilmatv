@@ -929,7 +929,8 @@ private fun PosterCard(details: ReleaseDetails?) {
         )
         if (details != null) {
             tmdbPosterRating(details.tmdbRating, details.posterUrl)?.let { rating ->
-                PosterRatingBadge(rating, Modifier.align(Alignment.TopEnd))
+                val extraInset = if (details.kind == ReleaseKind.SERIES) 4.dp else 0.dp
+                PosterRatingBadge(rating, Modifier.align(Alignment.TopEnd).padding(top = extraInset, end = extraInset))
             }
         }
     }

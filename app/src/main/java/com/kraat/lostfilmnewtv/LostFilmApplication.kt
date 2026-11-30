@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv
 
 import android.app.Application
 import androidx.work.Configuration
+import androidx.work.WorkManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -15,6 +16,7 @@ import com.kraat.lostfilmnewtv.data.db.LostFilmDatabase
 import javax.inject.Inject
 import java.util.concurrent.TimeUnit
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
+import com.kraat.lostfilmnewtv.playback.scheduleLocalMaintenance
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
 
@@ -41,6 +43,7 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
         CoroutineScope(Dispatchers.IO).launch {
             okHttpClient.get()
             database.get()
+            scheduleLocalMaintenance(WorkManager.getInstance(this@LostFilmApplication))
         }
     }
 

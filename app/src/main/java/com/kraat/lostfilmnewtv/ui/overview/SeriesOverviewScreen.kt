@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import com.kraat.lostfilmnewtv.ui.components.rememberRussianDescription
 import androidx.compose.runtime.Composable
@@ -29,13 +29,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +63,7 @@ import com.kraat.lostfilmnewtv.ui.theme.DetailsSurfaceSoft
 import com.kraat.lostfilmnewtv.ui.theme.DetailsTextMuted
 import com.kraat.lostfilmnewtv.ui.theme.DetailsTextSecondary
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
+import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
 import kotlin.math.roundToInt
 
 private val overviewParagraphSplitRegex = Regex("""\n\s*\n+""")
@@ -329,10 +330,18 @@ private fun OverviewContent(
     }
 
     val heroRequester = remember { FocusRequester() }
+    val resumeRequester = remember { FocusRequester() }
+    val trailerRequester = remember { FocusRequester() }
+    val canResume = resumeEpisodeLabel != null && !isResumingEpisode
+    val hasTrailer = !safeOverview.trailerUrl.isNullOrBlank()
+    val firstAction = when {
+        canResume -> resumeRequester
+        hasTrailer -> trailerRequester
+        else -> heroRequester
+    }
 
-    LaunchedEffect(safeOverview.seriesUrl) {
-        withFrameNanos { }
-        heroRequester.requestFocus()
+    LaunchedEffect(safeOverview.seriesUrl, firstAction) {
+        requestFocusWhenReady(firstAction)
     }
 
     LazyColumn(
@@ -346,7 +355,7 @@ private fun OverviewContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(heroRequester)
-                    .focusable()
+                    .focusable(enabled = !canResume && !hasTrailer)
                     .testTag("series-overview-hero"),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.Top,
@@ -410,15 +419,23 @@ private fun OverviewContent(
                             label = if (isResumingEpisode) "Загружаем серию…" else "Продолжить",
                             subtitle = resumeEpisodeLabel,
                             onClick = onResumeEpisode,
-                            enabled = !isResumingEpisode,
+                            enabled = canResume,
+                            modifier = Modifier
+                                .focusRequester(resumeRequester)
+                                .focusProperties { if (hasTrailer) down = trailerRequester }
+                                .testTag("series-overview-resume"),
                         )
                     }
-                    safeOverview.trailerUrl?.let { url ->
+                    safeOverview.trailerUrl?.takeIf(String::isNotBlank)?.let { url ->
                         val youtube = isYouTubeTrailer(url)
                         OverviewActionButton(
                             label = if (youtube) "Трейлер в YouTube" else "Трейлер",
                             subtitle = if (youtube) "Видео YouTube" else "Видео LostFilm",
                             onClick = onTrailerClick,
+                            modifier = Modifier
+                                .focusRequester(trailerRequester)
+                                .focusProperties { if (canResume) up = resumeRequester }
+                                .testTag("series-overview-trailer"),
                         )
                     }
                 }
@@ -635,14 +652,18 @@ private fun OverviewActionButton(
     label: String,
     subtitle: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     Button(
         onClick = onClick,
+        modifier = modifier,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = DetailsAccentGold,
-            contentColor = Color.Black,
+        colors = ButtonDefaults.colors(
+            containerColor = DetailsSurfaceSoft,
+            contentColor = TextPrimary,
+            focusedContainerColor = DetailsAccentGold,
+            focusedContentColor = Color.Black,
         ),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

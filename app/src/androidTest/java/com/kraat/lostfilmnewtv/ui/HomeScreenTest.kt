@@ -21,7 +21,6 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.updates.SavedAppUpdate
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_ALL_NEW
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_FAVORITES
-import com.kraat.lostfilmnewtv.ui.home.HomeContentRail
 import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
 import com.kraat.lostfilmnewtv.ui.home.HomeModeContentState
 import com.kraat.lostfilmnewtv.ui.home.posterTag
@@ -471,13 +470,6 @@ private fun seededModeState(): HomeUiState {
     return HomeUiState(
         items = listOf(first),
         favoriteItems = listOf(favorite),
-        rails = listOf(
-            HomeContentRail(
-                id = HOME_RAIL_ALL_NEW,
-                title = "Новые релизы",
-                items = listOf(first),
-            ),
-        ),
         selectedMode = HomeFeedMode.AllNew,
         availableModes = listOf(HomeFeedMode.AllNew, HomeFeedMode.Favorites),
         allNewModeState = HomeModeContentState.Content(listOf(first)),

@@ -1,0 +1,85 @@
+package com.kraat.lostfilmnewtv.playback
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.ListenableWorker
+import coil.Coil
+import coil.ImageLoader
+import coil.annotation.ExperimentalCoilApi
+import coil.disk.DiskCache
+import coil.imageLoader
+import kotlinx.coroutines.test.runTest
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class LocalMaintenanceTest {
+    @Test
+    fun appSchedulesBackupAndOffPeakCacheCleaningWithoutResettingTheirClocks() {
+        val workManager = mock(WorkManager::class.java)
+        scheduleLocalMaintenance(workManager)
+
+        val requests = mockingDetails(workManager).invocations
+            .filter { it.method.name == "enqueueUniquePeriodicWork" }
+            .associate { call ->
+                assertEquals(ExistingPeriodicWorkPolicy.KEEP, call.arguments[1])
+                call.arguments[0].toString() to (call.arguments[2] as PeriodicWorkRequest).workSpec
+            }
+        assertEquals(TimeUnit.DAYS.toMillis(3), requests.getValue("settings-auto-backup").intervalDuration)
+        val cleanup = requests.getValue("image-cache-cleanup")
+        assertEquals(TimeUnit.DAYS.toMillis(7), cleanup.intervalDuration)
+        assertEquals(TimeUnit.DAYS.toMillis(7), cleanup.initialDelay)
+        assertTrue(cleanup.constraints.requiresDeviceIdle())
+    }
+
+    @Test
+    @OptIn(ExperimentalCoilApi::class)
+    fun weeklyCleanupClearsDiskPostersAndKeepsLocalSettings() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = PlaybackPreferencesStore(context)
+        preferences.writeHomeMoviesEnabled(false)
+        val diskCache = DiskCache.Builder().directory(context.cacheDir.resolve("cleanup-test")).build()
+        val oldLoader = context.imageLoader
+        Coil.setImageLoader(ImageLoader.Builder(context).diskCache { diskCache }.build())
+        try {
+            diskCache.openEditor("test-poster")!!.let { editor ->
+                editor.data.toFile().writeText("image data")
+                editor.commit()
+            }
+            diskCache.openSnapshot("test-poster")!!.close()
+            val worker = ImageCacheCleanupWorker(context, mock(WorkerParameters::class.java))
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            assertNull(diskCache.openSnapshot("test-poster"))
+            assertEquals(false, preferences.readHomeMoviesEnabled())
+        } finally {
+            Coil.setImageLoader(oldLoader)
+        }
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun androidNineCanReadLastAutomaticBackupFromAnotherScreenInstance() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = PlaybackPreferencesStore(context)
+        val writer = SettingsBackupFiles(context)
+        writer.saveAutomatic(preferences.settingsBackup().encode())
+
+        preferences.writeHomeMoviesEnabled(false)
+        writer.saveAutomatic(preferences.settingsBackup().encode())
+
+        val restored = SettingsBackupFiles(context).readLatestAutomatic()?.let(SettingsBackup::decode)
+        assertEquals(preferences.settingsBackup(), restored)
+    }
+}

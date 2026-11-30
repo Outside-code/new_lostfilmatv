@@ -264,7 +264,7 @@ open class TmdbPosterClient(
                 .build()
 
             tmdbRequests.awaitTurn(Priority.METADATA)
-            val shouldRetry = okHttpClient.newCall(request).execute().use { response ->
+            okHttpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     val body = response.body?.string()
                     if (body == null) return null
@@ -276,7 +276,6 @@ open class TmdbPosterClient(
                     Log.w(TAG, "TMDB overview fetch failed: HTTP ${response.code} for $url")
                     return null
                 }
-                true
             }
 
             val delayMs = overviewRetryDelayMs(attempt)

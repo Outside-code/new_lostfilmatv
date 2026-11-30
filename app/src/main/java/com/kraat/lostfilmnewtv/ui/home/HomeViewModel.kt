@@ -928,21 +928,6 @@ private fun HomeUiState.withResolvedHomeSelection(
         selectedItemKey = selectedItemKey,
     ),
 ): HomeUiState {
-    val resolvedRails = if (rails.matchesHomeRailInputs(this)) {
-        rails
-    } else {
-        buildHomeRails(
-            items = items,
-            favoriteItems = favoriteItems,
-            favoriteSeriesItems = favoriteSeriesItems,
-            movieItems = movieItems,
-            seriesItems = seriesItems,
-            isFavoritesRailVisible = isFavoritesRailVisible,
-            isFavoriteSeriesVisible = isFavoriteSeriesModeVisible,
-            isMoviesVisible = isMoviesModeVisible,
-            isSeriesVisible = isSeriesModeVisible,
-        )
-    }
     val normalizedSelectedMode = if (selectedMode in availableModes) selectedMode else HomeFeedMode.AllNew
     val activeItems = itemsForMode(normalizedSelectedMode)
     val preferredKey = focusState.rememberedItemKeyByMode[normalizedSelectedMode]
@@ -958,7 +943,6 @@ private fun HomeUiState.withResolvedHomeSelection(
             isMoviesVisible = isMoviesModeVisible,
             isSeriesVisible = isSeriesModeVisible,
         ),
-        rails = resolvedRails,
         rememberedItemKeyByMode = focusState.rememberedItemKeyByMode
             .withDefaultRememberedKeys(this),
         selectedItem = selectedItem,
@@ -969,41 +953,6 @@ private fun HomeUiState.withResolvedHomeSelection(
 private fun List<ReleaseSummary>.updateWatched(detailsUrl: String, isWatched: Boolean): List<ReleaseSummary> =
     if (none { it.detailsUrl == detailsUrl }) this
     else map { if (it.detailsUrl == detailsUrl) it.copy(isWatched = isWatched) else it }
-
-private fun List<HomeContentRail>.matchesHomeRailInputs(state: HomeUiState): Boolean {
-    var index = 0
-
-    if (!matchesRail(index, HOME_RAIL_ALL_NEW, state.items)) return false
-    if (state.items.isNotEmpty()) index += 1
-
-    if (state.isFavoritesRailVisible) {
-        if (!matchesRail(index, HOME_RAIL_FAVORITES, state.favoriteItems)) return false
-        if (state.favoriteItems.isNotEmpty()) index += 1
-    }
-
-    if (state.isFavoriteSeriesModeVisible) {
-        if (!matchesRail(index, HOME_RAIL_FAVORITE_SERIES, state.favoriteSeriesItems)) return false
-        if (state.favoriteSeriesItems.isNotEmpty()) index += 1
-    }
-
-    if (state.isMoviesModeVisible) {
-        if (!matchesRail(index, HOME_RAIL_MOVIES, state.movieItems)) return false
-        if (state.movieItems.isNotEmpty()) index += 1
-    }
-
-    if (state.isSeriesModeVisible) {
-        if (!matchesRail(index, HOME_RAIL_SERIES, state.seriesItems)) return false
-        if (state.seriesItems.isNotEmpty()) index += 1
-    }
-
-    return index == size
-}
-
-private fun List<HomeContentRail>.matchesRail(index: Int, railId: String, items: List<ReleaseSummary>): Boolean {
-    if (items.isEmpty()) return true
-    val rail = getOrNull(index) ?: return false
-    return rail.id == railId && rail.items === items
-}
 
 private fun HomeModeContentState.updateItems(items: List<ReleaseSummary>): HomeModeContentState =
     if (this is HomeModeContentState.Content) HomeModeContentState.Content(items) else this

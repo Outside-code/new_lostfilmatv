@@ -20,9 +20,6 @@ data class HomeModeData(
 
 data class HomeUiState(
     val modeStates: Map<HomeFeedMode, HomeModeData> = defaultModeStates(),
-    val rails: List<HomeContentRail> = fallbackHomeRails(
-        modeStates[HomeFeedMode.AllNew]?.items ?: emptyList(),
-    ),
     val selectedMode: HomeFeedMode = HomeFeedMode.AllNew,
     val availableModes: List<HomeFeedMode> = listOf(HomeFeedMode.AllNew),
     val favoriteSeriesCount: Int? = null,
@@ -102,7 +99,6 @@ fun HomeUiState(
     favoriteSeriesItems: List<ReleaseSummary> = emptyList(),
     movieItems: List<ReleaseSummary> = emptyList(),
     seriesItems: List<ReleaseSummary> = emptyList(),
-    rails: List<HomeContentRail>? = null,
     selectedMode: HomeFeedMode = HomeFeedMode.AllNew,
     availableModes: List<HomeFeedMode> = listOf(HomeFeedMode.AllNew),
     allNewModeState: HomeModeContentState = HomeModeContentState.Loading,
@@ -183,7 +179,6 @@ fun HomeUiState(
     )
     return HomeUiState(
         modeStates = modeStates,
-        rails = rails ?: fallbackHomeRails(items),
         selectedMode = selectedMode,
         availableModes = availableModes,
         favoriteSeriesCount = favoriteSeriesCount,

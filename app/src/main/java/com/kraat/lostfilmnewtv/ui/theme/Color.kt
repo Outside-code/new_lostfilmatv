@@ -13,7 +13,6 @@ internal val SelectionSurface = Color(0xFF16365F)
 internal val BadgeSurface = Color(0xEB315377)
 
 val FocusBorder = Color(0xFF439CFF)
-val HomePanelBorderFocus = FocusBorder
 val FocusBackground = Color(0xFF142843)
 val HomeAccentGold = Color(0xFF65AEFF)
 val HomeAccentGoldGlow = Color(0xFFC7DDFF)

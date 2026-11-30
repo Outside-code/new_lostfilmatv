@@ -655,8 +655,6 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override suspend fun loadSeriesOverview(detailsUrl: String): SeriesOverviewResult = observeSeriesOverview(detailsUrl).last()
-
     override fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> = flow {
         val result = loadSeriesOverviewContent(detailsUrl)
         emit(result)

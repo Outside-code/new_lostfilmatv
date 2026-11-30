@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import com.kraat.lostfilmnewtv.playback.SettingsBackupFiles
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +33,7 @@ fun SettingsRoute(
 ) {
     val state = viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val files = remember(context) { SettingsBackupFiles(context.contentResolver) }
+    val files = remember(context) { SettingsBackupFiles(context.applicationContext) }
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.data?.let { uri ->
             viewModel.onSaveSettingsBackup { content ->
@@ -128,6 +129,7 @@ fun SettingsRoute(
                 }
             }
         },
+        onRestoreAutomaticBackup = { viewModel.onReadSettingsBackup(files::readLatestAutomatic) },
         onRestoreBackup = {
             val picker = context.settingsBackupPicker(Intent.ACTION_OPEN_DOCUMENT, "*/*")
                 ?: context.settingsBackupPicker(Intent.ACTION_GET_CONTENT, SettingsBackupFiles.JSON_TYPE)

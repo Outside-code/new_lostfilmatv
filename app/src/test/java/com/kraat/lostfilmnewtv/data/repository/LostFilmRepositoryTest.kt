@@ -506,9 +506,9 @@ class LostFilmRepositoryTest {
             },
         )
 
-        val result = repository.loadSeriesOverview(
+        val result = repository.observeSeriesOverview(
             "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/",
-        )
+        ).last()
 
         assertTrue(result is SeriesOverviewResult.Success)
         result as SeriesOverviewResult.Success

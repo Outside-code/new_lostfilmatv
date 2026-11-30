@@ -193,7 +193,6 @@ class HomeViewModelTest {
         assertEquals(0, repository.favoriteReleaseCalls)
         assertEquals(emptyList<ReleaseSummary>(), viewModel.uiState.value.favoriteItems)
         assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoritesModeState)
-        assertEquals(listOf(HOME_RAIL_ALL_NEW), viewModel.uiState.value.rails.map { it.id })
     }
 
     @Test
@@ -606,13 +605,10 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, repository.favoriteReleaseCalls)
-        assertEquals(
-            listOf(HOME_RAIL_ALL_NEW, HOME_RAIL_FAVORITES),
-            viewModel.uiState.value.rails.map { it.id },
-        )
+        assertTrue(viewModel.uiState.value.favoritesModeState is HomeModeContentState.Content)
         assertEquals(
             listOf(favoriteItem),
-            viewModel.uiState.value.rails.last().items,
+            viewModel.uiState.value.favoriteItems,
         )
     }
 
@@ -642,7 +638,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, repository.favoriteReleaseCalls)
-        assertEquals(listOf(HOME_RAIL_ALL_NEW), viewModel.uiState.value.rails.map { it.id })
+        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoritesModeState)
     }
 
     @Test
@@ -677,11 +673,11 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, repository.favoriteReleaseCalls)
-        assertEquals(listOf(HOME_RAIL_ALL_NEW, HOME_RAIL_FAVORITES), viewModel.uiState.value.rails.map { it.id })
+        assertTrue(viewModel.uiState.value.favoritesModeState is HomeModeContentState.Content)
 
         viewModel.onFavoritesRailVisibilityChanged(false)
 
-        assertEquals(listOf(HOME_RAIL_ALL_NEW), viewModel.uiState.value.rails.map { it.id })
+        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoritesModeState)
     }
 
     @Test
@@ -729,7 +725,7 @@ class HomeViewModelTest {
         assertEquals(2, repository.favoriteReleaseCalls)
         assertEquals(
             "После обновления",
-            viewModel.uiState.value.rails.last().items.single().titleRu,
+            viewModel.uiState.value.favoriteItems.single().titleRu,
         )
     }
 

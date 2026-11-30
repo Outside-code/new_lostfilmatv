@@ -1877,14 +1877,6 @@ private fun homeStateWithModes(
         favoriteSeriesItems = favoriteSeriesItems,
         movieItems = movieItems,
         seriesItems = seriesItems,
-        rails = buildHomeRails(
-            items = allNewItems,
-            favoriteItems = favoriteItems,
-            favoriteSeriesItems = favoriteSeriesItems,
-            movieItems = movieItems,
-            seriesItems = seriesItems,
-            isFavoritesRailVisible = true,
-        ),
         selectedMode = selectedMode,
         availableModes = when (selectedMode) {
             HomeFeedMode.Movies -> listOf(HomeFeedMode.AllNew, HomeFeedMode.Favorites, HomeFeedMode.Movies)

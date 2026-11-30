@@ -99,6 +99,7 @@ fun SettingsScreen(
     backupStatusText: String? = null,
     onSaveBackup: () -> Unit = {},
     onRestoreBackup: () -> Unit = {},
+    onRestoreAutomaticBackup: () -> Unit = {},
 ) {
     // Секции разработчика удалены вместе с Prowlarr и Диагностикой (f0ccbacd),
     // так что фильтровать больше нечего: список всегда полный.
@@ -140,6 +141,7 @@ fun SettingsScreen(
             put(SettingsFocusTarget.AccountAuth.toTag(), FocusRequester())
             put(SettingsFocusTarget.SaveBackup.toTag(), FocusRequester())
             put(SettingsFocusTarget.RestoreBackup.toTag(), FocusRequester())
+            put(SettingsFocusTarget.RestoreAutomaticBackup.toTag(), FocusRequester())
             put(SettingsFocusTarget.AboutGitHubLink.toTag(), FocusRequester())
         }
     }
@@ -706,7 +708,7 @@ fun SettingsScreen(
                             SettingsOptionsSection {
                                 SettingsOverviewCard(
                                     title = "Резервная копия",
-                                    subtitle = "Настройки воспроизведения, меню и серверов в файле JSON.",
+                                    subtitle = "Автокопия настроек каждые 3 дня. Кэш изображений очищается раз в неделю.",
                                 ) {
                                     if (isBackupBusy) SettingsOverviewValue(text = "Работаем с файлом…")
                                     backupStatusText?.let { SettingsOverviewValue(text = it) }
@@ -714,6 +716,7 @@ fun SettingsScreen(
                                 listOf(
                                     Triple(SettingsFocusTarget.SaveBackup, "Сохранить копию", onSaveBackup),
                                     Triple(SettingsFocusTarget.RestoreBackup, "Восстановить копию", onRestoreBackup),
+                                    Triple(SettingsFocusTarget.RestoreAutomaticBackup, "Восстановить автокопию", onRestoreAutomaticBackup),
                                 ).forEach { (action, title, onClick) ->
                                     SettingsRowButton(
                                         title = title,

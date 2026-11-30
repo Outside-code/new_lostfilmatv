@@ -119,10 +119,8 @@ interface LostFilmRepository {
 
     fun observeSeriesGuide(detailsUrl: String): Flow<SeriesGuideResult> = flow { emit(loadSeriesGuide(detailsUrl)) }
 
-    suspend fun loadSeriesOverview(detailsUrl: String): SeriesOverviewResult =
-        SeriesOverviewResult.Error("Обзор недоступен")
-
-    fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> = flow { emit(loadSeriesOverview(detailsUrl)) }
+    fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> =
+        flow { emit(SeriesOverviewResult.Error("Обзор недоступен")) }
 
     suspend fun loadSeriesTrailer(detailsUrl: String): String? = null
 
