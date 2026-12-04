@@ -28,29 +28,30 @@ internal fun highQualityBackdropUrl(url: String): String = url.replace(
 )
 
 @Composable
-internal fun rememberBackdropImageRequest(url: String?): ImageRequest {
+internal fun rememberBackdropImageRequest(url: String?, crossfadeMillis: Int = 0): ImageRequest {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
     // Decode for the actual display, capped at 4K to bound TV memory usage.
     val width = (configuration.screenWidthDp * density).roundToInt().coerceIn(1920, 3840)
     val height = (configuration.screenHeightDp * density).roundToInt().coerceIn(1080, 2160)
-    return remember(context, url, width, height) {
+    return remember(context, url, width, height, crossfadeMillis) {
         ImageRequest.Builder(context)
             .data(url?.let(::highQualityBackdropUrl))
             .size(width, height)
             .precision(Precision.EXACT)
             .allowRgb565(false)
+            .crossfade(crossfadeMillis)
             .build()
     }
 }
 
 @Composable
-internal fun TvBackdrop(url: String?, wideText: Boolean = false) {
+internal fun TvBackdrop(url: String?, wideText: Boolean = false, crossfadeMillis: Int = 0) {
     if (url.isNullOrBlank()) return
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
-            model = rememberBackdropImageRequest(url),
+            model = rememberBackdropImageRequest(url, crossfadeMillis),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.68f).fillMaxHeight(),

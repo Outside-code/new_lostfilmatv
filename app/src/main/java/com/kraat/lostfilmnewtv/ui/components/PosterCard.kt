@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Border
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
@@ -51,7 +50,7 @@ import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurface
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import kotlin.math.roundToInt
 
-private val POSTER_CARD_WIDTH = 112.dp
+internal val POSTER_CARD_WIDTH = 112.dp
 private val POSTER_CARD_HEIGHT = 172.dp
 private const val POSTER_FOCUSED_SCALE = 1.04f
 
@@ -82,12 +81,6 @@ fun PosterCard(
             .semantics { contentDescription = item.titleRu },
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = POSTER_FOCUSED_SCALE),
-        glow = CardDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = HomeAccentGoldGlow.copy(alpha = 0.18f),
-                elevation = 8.dp
-            )
-        ),
         border = CardDefaults.border(
             border = Border(
                 border = BorderStroke(0.5.dp, HomePanelBorder.copy(alpha = 0.65f)),

@@ -2,7 +2,6 @@ package com.kraat.lostfilmnewtv.ui.home
 import androidx.activity.compose.BackHandler
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +74,7 @@ import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import com.kraat.lostfilmnewtv.ui.theme.HomeStatusError
 import com.kraat.lostfilmnewtv.ui.theme.HomeTextSecondary
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -577,63 +577,57 @@ private fun HomeHeroStage(
     item: ReleaseSummary?,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(
-        targetState = item,
+    Column(
         modifier = modifier
+            .fillMaxWidth()
             .height(252.dp)
-            .testTag("home-hero-stage"),
-        label = "homeHeroStage",
-    ) { targetItem ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 2.dp, top = 4.dp, end = 280.dp, bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        ) {
-            ReleaseHeroMetaRow(targetItem)
+            .testTag("home-hero-stage")
+            .padding(start = 2.dp, top = 4.dp, end = 280.dp, bottom = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        ReleaseHeroMetaRow(item)
 
+        Text(
+            text = item?.titleRu.orEmpty(),
+            color = TextPrimary,
+            fontSize = 34.sp,
+            lineHeight = 38.sp,
+            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 8f)),
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Clip,
+        )
+
+        item?.episodeTitleRu?.takeIf { it.isNotBlank() && !it.equals(item.titleRu, ignoreCase = true) }?.let { episodeTitle ->
             Text(
-                text = targetItem?.titleRu.orEmpty(),
-                color = TextPrimary,
-                fontSize = 34.sp,
-                lineHeight = 38.sp,
-                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 8f)),
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Clip,
+                text = episodeTitle,
+                style = TextStyle(
+                    platformStyle = PlatformTextStyle(includeFontPadding = true),
+                    shadow = Shadow(Color.Black, Offset(0f, 2f), 8f),
+                ),
+                color = HomeAccentGold,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
 
-            targetItem?.episodeTitleRu?.takeIf { it.isNotBlank() && !it.equals(targetItem.titleRu, ignoreCase = true) }?.let { episodeTitle ->
-                Text(
-                    text = episodeTitle,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = true),
-                        shadow = Shadow(Color.Black, Offset(0f, 2f), 8f),
-                    ),
-                    color = HomeAccentGold,
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            rememberRussianDescription(
-                targetItem.heroDescription(), targetItem?.seriesOverviewRu.orEmpty(),
-            ).takeIf { it.isNotBlank() }?.let { description ->
-                Text(
-                    text = description,
-                    color = TextPrimary,
-                    style = TextStyle(shadow = Shadow(Color.Black, Offset(0f, 2f), 8f)),
-                    fontSize = 17.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(760.dp),
-                )
-            }
+        rememberRussianDescription(
+            item.heroDescription(), item?.seriesOverviewRu.orEmpty(),
+        ).takeIf { it.isNotBlank() }?.let { description ->
+            Text(
+                text = description,
+                color = TextPrimary,
+                style = TextStyle(shadow = Shadow(Color.Black, Offset(0f, 2f), 8f)),
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(760.dp),
+            )
         }
     }
 }
@@ -781,13 +775,15 @@ private fun Int.formatFavoriteSeriesCount(): String {
 @Composable
 private fun HomeBackdrop(item: ReleaseSummary?) {
     val backdropUrl = item?.backdropUrl?.takeIf { it.isNotBlank() }
-    Crossfade(
-        targetState = backdropUrl,
-        modifier = Modifier.fillMaxSize(),
-        label = "homeBackdrop",
-    ) { url ->
-        TvBackdrop(url)
+    var settledBackdropUrl by remember { mutableStateOf(backdropUrl) }
+    LaunchedEffect(backdropUrl) {
+        if (settledBackdropUrl != backdropUrl) {
+            // Held D-pad keys should move focus without decoding a full-size backdrop per card.
+            delay(140)
+            settledBackdropUrl = backdropUrl
+        }
     }
+    TvBackdrop(settledBackdropUrl, crossfadeMillis = 150)
 }
 
 @Composable

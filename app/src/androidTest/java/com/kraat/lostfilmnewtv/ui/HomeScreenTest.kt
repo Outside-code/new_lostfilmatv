@@ -9,23 +9,28 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.updates.SavedAppUpdate
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_ALL_NEW
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_FAVORITES
+import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_MOVIES
+import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_SERIES
 import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
 import com.kraat.lostfilmnewtv.ui.home.HomeModeContentState
 import com.kraat.lostfilmnewtv.ui.home.posterTag
 import com.kraat.lostfilmnewtv.ui.home.HomeScreen
 import com.kraat.lostfilmnewtv.ui.home.HomeUiState
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -231,6 +236,71 @@ class HomeScreenTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.activity.isFinishing
         }
+    }
+
+    @Test
+    fun moviesRail_centersFocusedPosterAndKeepsRemoteFocus() =
+        verifyCenteredCatalog(HomeFeedMode.Movies, HOME_RAIL_MOVIES, ReleaseKind.MOVIE)
+
+    @Test
+    fun seriesRail_centersFocusedPosterAndKeepsRemoteFocus() =
+        verifyCenteredCatalog(HomeFeedMode.Series, HOME_RAIL_SERIES, ReleaseKind.SERIES)
+
+    private fun verifyCenteredCatalog(mode: HomeFeedMode, railId: String, kind: ReleaseKind) {
+        val template = seededState().items.first()
+        val cards = List(16) { position ->
+            val category = if (kind == ReleaseKind.MOVIE) "movies" else "series"
+            val url = "https://example.test/$category/card-$position"
+            template.copy(
+                id = url,
+                detailsUrl = url,
+                kind = kind,
+                titleRu = "Карточка $position",
+                posterUrl = "",
+                positionInPage = position,
+            )
+        }
+        composeRule.setContent {
+            LostFilmTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        movieItems = cards,
+                        seriesItems = cards,
+                        moviesModeState = HomeModeContentState.Content(cards),
+                        seriesModeState = HomeModeContentState.Content(cards),
+                        selectedMode = mode,
+                        availableModes = listOf(mode),
+                        selectedItem = cards.first(),
+                        selectedItemKey = cards.first().detailsUrl,
+                        moviesHasNextPage = false,
+                        seriesHasNextPage = false,
+                    ),
+                )
+            }
+        }
+
+        fun card(index: Int) = composeRule.onNodeWithTag(posterTag(railId, cards[index].detailsUrl))
+        fun assertCentered(index: Int) {
+            val rail = composeRule.onNodeWithTag("home-rail:$railId").getUnclippedBoundsInRoot()
+            val poster = card(index).assertIsFocused().getUnclippedBoundsInRoot()
+            val distance = (poster.left + poster.right - rail.left - rail.right) / 2f
+            assertTrue("Poster $index should be centered, offset=$distance", distance in (-3).dp..3.dp)
+        }
+
+        val menu = composeRule.onNodeWithTag("home-mode-toggle")
+        menu.assertIsFocused().pressRemote(Key.DirectionRight)
+        (0 until cards.lastIndex).forEach { index ->
+            card(index).assertIsFocused().pressRemote(Key.DirectionRight)
+        }
+        assertCentered(cards.lastIndex)
+
+        for (index in cards.lastIndex downTo 10) {
+            card(index).assertIsFocused().pressRemote(Key.DirectionLeft)
+        }
+        assertCentered(9)
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        menu.assertIsFocused().pressRemote(Key.DirectionRight)
+        assertCentered(9)
     }
 
     @Test

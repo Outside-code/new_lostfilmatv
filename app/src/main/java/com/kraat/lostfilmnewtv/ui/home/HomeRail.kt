@@ -3,9 +3,12 @@ package com.kraat.lostfilmnewtv.ui.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,6 +47,7 @@ import coil.imageLoader
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
+import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
 import com.kraat.lostfilmnewtv.ui.components.ShimmerSkeletonBox
 import com.kraat.lostfilmnewtv.ui.components.rememberShimmerSkeletonBrush
 import com.kraat.lostfilmnewtv.ui.components.PosterCard
@@ -57,6 +62,13 @@ private const val CATALOG_POSTERS_AHEAD = 2
 private val HOME_RAIL_CARD_SPACING = 9.dp
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
+@OptIn(ExperimentalFoundationApi::class)
+private val centerFocusedPoster = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        offset + (size - containerSize) / 2f
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeRail(
     railId: String,
@@ -168,96 +180,111 @@ fun HomeRail(
         if (restoringPoster) onPosterFocusRestored(focused)
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(entryFocusRequester)
-                .focusProperties {
-                    up = FocusRequester.Cancel
-                    down = FocusRequester.Cancel
-                }
-                .onPreviewKeyEvent { event ->
-                    event.type == KeyEventType.KeyDown && handleVerticalNavigation(event.key)
-                }
-                .height(218.dp),
-            horizontalArrangement = Arrangement.spacedBy(HOME_RAIL_CARD_SPACING),
-            contentPadding = PaddingValues(
-                start = HOME_RAIL_HORIZONTAL_PADDING,
-                top = 12.dp,
-                end = 10.dp,
-                bottom = 20.dp,
-            ),
+    val centerSelection = railId == HOME_RAIL_MOVIES || railId == HOME_RAIL_SERIES
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val endPadding = if (centerSelection) {
+            ((maxWidth - POSTER_CARD_WIDTH) / 2).coerceAtLeast(10.dp)
+        } else {
+            10.dp
+        }
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides if (centerSelection) {
+                centerFocusedPoster
+            } else {
+                LocalBringIntoViewSpec.current
+            },
         ) {
-            itemsIndexed(items = items, key = { _, item -> item.detailsUrl }) { index, item ->
-                val itemKey = homeItemKey(railId, item.detailsUrl)
-                PosterCard(
-                    item = item,
-                    onClick = { onOpenDetails(item.detailsUrl) },
-                    onLongClick = onPosterActionsClick?.takeIf { item.detailsUrl.seriesSlug() != null }?.let { open ->
-                        { open(item) }
-                    },
-                    isFocused = focusedCardKey == item.detailsUrl,
-                    hasNewEpisode = seriesWithNewEpisodes.isNotEmpty() && item.detailsUrl.seriesSlug() in seriesWithNewEpisodes,
-                    modifier = Modifier
-                        .focusRequester(cardFocusRequesters.getValue(itemKey))
-                        .focusProperties {
-                            up = FocusRequester.Cancel
-                            if (firstCardLeftTarget != null && index == 0) {
-                                left = firstCardLeftTarget
-                            }
-                            down = FocusRequester.Cancel
-                            if (isPaging && index == items.lastIndex) {
-                                right = FocusRequester.Cancel
-                            }
-                        }
-                        .testTag(posterTag(railId, item.detailsUrl))
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                onRailFocusChanged(true)
-                                focusedCardKey = item.detailsUrl
-                                onItemFocused(item.detailsUrl)
-                                if (pageWarmupDistance == 0 && index == items.lastIndex) {
-                                    onEndReached()
-                                }
-                            } else if (focusedCardKey == item.detailsUrl) {
-                                onRailFocusChanged(false)
-                                focusedCardKey = null
-                            }
-                        }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) {
-                                return@onPreviewKeyEvent false
-                            }
-
-                            when {
-                                event.key == Key.Back && leftTargetRequester != null -> {
-                                    leftTargetRequester.requestFocus()
-                                    true
-                                }
-                                handleVerticalNavigation(event.key) -> true
-                                else -> false
-                            }
+            LazyRow(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home-rail:$railId")
+                    .focusRequester(entryFocusRequester)
+                    .focusProperties {
+                        up = FocusRequester.Cancel
+                        down = FocusRequester.Cancel
+                    }
+                    .onPreviewKeyEvent { event ->
+                        event.type == KeyEventType.KeyDown && handleVerticalNavigation(event.key)
+                    }
+                    .height(218.dp),
+                horizontalArrangement = Arrangement.spacedBy(HOME_RAIL_CARD_SPACING),
+                contentPadding = PaddingValues(
+                    start = HOME_RAIL_HORIZONTAL_PADDING,
+                    top = 12.dp,
+                    end = endPadding,
+                    bottom = 20.dp,
+                ),
+            ) {
+                itemsIndexed(items = items, key = { _, item -> item.detailsUrl }) { index, item ->
+                    val itemKey = homeItemKey(railId, item.detailsUrl)
+                    PosterCard(
+                        item = item,
+                        onClick = { onOpenDetails(item.detailsUrl) },
+                        onLongClick = onPosterActionsClick?.takeIf { item.detailsUrl.seriesSlug() != null }?.let { open ->
+                            { open(item) }
                         },
-                )
-            }
+                        isFocused = focusedCardKey == item.detailsUrl,
+                        hasNewEpisode = seriesWithNewEpisodes.isNotEmpty() && item.detailsUrl.seriesSlug() in seriesWithNewEpisodes,
+                        modifier = Modifier
+                            .focusRequester(cardFocusRequesters.getValue(itemKey))
+                            .focusProperties {
+                                up = FocusRequester.Cancel
+                                if (firstCardLeftTarget != null && index == 0) {
+                                    left = firstCardLeftTarget
+                                }
+                                down = FocusRequester.Cancel
+                                if (isPaging && index == items.lastIndex) {
+                                    right = FocusRequester.Cancel
+                                }
+                            }
+                            .testTag(posterTag(railId, item.detailsUrl))
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    onRailFocusChanged(true)
+                                    focusedCardKey = item.detailsUrl
+                                    onItemFocused(item.detailsUrl)
+                                    if (pageWarmupDistance == 0 && index == items.lastIndex) {
+                                        onEndReached()
+                                    }
+                                } else if (focusedCardKey == item.detailsUrl) {
+                                    onRailFocusChanged(false)
+                                    focusedCardKey = null
+                                }
+                            }
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) {
+                                    return@onPreviewKeyEvent false
+                                }
 
-            if (isPaging) {
-                items(
-                    count = HOME_PAGING_SKELETON_COUNT,
-                    key = { skeletonIndex -> "paging-skeleton-$skeletonIndex" },
-                ) { skeletonIndex ->
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        HomePagingPosterSkeleton(
-                            modifier = Modifier
-                                .focusable(false)
-                                .testTag("home-paging-skeleton-$skeletonIndex"),
-                        )
+                                when {
+                                    event.key == Key.Back && leftTargetRequester != null -> {
+                                        leftTargetRequester.requestFocus()
+                                        true
+                                    }
+                                    handleVerticalNavigation(event.key) -> true
+                                    else -> false
+                                }
+                            },
+                    )
+                }
+
+                if (isPaging) {
+                    items(
+                        count = HOME_PAGING_SKELETON_COUNT,
+                        key = { skeletonIndex -> "paging-skeleton-$skeletonIndex" },
+                    ) { skeletonIndex ->
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            HomePagingPosterSkeleton(
+                                modifier = Modifier
+                                    .focusable(false)
+                                    .testTag("home-paging-skeleton-$skeletonIndex"),
+                            )
+                        }
                     }
                 }
             }
