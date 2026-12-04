@@ -1571,7 +1571,7 @@ class HomeScreenTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun homeScreen_moviesModeRightFromHeader_returnsFocusToNewestMoviePoster() {
+    fun homeScreen_moviesModeRightFromHeader_returnsFocusToRememberedMoviePoster() {
         val allNewItems = listOf(
             release(
                 detailsUrl = firstDetailsUrl,
@@ -1597,7 +1597,7 @@ class HomeScreenTest {
             )
         }
         val rememberedMovie = movieItems[5]
-        val newestPosterTag = posterTag(HOME_RAIL_MOVIES, movieItems.first().detailsUrl)
+        val rememberedPosterTag = posterTag(HOME_RAIL_MOVIES, rememberedMovie.detailsUrl)
 
         composeRule.setContent {
             LostFilmTheme {
@@ -1635,14 +1635,14 @@ class HomeScreenTest {
             .performKeyInput { pressKey(Key.DirectionRight) }
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            val node = composeRule.onAllNodesWithTag(newestPosterTag)
+            val node = composeRule.onAllNodesWithTag(rememberedPosterTag)
                 .fetchSemanticsNodes()
                 .singleOrNull()
                 ?: return@waitUntil false
             SemanticsProperties.Focused in node.config && node.config[SemanticsProperties.Focused]
         }
 
-        composeRule.onNodeWithTag(newestPosterTag).assertIsFocused()
+        composeRule.onNodeWithTag(rememberedPosterTag).assertIsFocused()
     }
 
     @Test

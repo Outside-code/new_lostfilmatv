@@ -19,6 +19,7 @@ import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.scheduleLocalMaintenance
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.LostFilmArtworkInterceptor
 
 @HiltAndroidApp
 class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFactory {
@@ -68,6 +69,7 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
                     .build()
             }
             .components {
+                add(LostFilmArtworkInterceptor())
                 add(TmdbImageFallbackInterceptor())
             }
             .crossfade(false)

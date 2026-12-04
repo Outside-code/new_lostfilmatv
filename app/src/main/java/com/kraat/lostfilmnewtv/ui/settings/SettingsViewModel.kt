@@ -349,6 +349,14 @@ class SettingsViewModel @Inject constructor(
             _uiState.update { it.copy(lostFilmHostStatusText = "Неверный адрес сервера") }
             return
         }
+        applyLostFilmHost(normalized)
+    }
+
+    fun onLostFilmMirrorSelected(url: String) {
+        if (url == LostFilmBaseUrl.TODAY || url == LostFilmBaseUrl.TV) applyLostFilmHost(url)
+    }
+
+    private fun applyLostFilmHost(normalized: String) {
         preferencesStore.writeLostFilmBaseUrl(normalized)
         LostFilmBaseUrl.set(normalized)
         _uiState.update {

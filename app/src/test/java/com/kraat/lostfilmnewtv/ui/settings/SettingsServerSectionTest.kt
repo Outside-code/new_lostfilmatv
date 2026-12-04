@@ -10,19 +10,20 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
 import com.kraat.lostfilmnewtv.updates.UpdateCheckMode
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land")
 class SettingsServerSectionTest {
 
     @get:Rule
@@ -31,9 +32,7 @@ class SettingsServerSectionTest {
     private fun setServerSection(
         host: String = "https://www.lostfilm.today",
         status: String? = null,
-        onChanged: (String) -> Unit = {},
-        onSave: () -> Unit = {},
-        onReset: () -> Unit = {},
+        onSelected: (String) -> Unit = {},
     ) {
         composeRule.setContent {
             LostFilmTheme {
@@ -54,22 +53,19 @@ class SettingsServerSectionTest {
                     onInstallUpdateClick = {},
                     lostFilmHost = host,
                     lostFilmHostStatusText = status,
-                    onLostFilmHostChanged = onChanged,
-                    onSaveLostFilmHostClick = onSave,
-                    onResetLostFilmHostClick = onReset,
+                    onLostFilmMirrorSelected = onSelected,
                 )
             }
         }
     }
 
     @Test
-    fun serverSection_isSelectableAndShowsHostField() {
+    fun serverSection_showsBothMirrorChoices() {
         setServerSection()
 
         composeRule.onNodeWithTag("settings-section-server").assertIsSelected()
-        composeRule.onNodeWithTag("settings-lostfilm-host", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("settings-lostfilm-host-save").assertExists()
-        composeRule.onNodeWithTag("settings-lostfilm-host-reset").assertExists()
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.today").assertExists()
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertExists()
         composeRule.onNodeWithTag("settings-torrserve-username").assertDoesNotExist()
         composeRule.onNodeWithTag("settings-torrserve-password").assertDoesNotExist()
     }
@@ -92,37 +88,23 @@ class SettingsServerSectionTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun hostField_receivesText_throughCallback() {
-        val typed = mutableListOf<String>()
-        setServerSection(onChanged = { typed += it })
-
-        composeRule.onRoot().performKeyInput {
-            pressKey(Key.DirectionRight)
-            pressKey(Key.DirectionCenter)
-        }
-        composeRule.onNodeWithTag("settings-lostfilm-host", useUnmergedTree = true)
-            .performTextInput("https://mirror.example.com")
-
-        assertTrue(typed.isNotEmpty())
-        assertTrue(
-            "callback should receive typed text, got: ${typed.last()}",
-            typed.last().contains("https://mirror.example.com"),
-        )
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun hostFieldLetsTheRemoteMoveBetweenSettingsControls() {
-        setServerSection()
+    fun remoteCanSelectEachMirrorAndReturnToSettingsRail() {
+        val selected = mutableListOf<String>()
+        setServerSection(onSelected = { selected += it })
 
         composeRule.onNodeWithTag("settings-section-server").assertIsFocused()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onNodeWithTag("settings-lostfilm-host", useUnmergedTree = true).assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("settings-lostfilm-host-save").assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("settings-lostfilm-host", useUnmergedTree = true).assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.today").assertIsFocused()
+        composeRule.onRoot().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertIsFocused()
+        composeRule.onRoot().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionLeft)
+        }
         composeRule.onNodeWithTag("settings-section-server").assertIsFocused()
+        assertEquals(listOf("https://www.lostfilm.today", "https://www.lostfilm.tv"), selected)
     }
 }

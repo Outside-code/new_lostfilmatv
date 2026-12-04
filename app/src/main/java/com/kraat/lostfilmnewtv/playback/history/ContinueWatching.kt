@@ -43,10 +43,9 @@ internal suspend fun LostFilmRepository.prepareEpisodeResume(
     } else {
         loaded
     }
-    val torrent = resolvePreferredTorrentRow(
-        preferences.readDefaultQuality(),
-        details.toTorrentRows().filter { supportsSource(it.url) },
-    ) ?: return@withContext ContinueWatchingResult.Unavailable("Для этой серии пока нет раздачи")
+    val quality = preferences.readDefaultQuality()
+    val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows().filter { supportsSource(it.url) })
+        ?: return@withContext ContinueWatchingResult.Unavailable("${quality.storageValue}p для этой серии недоступно")
     ContinueWatchingResult.Ready(details, torrent, entry.positionMs?.coerceAtLeast(0) ?: 0L)
 }
 

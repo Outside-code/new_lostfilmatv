@@ -87,6 +87,7 @@ fun SeriesGuideScreen(
     resumeEpisodeLabel: String? = null,
     isResumingEpisode: Boolean = false,
     onResumeEpisode: () -> Unit = {},
+    onEpisodeFocused: (String?) -> Unit = {},
 ) {
     val trailerLabel = state.trailerUrl?.let { url ->
         if (isYouTubeTrailer(url)) "Трейлер в YouTube" else "Трейлер"
@@ -138,6 +139,7 @@ fun SeriesGuideScreen(
                     selectedEpisodeDetailsUrl = state.selectedEpisodeDetailsUrl,
                     onSeasonSelected = onSeasonSelected,
                     onEpisodeClick = onEpisodeClick,
+                    onEpisodeFocused = onEpisodeFocused,
                 )
             }
         }
@@ -345,6 +347,7 @@ private fun GuideContent(
     selectedEpisodeDetailsUrl: String?,
     onSeasonSelected: (Int) -> Unit,
     onEpisodeClick: (String) -> Unit,
+    onEpisodeFocused: (String?) -> Unit,
 ) {
     val activeSeasonIndex = selectedSeasonIndex.coerceIn(seasons.indices)
     val activeSeason = seasons[activeSeasonIndex]
@@ -454,6 +457,7 @@ private fun GuideContent(
                         nextEpisodeUrl = nextEpisode?.detailsUrl,
                         focusRequesterForUrl = { url -> episodeFocusRequesters[url] },
                         onClick = { onEpisodeClick(episode.detailsUrl) },
+                        onFocused = { onEpisodeFocused(episode.detailsUrl.takeIf { episode.isAvailable }) },
                     )
                 }
             }
@@ -517,6 +521,7 @@ private fun GuideHeroSection(
                 heightPx = posterHeightPx,
                 contentDescription = title,
                 catalogPreviewUrl = catalogPreviewUrl,
+                preferSeriesPortrait = true,
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.94f,
             )
@@ -715,6 +720,7 @@ private fun EpisodeRow(
     nextEpisodeUrl: String?,
     focusRequesterForUrl: (String) -> FocusRequester?,
     onClick: () -> Unit,
+    onFocused: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
@@ -739,7 +745,10 @@ private fun EpisodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .border(if (isFocused || isSelected) 1.5.dp else 1.dp, borderColor, shape)
-            .onFocusChanged { isFocused = it.isFocused }
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .then(
                 if (focusRequester != null) {
                     Modifier

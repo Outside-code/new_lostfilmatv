@@ -18,6 +18,8 @@ import com.kraat.lostfilmnewtv.data.model.ScheduleMonth
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.SEARCH_ENRICHMENT_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.WATCHED_MARKS_LOAD_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
+import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
+import com.kraat.lostfilmnewtv.data.parser.lostFilmImageUrl
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmFavoriteSeriesParser
@@ -116,6 +118,8 @@ class LostFilmRepositoryImpl(
     private val catalogTrailerIndex: CatalogTrailerIndex? = null,
 ) : LostFilmRepository {
     private val cleanupMutex = Mutex()
+    private val cardPageRequests = CardRequestLocks()
+    private val cardPlaybackRequests = CardRequestLocks()
     private var lastCleanupAt = 0L
     // Кеш (isWatched, ajaxSessionToken) после последнего loadWatchedState — позволяет
     // setEpisodeWatched не делать повторный fetchDetails ради получения токена.
@@ -173,6 +177,7 @@ class LostFilmRepositoryImpl(
         if (cachedItems.isNotEmpty()) {
             val metadata = releaseDao.getPageMetadata(pageNumber)
             val cacheFresh = metadata != null &&
+                cachedItems.first().detailsUrl == resolveUrl(cachedItems.first().detailsUrl) &&
                 (clock() - metadata.fetchedAt) < NEW_RELEASES_ROOM_FRESH_MS
             emit(
                 PageState.Content(
@@ -267,13 +272,13 @@ class LostFilmRepositoryImpl(
         useIndex: Boolean,
         load: suspend () -> PageState,
     ): Flow<PageState> = flow {
-        if (pageNumber == 1 && useIndex && catalogPosterIndex != null) {
-            val snapshot = withContext(Dispatchers.IO) { catalogPosterIndex.firstPage(kind, clock()) }
-            if (snapshot.isNotEmpty()) emit(PageState.Content(1, snapshot, hasNextPage = false, isStale = true))
-        }
         val page = load()
         if (page !is PageState.Content) {
-            emit(page)
+            val snapshot = if (pageNumber == 1 && useIndex && catalogPosterIndex != null) {
+                withContext(Dispatchers.IO) { catalogPosterIndex.firstPage(kind, clock()) }
+            } else emptyList()
+            if (snapshot.isNotEmpty()) emit(PageState.Content(1, snapshot, hasNextPage = false, isStale = true))
+            else emit(page)
             return@flow
         }
 
@@ -465,7 +470,9 @@ class LostFilmRepositoryImpl(
     }
 
     override suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails {
-        if (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview()) {
+        if ((lostFilmArtworkUrl(details.posterUrl) != null && details.hasDetailsOverview()) ||
+            (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview())
+        ) {
             return details
         }
         return TmdbPosterEnricher.enrichDetails(
@@ -475,8 +482,18 @@ class LostFilmRepositoryImpl(
     }
 
     override suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult {
-        val normalizedDetailsUrl = resolveUrl(detailsUrl)
+        val url = resolveUrl(detailsUrl)
         cleanupExpiredDataIfNeeded()
+        return cardPageRequests.withLock(url) { loadCardPage(url) }
+    }
+
+    override suspend fun prefetchCardPlayback(detailsUrl: String) {
+        if (!hasAuthenticatedSession()) return
+        val preview = loadDetailsPreview(detailsUrl) as? DetailsResult.Success ?: return
+        resolveCardPlayback(preview.details)
+    }
+
+    private suspend fun loadCardPage(normalizedDetailsUrl: String): DetailsResult {
         val cachedDetails = releaseDao.getReleaseDetails(normalizedDetailsUrl)
         val now = clock()
 
@@ -509,70 +526,54 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override suspend fun refreshDetailsExtras(details: ReleaseDetails): DetailsResult {
-        val normalizedDetailsUrl = resolveUrl(details.detailsUrl)
-        return try {
-            val enriched = coroutineScope {
-                val torrentDetails = async {
-                    try {
-                        refreshCachedTorrentLinksIfNeeded(details)
-                    } catch (exception: CancellationException) {
-                        throw exception
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to refresh cached torrent links", e)
-                        details
-                    }
-                }
-                val metadataDetails = async {
-                    try {
-                        refreshFavoriteMetadataIfNeeded(details)
-                    } catch (exception: CancellationException) {
-                        throw exception
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to refresh favorite metadata", e)
-                        details
-                    }
-                }
-                val tmdbUrls = async {
-                    try {
-                        tmdbResolver.resolve(
-                            detailsUrl = details.detailsUrl,
-                            titleRu = details.titleRu,
-                            kind = details.kind,
-                            originalReleaseYear = details.originalReleaseYear,
-                        )
-                    } catch (exception: CancellationException) {
-                        throw exception
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to resolve TMDB poster for details extras", e)
-                        null
-                    }
-                }
+    override suspend fun refreshDetailsExtras(details: ReleaseDetails): DetailsResult =
+        observeDetailsExtras(details).last()
 
-                TmdbPosterEnricher.enrichDetails(
-                    details
-                        .mergeTorrentLinksFrom(torrentDetails.await())
-                        .mergeFavoriteMetadataFrom(metadataDetails.await()),
-                    tmdbUrls.await(),
-                )
-            }
-            val withSummary = enrichWithSummaryEpisodeTitle(enriched)
-            releaseDao.upsertDetails(withSummary.toEntity())
-            DetailsResult.Success(
-                details = withSummary,
-                isStale = false,
-            )
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            if (exception is IOException || exception is IllegalStateException) {
-                DetailsResult.Error(
-                    detailsUrl = normalizedDetailsUrl,
-                    message = exception.message ?: "Unable to refresh details",
-                )
+    private suspend fun resolveCardPlayback(details: ReleaseDetails): ReleaseDetails =
+        cardPlaybackRequests.withLock(details.detailsUrl) {
+            val cached = releaseDao.getReleaseDetails(details.detailsUrl)?.toModel()
+            val latest = if (cached != null && cached.fetchedAt >= details.fetchedAt &&
+                (details.playEpisodeId == null || cached.playEpisodeId == details.playEpisodeId)
+            ) {
+                details.copy(playEpisodeId = cached.playEpisodeId, torrentLinks = cached.torrentLinks)
             } else {
-                throw exception
+                details
             }
+            refreshCachedTorrentLinksIfNeeded(latest, reportNetworkFailure = true)
+        }
+
+    override fun observeDetailsExtras(details: ReleaseDetails): Flow<DetailsResult> = flow {
+        val playback = try {
+            resolveCardPlayback(details)
+        } catch (error: IOException) {
+            emit(DetailsResult.Error(details.detailsUrl, "Не удалось проверить просмотр."))
+            return@flow
+        }
+        // A slow description or image lookup must never hold up a playable release.
+        emit(DetailsResult.Success(playback, isStale = false))
+
+        val complete = coroutineScope {
+            val favorite = async {
+                try {
+                    refreshFavoriteMetadataIfNeeded(playback)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "Failed to refresh favorite metadata", error)
+                    playback
+                }
+            }
+            val artwork = if (lostFilmArtworkUrl(playback.posterUrl) == null) {
+                resolveCardArtwork(playback.detailsUrl, playback.titleRu, playback.kind, playback.originalReleaseYear)
+            } else {
+                catalogPosterIndex?.entry(playback.detailsUrl, playback.originalReleaseYear)?.artwork()
+            }
+            TmdbPosterEnricher.enrichDetails(favorite.await(), artwork)
+        }
+        val withSummary = enrichWithSummaryEpisodeTitle(complete)
+        if (withSummary != playback) {
+            releaseDao.upsertDetails(withSummary.toEntity())
+            emit(DetailsResult.Success(withSummary, isStale = false))
         }
     }
 
@@ -583,7 +584,9 @@ class LostFilmRepositoryImpl(
         emit(result)
         if (result !is SeriesGuideResult.Success) return@flow
         val guide = result.guide
-        if (!guide.posterUrl.isNullOrBlank() && guide.tmdbRating != null) return@flow
+        if (lostFilmArtworkUrl(guide.posterUrl) != null ||
+            (!guide.posterUrl.isNullOrBlank() && guide.tmdbRating != null)
+        ) return@flow
         val artwork = resolveCardArtwork(resolveUrl(detailsUrl), guide.seriesTitleRu, ReleaseKind.SERIES) ?: return@flow
         val enriched = guide.copy(
             posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: guide.posterUrl,
@@ -630,6 +633,8 @@ class LostFilmRepositoryImpl(
                     .ifBlank { fallbackSeriesTitle(seriesRootUrl) }
 
                 val tmdbUrls = catalogPosterIndex?.entry(seriesRootUrl, null)?.artwork()
+                val seriesPoster = Jsoup.parse(seriesRootHtml, BASE_URL)
+                    .lostFilmImageUrl(".main_poster img, .title-block img.thumb")
 
                 SeriesGuideResult.Success(
                     guide = SeriesGuide(
@@ -639,7 +644,7 @@ class LostFilmRepositoryImpl(
                         trailerUrl = Jsoup.parse(seriesRootHtml).seriesTrailerUrl()
                             ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
                         tmdbRating = tmdbUrls?.rating,
-                        posterUrl = tmdbUrls?.posterUrl.orEmpty(),
+                        posterUrl = seriesPoster ?: tmdbUrls?.posterUrl.orEmpty(),
                         selectedEpisodeDetailsUrl = normalizedDetailsUrl,
                         seasons = seasonEpisodesParser.parseGuide(
                             html = seasonsHtml,
@@ -660,12 +665,13 @@ class LostFilmRepositoryImpl(
         emit(result)
         if (result !is SeriesOverviewResult.Success) return@flow
         val overview = result.overview
+        if (lostFilmArtworkUrl(overview.posterUrl) != null && !overview.descriptionRu.isNullOrBlank()) return@flow
         if (!overview.posterUrl.isNullOrBlank() && !overview.backdropUrl.isNullOrBlank() &&
             !overview.descriptionRu.isNullOrBlank() && overview.tmdbRating != null
         ) return@flow
         val artwork = resolveCardArtwork(resolveUrl(detailsUrl), overview.titleRu, ReleaseKind.SERIES) ?: return@flow
         val enriched = overview.copy(
-            posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: overview.posterUrl,
+            posterUrl = lostFilmArtworkUrl(overview.posterUrl) ?: artwork.posterUrl.takeIf(String::isNotBlank) ?: overview.posterUrl,
             backdropUrl = artwork.backdropUrl.takeIf(String::isNotBlank) ?: overview.backdropUrl,
             tmdbRating = artwork.rating ?: overview.tmdbRating,
             descriptionRu = overview.descriptionRu ?: artwork.seriesOverviewRu?.takeIf(String::isNotBlank),
@@ -690,7 +696,7 @@ class LostFilmRepositoryImpl(
 
             SeriesOverviewResult.Success(
                 overview = parsedOverview.copy(
-                    posterUrl = tmdbUrls?.posterUrl?.takeIf { it.isNotBlank() },
+                    posterUrl = parsedOverview.posterUrl ?: tmdbUrls?.posterUrl?.takeIf { it.isNotBlank() },
                     backdropUrl = tmdbUrls?.backdropUrl?.takeIf { it.isNotBlank() } ?: parsedOverview.backdropUrl,
                     tmdbRating = tmdbUrls?.rating?.takeIf { it.isNotBlank() } ?: parsedOverview.tmdbRating,
                     trailerUrl = parsedOverview.trailerUrl ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
@@ -782,9 +788,8 @@ class LostFilmRepositoryImpl(
             val savedPosters = cached?.schedule?.days.orEmpty().flatMap { it.items }
                 .mapNotNull { item -> item.posterUrl?.let { item.seriesOrMovieRoot() to it } }
                 .toMap()
-            // Site schedule icons are thumbnails. Restore only previously resolved artwork.
             val fresh = loaded.schedule.mapScheduleItems { item ->
-                item.copy(posterUrl = savedPosters[item.seriesOrMovieRoot()])
+                item.copy(posterUrl = lostFilmArtworkUrl(item.posterUrl) ?: savedPosters[item.seriesOrMovieRoot()])
             }
             ScheduleCache.Snapshot(server, today.toEpochDay(), fetchedAt, fresh).also {
                 if (fresh != cached?.schedule) send(ScheduleResult.Success(fresh))
@@ -1167,7 +1172,10 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    private suspend fun enrichWithTorrentLinks(details: ReleaseDetails): ReleaseDetails {
+    private suspend fun enrichWithTorrentLinks(
+        details: ReleaseDetails,
+        reportNetworkFailure: Boolean = false,
+    ): ReleaseDetails {
         val cachedExpanded = expandGenericTorrentLinks(details)
         if (cachedExpanded != null) {
             return cachedExpanded
@@ -1196,32 +1204,34 @@ class LostFilmRepositoryImpl(
                 torrentLinks = expandedLinks,
             )
         } catch (e: IOException) {
+            if (reportNetworkFailure) throw e
             Log.w(TAG, "Failed to fetch torrent redirect", e)
             details
         }
     }
 
-    private suspend fun refreshCachedTorrentLinksIfNeeded(details: ReleaseDetails): ReleaseDetails {
-        Log.d("REFRESH_TORRENT", "playEpisodeId=${details.playEpisodeId}, links=${details.torrentLinks.size}, hasAuth=${hasAuthenticatedSession()}, detailsUrl=${details.detailsUrl}")
+    private suspend fun refreshCachedTorrentLinksIfNeeded(
+        details: ReleaseDetails,
+        reportNetworkFailure: Boolean = false,
+    ): ReleaseDetails {
         if (details.playEpisodeId == null) {
             if (!hasAuthenticatedSession()) {
-                Log.d("REFRESH_TORRENT", "early return: no playEpisodeId, no auth")
                 return details
             }
-            Log.d("REFRESH_TORRENT", "playEpisodeId is null, re-fetching HTML")
             val refreshed = try {
                 val html = httpClient.fetchDetails(resolveUrl(details.detailsUrl))
                 val pid = detailsParser.parsePlayEpisodeId(html)
                 if (pid != null) details.copy(playEpisodeId = pid) else null
-            } catch (e: Exception) { Log.w(TAG, "Failed to re-fetch playEpisodeId", e); null }
+            } catch (error: IOException) {
+                if (reportNetworkFailure) throw error
+                Log.w(TAG, "Failed to refresh playback details", error)
+                null
+            }
             if (refreshed == null) {
-                Log.d("REFRESH_TORRENT", "still no playEpisodeId after re-fetch")
                 return details
             }
-            Log.d("REFRESH_TORRENT", "re-fetched playEpisodeId=${refreshed.playEpisodeId}")
             releaseDao.upsertDetails(refreshed.toEntity())
-            val enriched = enrichWithTorrentLinks(refreshed)
-            Log.d("REFRESH_TORRENT", "enriched links=${enriched.torrentLinks.size}")
+            val enriched = enrichWithTorrentLinks(refreshed, reportNetworkFailure)
             if (enriched.torrentLinks.isNotEmpty()) {
                 releaseDao.upsertDetails(enriched.toEntity())
             }
@@ -1229,41 +1239,20 @@ class LostFilmRepositoryImpl(
         }
 
         if (details.torrentLinks.isNotEmpty() && details.torrentLinks.none { it.label == "Вариант 1" }) {
-            Log.d("REFRESH_TORRENT", "early return: already has resolved links")
             return details
         }
 
         if (details.torrentLinks.isEmpty() && !hasAuthenticatedSession()) {
-            Log.d("REFRESH_TORRENT", "early return: no auth session")
             return details
         }
 
-        val enriched = enrichWithTorrentLinks(details)
-        Log.d("REFRESH_TORRENT", "enriched links=${enriched.torrentLinks.size}")
+        val enriched = enrichWithTorrentLinks(details, reportNetworkFailure)
         if (enriched.torrentLinks.isNotEmpty()) {
             releaseDao.upsertDetails(enriched.toEntity())
         }
         return enriched
     }
 
-    private fun ReleaseDetails.mergeTorrentLinksFrom(other: ReleaseDetails): ReleaseDetails {
-        var merged = this
-        if (other.torrentLinks.isNotEmpty()) {
-            merged = merged.copy(torrentLinks = other.torrentLinks)
-        }
-        if (other.playEpisodeId != null) {
-            merged = merged.copy(playEpisodeId = other.playEpisodeId)
-        }
-        return merged
-    }
-
-    private fun ReleaseDetails.mergeFavoriteMetadataFrom(other: ReleaseDetails): ReleaseDetails =
-        copy(
-            seriesStatusRu = other.seriesStatusRu ?: seriesStatusRu,
-            favoriteTargetId = other.favoriteTargetId ?: favoriteTargetId,
-            favoriteTargetKind = other.favoriteTargetKind ?: favoriteTargetKind,
-            isFavorite = other.isFavorite ?: isFavorite,
-        )
 
     private suspend fun enrichWithSummaryEpisodeTitle(details: ReleaseDetails): ReleaseDetails {
         if (
@@ -1417,3 +1406,23 @@ class LostFilmRepositoryImpl(
 }
 
 private fun String.normalizeSearchQuery(): String = normalizeText().replace(searchWhitespaceRegex, " ")
+
+
+private class CardRequestLocks {
+    private class Entry(val mutex: Mutex = Mutex(), var callers: Int = 0)
+
+    private val entries = mutableMapOf<String, Entry>()
+
+    suspend fun <T> withLock(url: String, request: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(url) { Entry() }.also { it.callers++ }
+        }
+        try {
+            return entry.mutex.withLock { request() }
+        } finally {
+            synchronized(entries) {
+                if (--entry.callers == 0) entries.remove(url)
+            }
+        }
+    }
+}

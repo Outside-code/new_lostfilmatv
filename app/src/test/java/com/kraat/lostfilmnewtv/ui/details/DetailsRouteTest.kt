@@ -66,8 +66,8 @@ class DetailsRouteTest {
                         details = details(
                             detailsUrl = detailsUrl,
                             torrentLinks = listOf(
-                                TorrentLink(label = "HTTP", url = "https://example.com/file.torrent"),
-                                TorrentLink(label = "FTP", url = "ftp://example.com/file.torrent"),
+                                TorrentLink(label = "1080p", url = "https://example.com/file.torrent"),
+                                TorrentLink(label = "1080p", url = "ftp://example.com/file.torrent"),
                             ),
                         ),
                         isStale = false,
@@ -722,7 +722,7 @@ private fun details(
     detailsUrl: String,
     titleRu: String = "Title",
     torrentLinks: List<TorrentLink> = listOf(
-        TorrentLink(label = "Torrent", url = "https://example.com/file.torrent"),
+        TorrentLink(label = "1080p", url = "https://example.com/file.torrent"),
     ),
 ): ReleaseDetails = ReleaseDetails(
     detailsUrl = detailsUrl,

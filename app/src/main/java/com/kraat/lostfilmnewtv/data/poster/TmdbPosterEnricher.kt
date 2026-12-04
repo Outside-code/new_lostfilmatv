@@ -4,6 +4,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
+import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 object TmdbPosterEnricher {
     fun enrichSummary(
@@ -18,8 +19,8 @@ object TmdbPosterEnricher {
             return summary
         }
         return summary.copy(
-            posterUrl = tmdbUrls.posterUrl.ifBlank { "" },
-            backdropUrl = tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
+            posterUrl = lostFilmArtworkUrl(summary.posterUrl) ?: tmdbUrls.posterUrl,
+            backdropUrl = lostFilmArtworkUrl(summary.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,
             episodeOverviewSource = tmdbUrls.episodeOverviewSource?.ifBlank { null } ?: summary.episodeOverviewSource,
             seriesOverviewRu = tmdbUrls.seriesOverviewRu?.ifBlank { null } ?: summary.seriesOverviewRu,
@@ -36,8 +37,8 @@ object TmdbPosterEnricher {
             return details
         }
         return details.copy(
-            posterUrl = tmdbUrls.posterUrl.ifBlank { "" },
-            backdropUrl = tmdbUrls.backdropUrl.ifBlank { null },
+            posterUrl = lostFilmArtworkUrl(details.posterUrl) ?: tmdbUrls.posterUrl,
+            backdropUrl = lostFilmArtworkUrl(details.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { null },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null }
                 ?: details.episodeOverviewRu
                 ?: tmdbUrls.seriesOverviewRu?.takeIf { details.kind == ReleaseKind.SERIES }?.ifBlank { null },

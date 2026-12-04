@@ -3,7 +3,11 @@ package com.kraat.lostfilmnewtv.ui
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +28,8 @@ import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.SearchResultsResult
 import com.kraat.lostfilmnewtv.data.repository.SeriesGuideResult
 import com.kraat.lostfilmnewtv.di.TestFakeRepository
+import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
+import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
 import com.kraat.lostfilmnewtv.ui.home.posterTag
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -42,6 +48,7 @@ import org.junit.rules.RuleChain
  * — реального HTTP-трафика нет. Настройка фейка происходит через @Inject TestFakeRepository
  * прямо в тесте.
  */
+@OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 class AnonymousBrowsingSmokeTest {
 
@@ -56,9 +63,13 @@ class AnonymousBrowsingSmokeTest {
     @Inject
     lateinit var fakeRepository: LostFilmRepository
 
+    @Inject
+    lateinit var preferences: PlaybackPreferencesStore
+
     @Before
     fun setUp() {
         hiltRule.inject()
+        preferences.writeHomeSelectedFeedMode(HomeFeedMode.AllNew)
         // Настраиваем фейк через cast — TestDataModule предоставляет TestFakeRepository
         (fakeRepository as TestFakeRepository).apply {
             pageState = PageState.Content(
@@ -94,51 +105,56 @@ class AnonymousBrowsingSmokeTest {
 
     @Test
     fun anonymousHome_launchesThroughRealAppWiring() {
-        waitForText("Новые релизы")
-        waitForFocusedPoster()
-
-        assertTrue(composeRule.onAllNodesWithText("Новые релизы").fetchSemanticsNodes().isNotEmpty())
+        waitForText("Свежие релизы")
+        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
         composeRule.onNodeWithTag(posterTag(SMOKE_SUMMARY.detailsUrl)).assertIsDisplayed()
     }
 
     @Test
     fun anonymousDetails_opensFromHomeThroughRealNavGraph() {
+        waitForText("Свежие релизы")
+        composeRule.onNodeWithTag("home-mode-toggle").performKeyInput {
+            keyDown(Key.DirectionRight)
+            keyUp(Key.DirectionRight)
+        }
         waitForFocusedPoster()
-
-        composeRule.onNodeWithTag(posterTag(SMOKE_SUMMARY.detailsUrl)).performClick()
+        composeRule.onNodeWithTag(posterTag(SMOKE_SUMMARY.detailsUrl)).performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
 
         waitForText("Smoke Series Details")
         assertTrue(composeRule.onAllNodesWithText("Smoke Series Details").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("Pilot").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Сезон 1 • Серия 1").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithText("Сезон 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Серия 1").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("TorrServe").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithTag("details-primary-action").assertIsNotEnabled()
-        assertTrue(composeRule.onAllNodesWithText("Недоступно").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("details-primary-action").assertIsEnabled().assertIsFocused()
+        composeRule.onNodeWithText("Войти в LostFilm").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("details-back").fetchSemanticsNodes().isEmpty())
 
         scenario?.onActivity { activity ->
             activity.onBackPressedDispatcher.onBackPressed()
         }
-        waitForText("Новые релизы")
+        waitForText("Свежие релизы")
         waitForFocusedPoster()
     }
 
     @Test
     fun anonymousSearch_opensFromHomeThroughRealNavGraph() {
-        waitForText("Новые релизы")
+        waitForText("Свежие релизы")
 
         composeRule.onNodeWithTag("home-action-search").performClick()
 
         composeRule.onNodeWithTag("search-query-input").assertIsDisplayed()
         composeRule.onNodeWithTag("search-query-input").performTextInput("dragon")
-        composeRule.onNodeWithTag("search-submit").performClick()
 
         waitForText("Путь дракона")
         composeRule.onNodeWithText("The Way of the Dragon").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.waitUntil(conditionDescription = "виден текст «$text»", timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         }
     }

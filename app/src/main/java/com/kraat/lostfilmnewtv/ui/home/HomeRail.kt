@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
+import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.ui.components.ShimmerSkeletonBox
 import com.kraat.lostfilmnewtv.ui.components.rememberShimmerSkeletonBrush
 import com.kraat.lostfilmnewtv.ui.components.PosterCard
@@ -118,10 +119,13 @@ fun HomeRail(
                 currentItems.subList(
                     (lastVisible + 1).coerceAtMost(currentItems.size),
                     (lastVisible + 1 + CATALOG_POSTERS_AHEAD).coerceAtMost(currentItems.size),
-                ).mapNotNull { it.posterUrl.takeIf(String::isNotBlank) }
+                ).filter { it.posterUrl.isNotBlank() }
             }
-        }.collectLatest { urls ->
-            for (url in urls) imageLoader.execute(requestForPoster(url))
+        }.collectLatest { posters ->
+            for (item in posters) {
+                val preferSeriesPortrait = item.kind == ReleaseKind.SERIES && item.availabilityLabel == null
+                imageLoader.execute(requestForPoster(item.posterUrl, preferSeriesPortrait))
+            }
         }
     }
 
@@ -153,7 +157,7 @@ fun HomeRail(
         if (restoringPoster) {
             withFrameNanos { }
         }
-        if (!restoringPoster || listState.layoutInfo.visibleItemsInfo.none { it.key == returningPosterKey }) {
+        if (listState.layoutInfo.visibleItemsInfo.none { it.key == targetKey }) {
             listState.scrollToItem(targetIndex)
         }
         val focused = requestFocusWhenReady(targetRequester)

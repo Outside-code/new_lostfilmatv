@@ -67,7 +67,7 @@ class LostFilmSeriesOverviewParserTest {
         assertEquals("Драма, Фантастика", overview.genresRu)
         assertEquals("По комиксам, Сверхспособности", overview.typesRu)
         assertEquals("https://www.amazon.com/dp/B07QQQ52B3", overview.officialSiteUrl)
-        assertNull(overview.posterUrl)
+        assertEquals("https://www.lostfilm.today/Static/Images/442/Posters/poster.jpg", overview.posterUrl)
         assertEquals("Сериал «Пацаны» выбивается из супергеройской волны.", overview.descriptionRu)
         assertEquals("Билли Мясник собирает команду против «Семерки».", overview.plotRu)
     }

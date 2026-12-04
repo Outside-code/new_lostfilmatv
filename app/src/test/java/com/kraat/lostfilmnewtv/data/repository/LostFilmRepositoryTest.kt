@@ -98,7 +98,7 @@ class LostFilmRepositoryTest {
 
     @Test
     fun observeMovies_firstEmissionIncludesRecentPosterMappingsInCatalogOrder() = runTest {
-        val html = fixture("movies-rail.html")
+        val html = fixture("movies-rail.html").withoutNativeArtwork()
         val date = 1_790_000_000_000L
         val parsed = LostFilmListParser().parse(html, pageNumber = 1, fetchedAt = date)
         val poster = "https://image.tmdb.org/t/p/w780/cached-poster.jpg"
@@ -130,7 +130,7 @@ class LostFilmRepositoryTest {
     }
 
     @Test
-    fun observeMovies_rendersBundledFirstPageBeforeFetchingLiveCatalog() = runTest {
+    fun observeMovies_rendersLiveNativePostersBeforeUsingBundledFallback() = runTest {
         var fetched = false
         val html = fixture("movies-rail.html")
         val repository = createRepository(
@@ -146,17 +146,10 @@ class LostFilmRepositoryTest {
 
         val snapshot = repository.observeMovies(1).first() as PageState.Content
 
-        assertFalse(fetched)
-        assertTrue(snapshot.isStale)
-        assertFalse(snapshot.hasNextPage)
-        assertEquals("Снимок", snapshot.items.single().titleRu)
-        assertEquals("https://image.tmdb.org/t/p/w780/poster.jpg", snapshot.items.single().posterUrl)
-
-        val live = repository.observeMovies(1).take(2).last() as PageState.Content
-
         assertTrue(fetched)
-        assertFalse(live.isStale)
-        assertEquals(LostFilmListParser().parse(html, 1).map { it.titleRu }, live.items.map { it.titleRu })
+        assertFalse(snapshot.isStale)
+        assertEquals(LostFilmListParser().parse(html, 1).map { it.posterUrl }, snapshot.items.map { it.posterUrl })
+        assertTrue(snapshot.items.all { it.posterUrl.contains("/Static/Images/") })
     }
 
     @Test
@@ -292,8 +285,8 @@ class LostFilmRepositoryTest {
         val repository = createRepository(
             pageHandler = { pageNumber ->
                 when (pageNumber) {
-                    1 -> fixture("new-page-1.html")
-                    2 -> fixture("new-page-2.html")
+                    1 -> fixture("new-page-1.html").withoutNativeArtwork()
+                    2 -> fixture("new-page-2.html").withoutNativeArtwork()
                     else -> error("Unexpected page: $pageNumber")
                 }
             },
@@ -434,7 +427,7 @@ class LostFilmRepositoryTest {
         val tmdbSeriesOverview = "Описание сериала 9-1-1 из TMDB."
         val tmdbMovieOverview = "Описание фильма Необратимость из TMDB."
         val repository = createRepository(
-            pageHandler = { fixture("new-page-1.html") },
+            pageHandler = { fixture("new-page-1.html").withoutNativeArtwork() },
             tmdbResolver = object : TmdbPosterResolver {
                 override suspend fun resolve(
                     detailsUrl: String,
@@ -755,10 +748,10 @@ class LostFilmRepositoryTest {
         val detailsRequests = mutableListOf<String>()
         var resolvedOriginalYear: Int? = null
         val repository = createRepository(
-            pageHandler = { fixture("new-page-1.html") },
+            pageHandler = { fixture("new-page-1.html").withoutNativeArtwork() },
             detailsHandler = { requestedUrl ->
                 detailsRequests += requestedUrl
-                casinoDetailsHtml()
+                casinoDetailsHtml().withoutNativeArtwork()
             },
             tmdbResolver = object : TmdbPosterResolver {
                 override suspend fun resolve(
@@ -1020,6 +1013,56 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun openingCardSharesPrefetchedPageAndPlaybackRequests() = runTest {
+        val url = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
+        val pageStarted = CompletableDeferred<Unit>()
+        val allowPage = CompletableDeferred<Unit>()
+        val optionsStarted = CompletableDeferred<Unit>()
+        val allowOptions = CompletableDeferred<Unit>()
+        var pages = 0
+        var redirects = 0
+        var options = 0
+        val repository = createRepository(
+            pageHandler = { error("Unexpected catalog request") },
+            detailsHandler = {
+                assertEquals(url, it)
+                pages++
+                pageStarted.complete(Unit)
+                allowPage.await()
+                fixture("series-details.html")
+            },
+            torrentHandler = {
+                redirects++
+                fixture("torrent-redirect.html")
+            },
+            torrentPageHandler = {
+                options++
+                optionsStarted.complete(Unit)
+                allowOptions.await()
+                fixture("torrent-options-page.html")
+            },
+            isAuthenticated = true,
+        )
+
+        val prefetch = launch { repository.prefetchCardPlayback(url) }
+        pageStarted.await()
+        val preview = CompletableDeferred<ReleaseDetails>()
+        val opened = launch {
+            val page = repository.loadDetailsPreview(url) as DetailsResult.Success
+            preview.complete(page.details)
+            val playable = repository.observeDetailsExtras(page.details).first() as DetailsResult.Success
+            assertEquals(listOf("SD", "1080p", "720p"), playable.details.torrentLinks.map { it.label })
+        }
+        allowPage.complete(Unit)
+        optionsStarted.await()
+        assertEquals("9-1-1", preview.await().titleRu)
+        allowOptions.complete(Unit)
+        prefetch.join()
+        opened.join()
+        assertEquals(listOf(1, 1, 1), listOf(pages, redirects, options))
+    }
+
+    @Test
     fun refreshDetailsExtras_keepsTorrentLinksWhenTmdbResolveFails() = runTest {
         val detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
         val previewDetails = LostFilmDetailsParser().parseSeries(
@@ -1027,6 +1070,7 @@ class LostFilmRepositoryTest {
             detailsUrl = detailsUrl,
             fetchedAt = NOW - 1_000L,
         )
+        var artworkRequests = 0
         val repository = createRepository(
             pageHandler = { fixture("new-page-1.html") },
             detailsHandler = { requestedUrl ->
@@ -1048,12 +1092,17 @@ class LostFilmRepositoryTest {
                     kind: ReleaseKind,
                     originalReleaseYear: Int?,
                 ): TmdbImageUrls? {
+                    artworkRequests++
                     throw IOException("tmdb offline")
                 }
             },
         )
 
-        val result = repository.refreshDetailsExtras(previewDetails) as DetailsResult.Success
+        val first = repository.observeDetailsExtras(previewDetails.copy(posterUrl = "")).first() as DetailsResult.Success
+        assertEquals(listOf("SD", "1080p", "720p"), first.details.torrentLinks.map { it.label })
+        assertEquals(0, artworkRequests)
+
+        val result = repository.refreshDetailsExtras(previewDetails.copy(posterUrl = "")) as DetailsResult.Success
 
         assertEquals(listOf("SD", "1080p", "720p"), result.details.torrentLinks.map { it.label })
     }
@@ -1430,22 +1479,16 @@ class LostFilmRepositoryTest {
             result.items.map { it.detailsUrl },
         )
         assertEquals(listOf("Alpha", "Beta"), result.items.map { it.titleRu })
-        assertEquals(
-            setOf(
-                "https://www.lostfilm.today/series/alpha",
-                "https://www.lostfilm.today/series/beta",
-            ),
-            tmdbRequests.toSet(),
-        )
+        assertTrue(tmdbRequests.isEmpty())
         assertEquals(
             listOf(
-                "https://image.tmdb.org/t/p/w500/alpha-poster.jpg",
-                "https://image.tmdb.org/t/p/w500/beta-poster.jpg",
+                "https://www.lostfilm.today/Static/Images/1/Posters/icon.jpg",
+                "https://www.lostfilm.today/Static/Images/2/Posters/icon.jpg",
             ),
             result.items.map { it.posterUrl },
         )
         assertEquals(
-            listOf("Описание Alpha из TMDB.", "Описание Beta из TMDB."),
+            listOf(null, null),
             result.items.map { it.seriesOverviewRu },
         )
         assertEquals(listOf(0, 1), result.items.map { it.positionInPage })
@@ -2144,8 +2187,7 @@ class LostFilmRepositoryTest {
             result.items.map { it.detailsUrl },
         )
         assertEquals(listOf(0, 1, 2, 3, 4), result.items.map { it.positionInPage })
-        assertEquals(5, tmdbResolvedDetailsUrls.size)
-        assertEquals(result.items.map { it.detailsUrl }, tmdbResolvedDetailsUrls)
+        assertTrue(tmdbResolvedDetailsUrls.isEmpty())
     }
 
     @Test
@@ -2228,8 +2270,7 @@ class LostFilmRepositoryTest {
             result.items.last().detailsUrl,
         )
         assertFalse(result.items.any { it.detailsUrl.endsWith("/series${oldestIndex - 1}/season_1/episode_1/") })
-        assertEquals(favoritesLimit, tmdbResolvedDetailsUrls.size)
-        assertEquals(result.items.map { it.detailsUrl }.toSet(), tmdbResolvedDetailsUrls.toSet())
+        assertTrue(tmdbResolvedDetailsUrls.isEmpty())
     }
 
     @Test
@@ -2584,7 +2625,7 @@ class LostFilmRepositoryTest {
         assertTrue(contents.all { it.isStale })
         assertTrue(
             "Путь ленты не должен блокироваться на обогащении кэша",
-            contents.all { content -> content.items.all { it.posterUrl.isBlank() } },
+            contents.all { content -> content.items.all { it.posterUrl.contains("/Static/Images/") } },
         )
     }
 
@@ -2606,7 +2647,7 @@ class LostFilmRepositoryTest {
         gate: CompletableDeferred<Unit>,
     ): GatedObservation {
         val repository = createRepository(
-            pageHandler = { fixture("new-page-1.html") },
+            pageHandler = { fixture("new-page-1.html").withoutNativeArtwork() },
             tmdbResolver = GatedTmdbResolver(gate),
         )
         val emissions = mutableListOf<PageState>()
@@ -2667,7 +2708,7 @@ class LostFilmRepositoryTest {
     }
 
     @Test
-    fun observeSchedule_replacesSiteThumbnailsWithTmdbPostersWithoutFetchingDetails() = runTest {
+    fun observeSchedule_keepsSiteThumbnailsWithoutFetchingDetails() = runTest {
         val requestedUrls = mutableListOf<String>()
         val repository = createRepository(
             pageHandler = { error("Unexpected feed request") },
@@ -2675,10 +2716,8 @@ class LostFilmRepositoryTest {
             tmdbResolver = PosterTmdbResolver(),
         )
         val results = repository.observeSchedule().toList().filterIsInstance<ScheduleResult.Success>()
-        assertTrue(results.size > 1)
-        assertTrue(results.first().schedule.days.flatMap { it.items }.all { it.posterUrl == null })
-        assertTrue(results.last().schedule.days.flatMap { it.items }.all {
-            it.posterUrl?.startsWith("https://image.tmdb.org/t/p/w780/") == true
+        assertTrue(results.first().schedule.days.flatMap { it.items }.any {
+            it.posterUrl?.contains("/Static/Images/") == true
         })
         assertEquals(listOf("https://www.lostfilm.today/schedule/my_0/type_0"), requestedUrls)
     }
@@ -2988,7 +3027,7 @@ private fun seriesRootPageWithStatusHtml(): String = """
 private fun expectedTedGuide(): SeriesGuide = SeriesGuide(
     seriesUrl = "https://www.lostfilm.today/series/Ted/",
     seriesTitleRu = "Третий лишний",
-    posterUrl = "",
+    posterUrl = "https://www.lostfilm.today/Static/Images/810/Posters/image.jpg",
     selectedEpisodeDetailsUrl = "https://www.lostfilm.today/series/Ted/season_2/episode_8/",
     seasons = listOf(
         com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason(
@@ -3180,7 +3219,7 @@ private fun expectedSearchItems(): List<LostFilmSearchItem> = listOf(
         titleRu = "Дом дракона",
         titleEn = "House of the Dragon",
         subtitle = "Статус: Идет • Год выхода: 2022 • Канал: HBO",
-        posterUrl = null,
+        posterUrl = "https://www.lostfilm.today/Static/Images/676/Posters/image.jpg",
         targetUrl = "https://www.lostfilm.today/series/House_of_the_Dragon",
         kind = ReleaseKind.SERIES,
     ),
@@ -3188,7 +3227,7 @@ private fun expectedSearchItems(): List<LostFilmSearchItem> = listOf(
         titleRu = "Путь дракона",
         titleEn = "The Way of the Dragon",
         subtitle = "Год выхода: 1972 • Жанр: Боевик",
-        posterUrl = null,
+        posterUrl = "https://www.lostfilm.today/Static/Images/1112/Posters/image.jpg",
         targetUrl = "https://www.lostfilm.today/movies/The_Way_of_the_Dragon",
         kind = ReleaseKind.MOVIE,
     ),
@@ -3259,3 +3298,7 @@ private class FakeTmdbPosterClient : com.kraat.lostfilmnewtv.data.network.TmdbPo
     override suspend fun getPosterAndBackdrop(tmdbId: Int, type: com.kraat.lostfilmnewtv.data.model.TmdbMediaType) =
         null
 }
+
+
+private fun String.withoutNativeArtwork(): String =
+    org.jsoup.Jsoup.parse(this).apply { select("img").removeAttr("src") }.outerHtml()

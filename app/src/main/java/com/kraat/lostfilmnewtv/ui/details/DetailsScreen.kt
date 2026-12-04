@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -49,6 +49,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
 import com.kraat.lostfilmnewtv.ui.components.PosterRatingBadge
@@ -82,7 +88,6 @@ import com.kraat.lostfilmnewtv.ui.theme.DetailsSurfaceSoft
 import com.kraat.lostfilmnewtv.ui.theme.DetailsTextMuted
 import com.kraat.lostfilmnewtv.ui.theme.DetailsTextSecondary
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 private val detailsWhitespaceRegex = Regex("""\s+""")
@@ -144,6 +149,7 @@ fun DetailsScreen(
     onSeriesOverviewClick: () -> Unit = {},
     onSeriesGuideClick: () -> Unit = {},
     onAuthClick: () -> Unit = {},
+    preferredPlaybackQuality: PlaybackQualityPreference = PlaybackQualityPreference.Q1080,
     onOpenTorrServe: (String, String) -> Unit,
 ) {
     when {
@@ -164,6 +170,7 @@ fun DetailsScreen(
             onSeriesOverviewClick = onSeriesOverviewClick,
             onSeriesGuideClick = onSeriesGuideClick,
             onAuthClick = onAuthClick,
+            preferredPlaybackQuality = preferredPlaybackQuality,
             onOpenTorrServe = onOpenTorrServe,
         )
     }
@@ -333,6 +340,7 @@ private fun ContentState(
     onSeriesOverviewClick: () -> Unit,
     onSeriesGuideClick: () -> Unit,
     onAuthClick: () -> Unit,
+    preferredPlaybackQuality: PlaybackQualityPreference,
     onOpenTorrServe: (String, String) -> Unit,
 ) {
     val details = state.details
@@ -343,6 +351,7 @@ private fun ContentState(
         playbackRow = playbackRow,
         activeTorrServeRowId = activeTorrServeRowId,
         isTorrServeBusy = isTorrServeBusy,
+        preferredPlaybackQuality = preferredPlaybackQuality,
         torrServeMessageText = torrServeMessage?.takeIf { it.rowId == playbackRow?.rowId }?.text,
     )
 
@@ -362,11 +371,9 @@ private fun ContentState(
                 DetailsStatusPanel(text = "Не удалось загрузить сведения")
                 Button(onClick = onRetry) { Text("Повторить") }
             }
-            if (state.showStaleBanner) {
-                DetailsStatusPanel(
-                    text = "Данные показаны из кэша и могут быть устаревшими",
-                    modifier = Modifier.testTag("details-stale-banner"),
-                )
+            if (state.playbackCheckFailed && playbackRow == null) {
+                DetailsStatusPanel(text = "Не удалось проверить просмотр")
+                Button(onClick = onRetry) { Text("Повторить") }
             }
 
             HeroStage(
@@ -404,7 +411,7 @@ private fun HeroStage(
     onAuthClick: () -> Unit,
     onOpenTorrServe: () -> Unit,
 ) {
-    val primaryActionRequester = remember(stageUi.primaryAction.actionId) { FocusRequester() }
+    val primaryActionRequester = remember { FocusRequester() }
     val overflowActions = stageUi.overflowActions
     val moreAction = remember(overflowActions.map { it.actionId }) {
         if (overflowActions.isNotEmpty()) {
@@ -420,24 +427,25 @@ private fun HeroStage(
         }
     }
     val secondaryActions = stageUi.secondaryActions + listOfNotNull(moreAction)
-    val leadingAction = secondaryActions.firstOrNull { it.actionType == DetailsStageActionType.OPEN_SERIES_OVERVIEW }
-    val trailingActions = if (leadingAction == null) secondaryActions else secondaryActions.filterNot { it.actionId == leadingAction.actionId }
-    var isPrimaryActionFocused by remember(stageUi.primaryAction.actionId, stageUi.title) { mutableStateOf(false) }
-    var isLeadingActionFocusable by remember(stageUi.primaryAction.actionId, leadingAction?.actionId) {
-        mutableStateOf(leadingAction == null)
-    }
+    val fallbackActionId = secondaryActions.firstOrNull { it.enabled }?.actionId
+    var actionsHaveFocus by remember { mutableStateOf(false) }
+    var watchWasReady by remember { mutableStateOf(false) }
+    var actionsUsedWithRemote by remember { mutableStateOf(false) }
     var isOverflowPanelVisible by remember(stageUi.title, overflowActions.map { it.actionId }) { mutableStateOf(false) }
     val secondaryActionRequesters = remember(secondaryActions.map { it.actionId }) {
         secondaryActions.associate { it.actionId to FocusRequester() }
     }
 
-    LaunchedEffect(stageUi.primaryAction.actionId, stageUi.title) {
-        val focusApplied = requestDetailsFocusWhenReady(
-            requester = primaryActionRequester,
-            isFocused = { isPrimaryActionFocused },
-        )
-        if (leadingAction != null && focusApplied) {
-            isLeadingActionFocusable = true
+    LaunchedEffect(stageUi.primaryAction.enabled, fallbackActionId) {
+        val requester = if (stageUi.primaryAction.enabled) primaryActionRequester
+        else secondaryActionRequesters[fallbackActionId]
+        if (requester != null) {
+            withFrameNanos { }
+            val watchIsReady = stageUi.primaryAction.actionType == DetailsStageActionType.OPEN_TORRSERVE &&
+                stageUi.primaryAction.enabled
+            val firstReady = watchIsReady && !watchWasReady && !actionsUsedWithRemote
+            if (!actionsHaveFocus || firstReady) requester.requestFocus()
+            if (watchIsReady) watchWasReady = true
         }
     }
 
@@ -501,10 +509,33 @@ private fun HeroStage(
             }
         }
 
+        stageUi.playbackStatus?.let { status ->
+            Text(
+                text = status,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 66.dp),
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomStart),
+                .align(Alignment.BottomStart)
+                .testTag("details-actions")
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && when (event.key) {
+                        Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp,
+                        Key.DirectionDown, Key.DirectionCenter, Key.Enter -> true
+                        else -> false
+                    }) actionsUsedWithRemote = true
+                    false
+                }
+                .onFocusChanged { actionsHaveFocus = it.hasFocus }
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(26.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -523,37 +554,13 @@ private fun HeroStage(
                 isPrimary = true,
                 actionType = stageUi.primaryAction.actionType,
                 enabled = stageUi.primaryAction.enabled,
-                onFocusedChange = { isPrimaryActionFocused = it },
             )
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                leadingAction?.let { action ->
-                    StageButton(
-                        label = action.label,
-                        subtitle = action.subtitle,
-                        onClick = detailsActionClickHandler(
-                            action = action,
-                            onWatchedClick = onWatchedClick,
-                            onFavoriteClick = onFavoriteClick,
-                            onMovieOverviewClick = onMovieOverviewClick,
-                            onSeriesOverviewClick = onSeriesOverviewClick,
-                            onSeriesGuideClick = onSeriesGuideClick,
-                            onMoreClick = { isOverflowPanelVisible = !isOverflowPanelVisible },
-                        ),
-                        modifier = detailsSecondaryActionModifier(action)
-                            .focusProperties { canFocus = isLeadingActionFocusable }
-                            .focusRequester(secondaryActionRequesters.getValue(action.actionId))
-                            .testTag(secondaryActionTag(action)),
-                        enabled = action.enabled,
-                        isHighlighted = action.isHighlighted,
-                        isSecondary = true,
-                        actionType = action.actionType,
-                    )
-                }
-                trailingActions.forEach { action ->
+                secondaryActions.forEach { action ->
                     StageButton(
                         label = action.label,
                         subtitle = action.subtitle,
@@ -912,6 +919,7 @@ private fun PosterCard(details: ReleaseDetails?) {
                 catalogPreviewUrl = details.catalogPreviewUrl,
                 contentDescription = details.titleRu,
                 contentScale = ContentScale.Fit,
+                preferSeriesPortrait = details.kind == ReleaseKind.SERIES,
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.92f,
             )
@@ -947,12 +955,10 @@ private fun StageButton(
     isSecondary: Boolean = false,
     isHighlighted: Boolean = false,
     actionType: DetailsStageActionType = DetailsStageActionType.NONE,
-    onFocusedChange: (Boolean) -> Unit = {},
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val isInteractionEnabled = enabled
     val scale by animateFloatAsState(
-        targetValue = if (isFocused && isInteractionEnabled) 1.06f else 1f,
+        targetValue = if (isFocused && enabled) 1.06f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -988,12 +994,8 @@ private fun StageButton(
     val isIconOnly = !isPrimary && label.isBlank() && subtitle.isBlank()
 
     Button(
-        onClick = {
-            if (isInteractionEnabled) {
-                onClick()
-            }
-        },
-        enabled = true,
+        onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(if (isPrimary) 12.dp else 10.dp),
         contentPadding = PaddingValues(
             horizontal = if (isPrimary) 16.dp else 12.dp,
@@ -1010,10 +1012,7 @@ private fun StageButton(
                 scaleY = 1f
             }
             .border(if (isFocused) 2.dp else 1.dp, border, RoundedCornerShape(if (isPrimary) 12.dp else 10.dp))
-            .onFocusChanged {
-                isFocused = it.isFocused
-                onFocusedChange(it.isFocused)
-            },
+            .onFocusChanged { isFocused = it.isFocused },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1273,22 +1272,4 @@ private fun detailsActionClickHandler(
         DetailsStageActionType.NONE,
         -> ({})
     }
-}
-
-private suspend fun requestDetailsFocusWhenReady(
-    requester: FocusRequester,
-    isFocused: () -> Boolean,
-): Boolean {
-    if (isFocused()) {
-        return true
-    }
-
-    var focusMoved = false
-    withTimeoutOrNull(1_000L) {
-        while (!isFocused()) {
-            withFrameNanos { }
-            focusMoved = runCatching { requester.requestFocus(); true }.getOrDefault(false)
-        }
-    }
-    return focusMoved || isFocused()
 }

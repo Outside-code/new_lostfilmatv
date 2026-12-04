@@ -180,6 +180,8 @@ class DetailsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isLoading = true,
+                isCheckingPlayback = hasValidSession,
+                playbackCheckFailed = false,
                 errorMessage = null,
                 isWatched = null,
                 isWatchedStateLoading = false,
@@ -201,26 +203,31 @@ class DetailsViewModel @Inject constructor(
                         DetailsUiState(
                             details = result.details.withCardPreview(it.details),
                             isLoading = false,
-                            showStaleBanner = result.isStale,
+                            isCheckingPlayback = hasValidSession && result.details.torrentLinks.isEmpty(),
                             errorMessage = null,
                         ).withFavoritePresentation().withWatchedPresentation()
                     }
-                    refreshWatchedState(
-                        requestToken = requestToken,
-                        detailsUrl = result.details.detailsUrl,
-                        playEpisodeId = result.details.playEpisodeId,
-                    )
-                    when (val enrichedResult = repository.refreshDetailsExtras(result.details)) {
-                        is DetailsResult.Success -> {
-                            if (loadRequestToken != requestToken) return@launch
-                            _uiState.update { state ->
-                                state.copy(
-                                    details = enrichedResult.details.withCardPreview(state.details),
-                                    showStaleBanner = enrichedResult.isStale,
+                    var watchedEpisodeId: String? = null
+                    repository.observeDetailsExtras(result.details).collect { refreshed ->
+                        if (loadRequestToken != requestToken) return@collect
+                        _uiState.update { state ->
+                            when (refreshed) {
+                                is DetailsResult.Success -> state.copy(
+                                    details = refreshed.details.withCardPreview(state.details),
+                                    isCheckingPlayback = false,
                                 ).withFavoritePresentation().withWatchedPresentation()
+                                is DetailsResult.Error -> state.copy(
+                                    isCheckingPlayback = false,
+                                    playbackCheckFailed = true,
+                                )
                             }
                         }
-                        is DetailsResult.Error -> Unit
+                        val episodeId = (refreshed as? DetailsResult.Success)?.details?.playEpisodeId
+                            ?: result.details.playEpisodeId
+                        if (episodeId != null && episodeId != watchedEpisodeId) {
+                            watchedEpisodeId = episodeId
+                            refreshWatchedState(requestToken, result.details.detailsUrl, episodeId)
+                        }
                     }
                 }
                 is DetailsResult.Error -> {
@@ -228,7 +235,7 @@ class DetailsViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            showStaleBanner = false,
+                            isCheckingPlayback = false,
                             errorMessage = result.message,
                         ).withFavoritePresentation().withWatchedPresentation()
                     }

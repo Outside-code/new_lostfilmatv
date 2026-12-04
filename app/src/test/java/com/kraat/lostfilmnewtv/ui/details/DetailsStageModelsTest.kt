@@ -207,13 +207,25 @@ class DetailsStageModelsTest {
     }
 
     @Test
-    fun buildStageUi_handlesTorrServeFallback() {
+    fun playableStatusWaitsForLinksAndAllowsRetryAfterNetworkError() {
+        val checking = buildDetailsStageUi(
+            state = DetailsUiState(details = movieDetails(), isCheckingPlayback = true),
+            isAuthenticated = true,
+            availableTorrentRowsCount = 0,
+            playbackRow = null,
+            activeTorrServeRowId = null,
+            isTorrServeBusy = false,
+        )
+        assertEquals("Проверяем просмотр…", checking.primaryAction.label)
+        assertEquals("", checking.primaryAction.subtitle)
+        assertEquals(false, checking.primaryAction.enabled)
+    }
+
+    @Test
+    fun buildStageUi_showsPlaybackErrorForAuthenticatedPlayback() {
         val ui = buildDetailsStageUi(
-            state = DetailsUiState(
-                details = movieDetails(),
-                showStaleBanner = true,
-            ),
-            isAuthenticated = false,
+            state = DetailsUiState(details = movieDetails()),
+            isAuthenticated = true,
             availableTorrentRowsCount = 1,
             playbackRow = DetailsTorrentRowUiModel(
                 rowId = "row-0",
@@ -226,7 +238,9 @@ class DetailsStageModelsTest {
             torrServeMessageText = "Не удалось открыть TorrServe",
         )
 
-        assertEquals("Dune", ui.title)
+        assertEquals("Не удалось открыть TorrServe", ui.playbackStatus)
+        assertEquals("1080p", ui.primaryAction.subtitle)
+        assertEquals(true, ui.primaryAction.enabled)
     }
 
     @Test
@@ -240,6 +254,7 @@ class DetailsStageModelsTest {
             isTorrServeBusy = true,
         )
 
+        assertEquals("Открываем видео…", ui.playbackStatus)
         assertEquals(false, ui.primaryAction.enabled)
         assertEquals("Сезон 1 • Серия 5", ui.heroMetaLine)
         assertEquals(

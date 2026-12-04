@@ -11,6 +11,7 @@ import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeActionHandler
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeAvailabilityProbe
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeConfig
+import com.kraat.lostfilmnewtv.platform.torrserve.TorrServePosterResolver
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeLauncher
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeLinkBuilder
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeTorrentDownloader
@@ -123,11 +124,13 @@ object AppModule {
         probe: TorrServeAvailabilityProbe,
         launcher: TorrServeLauncher,
         torrentDownloader: TorrServeTorrentDownloader,
+        posterResolver: TorrServePosterResolver,
     ): TorrServeActionHandler = TorrServeActionHandler(
         builder = linkBuilder,
         probe = probe,
         launcher = launcher,
         torrentDownloader = torrentDownloader,
+        resolvePoster = posterResolver::resolve,
     )
 
     // endregion

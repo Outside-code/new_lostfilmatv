@@ -8,6 +8,7 @@ import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.preferKnownArtwork
+import com.kraat.lostfilmnewtv.playback.CardPlaybackPrefetch
 import com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer
 import com.kraat.lostfilmnewtv.playback.season.SeasonLoginRequired
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,10 @@ class SeriesGuideViewModel @Inject constructor(
         initialPreview?.let(::showPreview)
         loadGuide()
     }
+
+    private val cardPlaybackPrefetch = CardPlaybackPrefetch(viewModelScope, repository, ioDispatcher)
+
+    internal fun onEpisodeFocused(url: String?) = cardPlaybackPrefetch.select(url)
 
     fun onRetry() = loadGuide()
 

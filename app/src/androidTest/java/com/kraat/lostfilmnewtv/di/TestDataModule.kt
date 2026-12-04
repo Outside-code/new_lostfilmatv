@@ -7,6 +7,7 @@ import com.kraat.lostfilmnewtv.data.model.FavoriteReleasesResult
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
 import com.kraat.lostfilmnewtv.data.model.PageState
 import com.kraat.lostfilmnewtv.data.model.PairingSession
+import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.repository.DetailsResult
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.model.FavoriteSeriesResult
@@ -54,6 +55,8 @@ object TestDataModule {
  */
 class TestFakeRepository : LostFilmRepository, FavoritesRepository {
     var pageState: PageState = PageState.Content(pageNumber = 1, items = emptyList(), hasNextPage = false, isStale = false)
+    var cardRepository: LostFilmRepository? = null
+    var onPrefetch: suspend (String) -> Unit = {}
     var detailsResult: DetailsResult = DetailsResult.Error("detailsUrl", "Not configured")
     var seriesGuideResult: SeriesGuideResult = SeriesGuideResult.Error("Not configured")
     @Volatile var lastSeriesGuideRequest: String? = null
@@ -67,6 +70,14 @@ class TestFakeRepository : LostFilmRepository, FavoritesRepository {
 
     override suspend fun loadPage(pageNumber: Int): PageState = pageState
     override suspend fun loadDetails(detailsUrl: String): DetailsResult = detailsResult
+    override suspend fun loadDetailsPreview(detailsUrl: String): DetailsResult =
+        cardRepository?.loadDetailsPreview(detailsUrl) ?: detailsResult
+    override suspend fun restoreCardPreview(detailsUrl: String): ReleaseDetails? =
+        cardRepository?.restoreCardPreview(detailsUrl)
+    override fun observeDetailsExtras(details: ReleaseDetails): Flow<DetailsResult> =
+        cardRepository?.observeDetailsExtras(details) ?: super.observeDetailsExtras(details)
+    override suspend fun prefetchCardPlayback(detailsUrl: String) = onPrefetch(detailsUrl)
+
     override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult {
         lastSeriesGuideRequest = detailsUrl
         return seriesGuideResult

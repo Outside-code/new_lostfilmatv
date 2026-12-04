@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv.ui.details
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -76,13 +77,12 @@ class DetailsScreenStateTest {
     }
 
     @Test
-    fun detailsScreen_showsStaleBanner_whenStateRequestsIt() {
+    fun detailsScreen_canShowSavedDetailsWithoutACacheBanner() {
         composeRule.setContent {
             LostFilmTheme {
                 DetailsScreen(
                     state = DetailsUiState(
                         details = seriesDetails(),
-                        showStaleBanner = true,
                     ),
                     isAuthenticated = true,
                     availableTorrentRowsCount = 1,
@@ -101,8 +101,8 @@ class DetailsScreenStateTest {
             }
         }
 
-        assertEquals(1, composeRule.onAllNodesWithTag("details-stale-banner").fetchSemanticsNodes().size)
-        assertEquals(1, composeRule.onAllNodesWithText("Данные показаны из кэша и могут быть устаревшими").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("details-stale-banner").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Данные показаны из кэша и могут быть устаревшими").fetchSemanticsNodes().size)
         assertEquals(1, composeRule.onAllNodesWithText("9-1-1").fetchSemanticsNodes().size)
     }
 
@@ -143,7 +143,7 @@ class DetailsScreenStateTest {
     }
 
     @Test
-    fun detailsScreen_focusesPrimaryAction_whenPlaybackIsUnavailable() {
+    fun detailsScreen_focusesDescription_whenPlaybackIsUnavailable() {
         composeRule.setContent {
             LostFilmTheme {
                 DetailsScreen(
@@ -163,14 +163,15 @@ class DetailsScreenStateTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            val node = composeRule.onAllNodesWithTag("details-primary-action")
+            val node = composeRule.onAllNodesWithTag("details-series-overview-action")
                 .fetchSemanticsNodes()
                 .singleOrNull()
                 ?: return@waitUntil false
             SemanticsProperties.Focused in node.config && node.config[SemanticsProperties.Focused]
         }
 
-        composeRule.onNodeWithTag("details-primary-action").assertIsFocused()
+        composeRule.onNodeWithTag("details-primary-action").assertIsNotEnabled()
+        composeRule.onNodeWithTag("details-series-overview-action").assertIsFocused()
     }
 
     @Test

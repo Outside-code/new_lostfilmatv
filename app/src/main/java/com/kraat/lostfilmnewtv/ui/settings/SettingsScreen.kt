@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import androidx.activity.compose.BackHandler
 import android.content.Intent
 import android.net.Uri
@@ -74,9 +75,7 @@ fun SettingsScreen(
     onCheckTorrServeClick: () -> Unit = {},
     lostFilmHost: String = "",
     lostFilmHostStatusText: String? = null,
-    onLostFilmHostChanged: (String) -> Unit = {},
-    onSaveLostFilmHostClick: () -> Unit = {},
-    onResetLostFilmHostClick: () -> Unit = {},
+    onLostFilmMirrorSelected: (String) -> Unit = {},
     isAuthenticated: Boolean = false,
     onAuthClick: () -> Unit = {},
     installedVersionText: String,
@@ -133,9 +132,8 @@ fun SettingsScreen(
             put(SettingsFocusTarget.TorrServeSave.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeCheck.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeReset.toTag(), FocusRequester())
-            put(SettingsFocusTarget.LostFilmHost.toTag(), FocusRequester())
-            put(SettingsFocusTarget.LostFilmHostSave.toTag(), FocusRequester())
-            put(SettingsFocusTarget.LostFilmHostReset.toTag(), FocusRequester())
+            put(SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TODAY).toTag(), FocusRequester())
+            put(SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TV).toTag(), FocusRequester())
             put(SettingsFocusTarget.CheckForUpdates.toTag(), FocusRequester())
             put(SettingsFocusTarget.InstallUpdate.toTag(), FocusRequester())
             put(SettingsFocusTarget.AccountAuth.toTag(), FocusRequester())
@@ -153,7 +151,7 @@ fun SettingsScreen(
                 SettingsSection.HOME_SCREEN.name to SettingsFocusTarget.HomeFavoriteSeriesToggle,
                 SettingsSection.CHANNEL.name to SettingsFocusTarget.ChannelMode(selectedChannelMode),
                 SettingsSection.TORRSERVE.name to SettingsFocusTarget.TorrServeBaseUrl,
-                SettingsSection.SERVER.name to SettingsFocusTarget.LostFilmHost,
+                SettingsSection.SERVER.name to SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TODAY),
                 SettingsSection.UPDATES.name to SettingsFocusTarget.UpdateChannel(selectedUpdateMode),
                 SettingsSection.ACCOUNT.name to SettingsFocusTarget.AccountAuth,
             ),
@@ -587,61 +585,33 @@ fun SettingsScreen(
                         SettingsSection.SERVER -> {
                             SettingsOptionsSection {
                                 SettingsOverviewCard(
-                                    title = "Адрес хоста",
-                                    subtitle = "Адрес сервера LostFilm, к которому обращается приложение. По умолчанию https://www.lostfilm.today.",
+                                    title = "Зеркало LostFilm",
+                                    subtitle = "Выберите адрес сервера LostFilm.",
                                 ) {
                                     SettingsOverviewValue(text = lostFilmHostStatusText ?: "Сейчас: ${lostFilmHost.ifBlank { "по умолчанию" }}")
                                 }
-                                Column(modifier = Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    SettingsTextField(
-                                        value = lostFilmHost,
-                                        onValueChange = onLostFilmHostChanged,
-                                        label = "Адрес хоста",
-                                        sectionRequester = railRequesters.getValue(SettingsSection.SERVER),
-                                        downRequester = contentRequesters.getValue(SettingsFocusTarget.LostFilmHostSave.toTag()),
-                                        tag = SettingsFocusTarget.LostFilmHost.toTag(),
+                                listOf(LostFilmBaseUrl.TODAY, LostFilmBaseUrl.TV).forEach { url ->
+                                    val target = SettingsFocusTarget.LostFilmMirror(url)
+                                    SettingsRowButton(
+                                        title = url.substringAfter("www."),
+                                        value = if (lostFilmHost == url) "Выбрано" else "Выбрать",
+                                        onClick = { onLostFilmMirrorSelected(url) },
+                                        tag = target.toTag(),
                                         onFocused = {
-                                            rememberedActionBySection = rememberedActionBySection + (
-                                                SettingsSection.SERVER.name to SettingsFocusTarget.LostFilmHost
-                                            )
+                                            rememberedActionBySection = rememberedActionBySection +
+                                                (SettingsSection.SERVER.name to target)
                                         },
-                                        modifier = Modifier.focusRequester(contentRequesters.getValue(SettingsFocusTarget.LostFilmHost.toTag())),
+                                        modifier = Modifier
+                                            .focusRequester(contentRequesters.getValue(target.toTag()))
+                                            .focusProperties {
+                                                left = railRequesters.getValue(SettingsSection.SERVER)
+                                                if (url == LostFilmBaseUrl.TODAY) {
+                                                    down = contentRequesters.getValue(SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TV).toTag())
+                                                } else {
+                                                    up = contentRequesters.getValue(SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TODAY).toTag())
+                                                }
+                                            },
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        SettingsRowButton(
-                                            title = "Сохранить",
-                                            description = "Применить указанный адрес хоста.",
-                                            value = "Сохранить",
-                                            onClick = onSaveLostFilmHostClick,
-                                            tag = SettingsFocusTarget.LostFilmHostSave.toTag(),
-                                            onFocused = {
-                                                rememberedActionBySection = rememberedActionBySection + (
-                                                    SettingsSection.SERVER.name to SettingsFocusTarget.LostFilmHostSave
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .focusRequester(contentRequesters.getValue(SettingsFocusTarget.LostFilmHostSave.toTag()))
-                                                .focusProperties {
-                                                    up = contentRequesters.getValue(SettingsFocusTarget.LostFilmHost.toTag())
-                                                },
-                                        )
-                                        SettingsRowButton(
-                                            title = "Сбросить",
-                                            description = "Вернуть адрес по умолчанию (lostfilm.today).",
-                                            value = "Сбросить",
-                                            onClick = onResetLostFilmHostClick,
-                                            tag = SettingsFocusTarget.LostFilmHostReset.toTag(),
-                                            onFocused = {
-                                                rememberedActionBySection = rememberedActionBySection + (
-                                                    SettingsSection.SERVER.name to SettingsFocusTarget.LostFilmHostReset
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .focusRequester(contentRequesters.getValue(SettingsFocusTarget.LostFilmHostReset.toTag())),
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -1027,7 +997,7 @@ private fun targetContentTag(
         section == SettingsSection.TORRSERVE -> SettingsFocusTarget.TorrServeBaseUrl
         section == SettingsSection.UPDATES -> SettingsFocusTarget.UpdateChannel(selectedUpdateMode)
         section == SettingsSection.ACCOUNT -> SettingsFocusTarget.AccountAuth
-        section == SettingsSection.SERVER -> SettingsFocusTarget.LostFilmHost
+        section == SettingsSection.SERVER -> SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TODAY)
         section == SettingsSection.BACKUP -> SettingsFocusTarget.SaveBackup
         section == SettingsSection.ABOUT -> SettingsFocusTarget.AboutGitHubLink
         else -> SettingsFocusTarget.PlaybackQuality(selectedQuality)

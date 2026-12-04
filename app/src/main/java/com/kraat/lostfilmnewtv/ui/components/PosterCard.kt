@@ -39,6 +39,8 @@ import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.ui.theme.FocusBackground
 import com.kraat.lostfilmnewtv.ui.theme.FocusBorder
 import com.kraat.lostfilmnewtv.ui.theme.BadgeSurface
@@ -64,8 +66,9 @@ fun PosterCard(
     val shape = RoundedCornerShape(12.dp)
     val overlayColor = if (isFocused) FocusBackground.copy(alpha = 0.82f) else HomePanelSurface.copy(alpha = 0.62f)
     val requestForPoster = rememberPosterRequestFactory()
-    val posterRequest = remember(item.posterUrl, requestForPoster) {
-        item.posterUrl.takeIf { it.isNotBlank() }?.let(requestForPoster)
+    val preferSeriesPortrait = item.kind == ReleaseKind.SERIES && item.availabilityLabel == null
+    val posterRequest = remember(item.posterUrl, requestForPoster, preferSeriesPortrait) {
+        item.posterUrl.takeIf(String::isNotBlank)?.let { requestForPoster(it, preferSeriesPortrait) }
     }
 
     Card(
@@ -205,7 +208,7 @@ private fun PosterBadges(
 }
 
 @Composable
-internal fun rememberPosterRequestFactory(): (String) -> ImageRequest {
+internal fun rememberPosterRequestFactory(): (String, Boolean) -> ImageRequest {
     val context = LocalContext.current
     val density = LocalDensity.current
     val targetWidthPx = with(density) { (POSTER_CARD_WIDTH.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
@@ -215,10 +218,12 @@ internal fun rememberPosterRequestFactory(): (String) -> ImageRequest {
     val displayWidthPx = maxOf(windowWidthPx, outputWidthPx)
 
     return remember(context, targetWidthPx, targetHeightPx, displayWidthPx) {
-        { posterUrl: String ->
+        { posterUrl: String, preferSeriesPortrait: Boolean ->
             ImageRequest.Builder(context)
                 .data(TmdbImageFallbackInterceptor.thumbnailUrl(posterUrl, targetWidthPx, displayWidthPx))
                 .size(targetWidthPx, targetHeightPx)
+                .setParameter(LOSTFILM_COMPACT_ARTWORK, displayWidthPx <= 1920)
+                .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
                 .build()
         }
     }

@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv.ui.details
 
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
+import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 
 private val stageWhitespaceRegex = Regex("""\s+""")
 private val stageNextEpisodeRegex = Regex("""\.\s*Следующая серия:.*$""", RegexOption.IGNORE_CASE)
@@ -12,6 +13,7 @@ data class DetailsStageUiModel(
     val heroEpisodeTitle: String,
     val heroMetaLine: String,
     val heroStatusLine: String,
+    val playbackStatus: String?,
     val primaryAction: DetailsStageActionUiModel,
     val secondaryActions: List<DetailsStageActionUiModel>,
     val overflowActions: List<DetailsStageActionUiModel> = emptyList(),
@@ -36,6 +38,7 @@ fun buildDetailsStageUi(
     activeTorrServeRowId: String?,
     isTorrServeBusy: Boolean,
     torrServeMessageText: String? = null,
+    preferredPlaybackQuality: PlaybackQualityPreference = PlaybackQualityPreference.Q1080,
 ): DetailsStageUiModel {
     val details = state.details
     val isBusy = isTorrServeBusy && activeTorrServeRowId == playbackRow?.rowId
@@ -61,11 +64,23 @@ fun buildDetailsStageUi(
             isBusy = isBusy,
             isAuthenticated = isAuthenticated,
         )
+        state.isCheckingPlayback || state.playbackCheckFailed -> DetailsStageActionUiModel(
+            actionId = "checking-playback",
+            rowId = null,
+            label = if (state.playbackCheckFailed) "Смотреть" else "Проверяем просмотр…",
+            subtitle = "",
+            actionType = DetailsStageActionType.NONE,
+            enabled = false,
+        )
         else -> DetailsStageActionUiModel(
             actionId = "empty-primary",
             rowId = null,
             label = "Смотреть",
-            subtitle = "Недоступно",
+            subtitle = if (availableTorrentRowsCount > 0) {
+                "${preferredPlaybackQuality.storageValue}p недоступно"
+            } else {
+                "Недоступно"
+            },
             qualityLabel = null,
             actionType = DetailsStageActionType.NONE,
             enabled = false,
@@ -155,6 +170,8 @@ fun buildDetailsStageUi(
         heroEpisodeTitle = buildHeroEpisodeTitle(details = details),
         heroMetaLine = heroMetaLine,
         heroStatusLine = heroStatusLine,
+        playbackStatus = torrServeMessageText?.takeIf { isAuthenticated && playbackRow != null }
+            ?: "Открываем видео…".takeIf { isBusy && playbackRow != null },
         primaryAction = primaryAction,
         secondaryActions = if (isAuthenticated) {
             val isMovie = details?.kind == ReleaseKind.MOVIE

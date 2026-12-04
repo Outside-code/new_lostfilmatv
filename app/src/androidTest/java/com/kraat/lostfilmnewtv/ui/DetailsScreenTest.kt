@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,7 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -33,6 +32,7 @@ import com.kraat.lostfilmnewtv.ui.details.DetailsScreen
 import com.kraat.lostfilmnewtv.ui.details.DetailsTorrentRowUiModel
 import com.kraat.lostfilmnewtv.ui.details.DetailsUiState
 import com.kraat.lostfilmnewtv.ui.details.TorrServeMessage
+import com.kraat.lostfilmnewtv.ui.home.HomeModeContentState
 import com.kraat.lostfilmnewtv.ui.home.HomeScreen
 import com.kraat.lostfilmnewtv.ui.home.HomeUiState
 import com.kraat.lostfilmnewtv.ui.home.posterTag
@@ -54,8 +54,9 @@ class DetailsScreenTest {
         assertTrue(composeRule.onAllNodesWithText("9-1-1").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("Маменькин сынок").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithTag("details-hero-meta").assertExists()
-        assertTrue(composeRule.onAllNodesWithText("Сезон 9 • Серия 13").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("1080p • TorrServe").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithText("Сезон 9").assertIsDisplayed()
+        composeRule.onNodeWithText("Серия 13").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("1080p").fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, composeRule.onAllNodesWithText("14 марта 2026").fetchSemanticsNodes().size)
     }
 
@@ -66,7 +67,7 @@ class DetailsScreenTest {
         assertTrue(composeRule.onAllNodesWithText("Необратимость").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("Маменькин сынок").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Фильм").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("1080p • TorrServe").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("1080p").fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, composeRule.onAllNodesWithText("13 марта 2026").fetchSemanticsNodes().size)
     }
 
@@ -81,8 +82,9 @@ class DetailsScreenTest {
         )
 
         composeRule.onNodeWithTag(torrServeTag("preferred")).assertIsDisplayed()
-        composeRule.onNodeWithText("Сезон 9 • Серия 13").assertExists()
-        composeRule.onNodeWithText("720p • TorrServe").assertExists()
+        composeRule.onNodeWithText("Сезон 9").assertExists()
+        composeRule.onNodeWithText("Серия 13").assertExists()
+        composeRule.onNodeWithText("720p").assertExists()
     }
 
     @Test
@@ -104,7 +106,7 @@ class DetailsScreenTest {
     }
 
     @Test
-    fun detailsScreen_placesBottomStageBelowHero_andAboveBottomEdge() {
+    fun detailsScreen_placesActionsBelowMetadata_andAboveBottomEdge() {
         val playbackRow = row("preferred", "1080p", "https://example.com/1080.torrent", true)
 
         composeRule.setDetailsContent(
@@ -116,28 +118,63 @@ class DetailsScreenTest {
         composeRule.waitForIdle()
 
         val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val buttonBounds = composeRule.onNodeWithTag(torrServeTag("preferred")).fetchSemanticsNode().boundsInRoot
-        val stageBounds = composeRule.onNodeWithTag("details-bottom-stage").fetchSemanticsNode().boundsInRoot
+        val metaBounds = composeRule.onNodeWithTag("details-hero-meta").fetchSemanticsNode().boundsInRoot
+        val actionsBounds = composeRule.onNodeWithTag("details-actions").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(stageBounds.top > buttonBounds.bottom)
-        assertTrue(stageBounds.bottom < rootBounds.bottom - 16f)
+        assertTrue(actionsBounds.top > metaBounds.bottom)
+        assertTrue(actionsBounds.bottom < rootBounds.bottom - 16f)
     }
 
     @Test
     fun busyState_disablesSingleWatchButton_andShowsStatusFeedback() {
         val playbackRow = row("preferred", "1080p", "https://example.com/1080.torrent", true)
 
-        composeRule.setDetailsContent(
-            state = DetailsUiState(details = detailsWithRows(listOf(playbackRow))),
-            availableTorrentRowsCount = 1,
-            playbackRow = playbackRow,
-            torrServeMessage = TorrServeMessage(rowId = "preferred", text = "Не удалось открыть TorrServe"),
-            activeTorrServeRowId = "preferred",
-            isTorrServeBusy = true,
-        )
+        var busy by mutableStateOf(false)
+        var message by mutableStateOf<TorrServeMessage?>(null)
+        val launches = mutableListOf<String>()
+        composeRule.setContent {
+            LostFilmTheme {
+                DetailsScreen(
+                    state = DetailsUiState(details = detailsWithRows(listOf(playbackRow))),
+                    isAuthenticated = true,
+                    availableTorrentRowsCount = 1,
+                    playbackRow = playbackRow,
+                    torrServeMessage = message,
+                    activeTorrServeRowId = playbackRow.rowId.takeIf { busy },
+                    isTorrServeBusy = busy,
+                    onRetry = {},
+                    onOpenTorrServe = { rowId, _ ->
+                        launches += rowId
+                        busy = true
+                    },
+                )
+            }
+        }
 
-        composeRule.onNodeWithTag(torrServeTag("preferred")).assertIsNotEnabled()
-        composeRule.onNodeWithText("Не удалось открыть TorrServe").assertExists()
+        val watch = composeRule.onNodeWithTag(torrServeTag("preferred"))
+        val description = composeRule.onNodeWithTag("details-series-overview-action")
+        watch.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
+        watch.assertIsNotEnabled()
+        composeRule.onNodeWithText("Открываем видео…").assertIsDisplayed()
+        description.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf("preferred"), launches)
+            busy = false
+            message = TorrServeMessage(rowId = "preferred", text = "Не удалось открыть TorrServe")
+        }
+        composeRule.onNodeWithText("Не удалось открыть TorrServe").assertIsDisplayed()
+        watch.assertIsEnabled()
+        description.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionLeft)
+            keyUp(Key.DirectionLeft)
+        }
+        watch.assertIsFocused()
     }
 
     @Test
@@ -149,11 +186,12 @@ class DetailsScreenTest {
         )
 
         composeRule.onNodeWithTag("details-primary-action").assertIsNotEnabled()
-        composeRule.onNodeWithText("Видео недоступно").assertExists()
+        composeRule.onNodeWithText("Недоступно").assertIsDisplayed()
+        composeRule.onNodeWithTag("details-series-overview-action").assertIsFocused()
     }
 
     @Test
-    fun detailsScreen_unavailableStatus_keepsBottomInsetInsideStage() {
+    fun detailsScreen_unavailableStatus_staysInsideWatchButton() {
         composeRule.setDetailsContent(
             state = DetailsUiState(details = seriesDetails().copy(torrentLinks = emptyList())),
             availableTorrentRowsCount = 0,
@@ -162,10 +200,13 @@ class DetailsScreenTest {
 
         composeRule.waitForIdle()
 
-        val stageBounds = composeRule.onNodeWithTag("details-bottom-stage").fetchSemanticsNode().boundsInRoot
-        val statusBounds = composeRule.onNodeWithText("Видео недоступно").fetchSemanticsNode().boundsInRoot
+        val buttonBounds = composeRule.onNodeWithTag("details-primary-action").fetchSemanticsNode().boundsInRoot
+        val statusBounds = composeRule.onNodeWithText("Недоступно", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
 
-        assertTrue("stageBounds=$stageBounds statusBounds=$statusBounds", stageBounds.bottom - statusBounds.bottom > 18f)
+        assertTrue(statusBounds.top > buttonBounds.top && statusBounds.bottom < buttonBounds.bottom)
+        assertTrue(buttonBounds.bottom < rootBounds.bottom - 16f)
     }
 
     @Test
@@ -274,8 +315,10 @@ class DetailsScreenTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(posterTag(seriesDetailsUrl)).performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionRight)
+            keyUp(Key.DirectionRight)
+        }
         composeRule.onNodeWithTag(posterTag(seriesDetailsUrl)).assertIsFocused()
 
         composeRule.onNodeWithTag(posterTag(seriesDetailsUrl)).performKeyInput {
@@ -286,16 +329,22 @@ class DetailsScreenTest {
         composeRule.onNodeWithTag(posterTag(movieDetailsUrl)).assertIsFocused()
         assertTrue(composeRule.onAllNodesWithText("Необратимость").fetchSemanticsNodes().isNotEmpty())
 
-        composeRule.onNodeWithTag(posterTag(movieDetailsUrl)).performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(posterTag(movieDetailsUrl)).performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.onNodeWithTag(torrServeTag("movie")).assertIsFocused()
 
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.onBackPressedDispatcher.onBackPressed()
         }
-        composeRule.waitForIdle()
-
-        assertTrue(composeRule.onAllNodesWithText("Необратимость").fetchSemanticsNodes().isNotEmpty())
-        composeRule.onNodeWithTag(posterTag(movieDetailsUrl)).assertIsFocused()
+        val posterTag = posterTag(movieDetailsUrl)
+        composeRule.waitUntil(conditionDescription = "фокус вернулся на постер фильма", timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag(posterTag).fetchSemanticsNodes().any {
+                SemanticsProperties.Focused in it.config && it.config[SemanticsProperties.Focused]
+            }
+        }
+        composeRule.onNodeWithText("Необратимость").assertIsDisplayed()
     }
 }
 
@@ -392,6 +441,7 @@ private fun seededHomeState(selectedSecond: Boolean = false): HomeUiState {
 
     return HomeUiState(
         items = listOf(first, second),
+        allNewModeState = HomeModeContentState.Content(listOf(first, second)),
         selectedItem = selectedItem,
         selectedItemKey = selectedItem.detailsUrl,
         hasNextPage = true,

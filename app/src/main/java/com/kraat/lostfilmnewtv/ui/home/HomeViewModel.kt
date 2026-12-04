@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.home
 
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
 import androidx.lifecycle.SavedStateHandle
@@ -14,6 +15,7 @@ import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import com.kraat.lostfilmnewtv.data.repository.DetailsResult
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
+import com.kraat.lostfilmnewtv.playback.CardPlaybackPrefetch
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.updates.AppUpdateCoordinator
 import com.kraat.lostfilmnewtv.updates.SavedAppUpdate
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -119,6 +123,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private var started = false
+    private var catalogServer = LostFilmBaseUrl.get()
     private var favoriteRequestToken = 0L
     private var allNewLoadJob: Job? = null
     private var favoriteLoadJob: Job? = null
@@ -144,6 +149,23 @@ class HomeViewModel @Inject constructor(
 
     fun onResume() {
         if (!started) return
+        val server = LostFilmBaseUrl.get()
+        if (catalogServer != server) {
+            catalogServer = server
+            catalogJobs.values.forEach(Job::cancel)
+            catalogJobs.clear()
+            _uiState.update { state ->
+                state.updateModes(
+                    HomeFeedMode.Movies to { HomeModeData(isVisible = it.isVisible) },
+                    HomeFeedMode.Series to { HomeModeData(isVisible = it.isVisible) },
+                ).resolveSelection()
+            }
+            loadPage(pageNumber = 1, isPagingRequest = false)
+            loadSelectedCatalog()
+            if (_uiState.value.isFavoritesRailVisible) loadFavoriteReleases()
+            if (_uiState.value.isFavoriteSeriesModeVisible) loadFavoriteSeries()
+            return
+        }
         if (allNewLoadJob?.isActive == true) return
 
         val now = clock()
@@ -246,6 +268,25 @@ class HomeViewModel @Inject constructor(
                 loadSeriesCatalog(pageNumber = md.nextPage, isPagingRequest = true)
             }
         }
+    }
+
+    private val cardPlaybackPrefetch = CardPlaybackPrefetch(viewModelScope, repository, ioDispatcher)
+
+    internal suspend fun prefetchSelectedCard(isAuthenticated: Boolean) {
+        if (!isAuthenticated) {
+            cardPlaybackPrefetch.select(null)
+            return
+        }
+        combine(uiState, focusState) { home, focus ->
+            val mode = home.selectedMode
+            val items = home.modeData(mode).items
+            val focused = preferredDetailsUrl(focus.selectedItemKey)
+            val item = items.firstOrNull { it.detailsUrl == focused } ?: items.firstOrNull()
+            item?.detailsUrl?.takeIf {
+                mode != HomeFeedMode.Series && mode != HomeFeedMode.FavoriteSeries &&
+                    !item.availabilityLabel.equals("Скоро", ignoreCase = true)
+            }
+        }.distinctUntilChanged().collect(cardPlaybackPrefetch::select)
     }
 
     fun onItemFocused(itemKey: String) {

@@ -379,7 +379,8 @@ private fun OverviewContent(
                         heightPx = posterHeightPx,
                         contentDescription = safeOverview.titleRu,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        preferSeriesPortrait = true,
+                modifier = Modifier.fillMaxSize(),
                     )
                 }
 

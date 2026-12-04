@@ -76,11 +76,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
             progress("Готовим серию ${index + 1} из ${episodes.size}")
             val details = loadPlayableDetails(episode)
             val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
-                ?: throw IOException("Для серии ${episode.episodeNumber} пока нет раздачи")
-            // A whole-season launch must not silently change the selected quality.
-            if (!torrent.label.contains(quality.storageValue)) {
-                throw IOException("${quality.storageValue}p для серии ${episode.episodeNumber} недоступно. Выберите качество в настройках.")
-            }
+                ?: throw IOException("${quality.storageValue}p для серии ${episode.episodeNumber} недоступно. Выберите качество в настройках.")
             prepareItem(details, torrent, title, poster, baseUrl, headers, episode.episodeId)
         }
         SeasonPlaylist(items, posterUrl = poster, seriesTitle = title)
@@ -111,8 +107,9 @@ class SeasonPlaybackCoordinator @Inject constructor(
         }
         val next = guide.nextUnwatchedEpisode(previousDetailsUrl, history) ?: return@withContext null
         val details = loadPlayableDetails(next)
-        val torrent = resolvePreferredTorrentRow(preferences.readDefaultQuality(), details.toTorrentRows())
-            ?: throw IOException("Для следующей серии пока нет раздачи")
+        val quality = preferences.readDefaultQuality()
+        val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
+            ?: throw IOException("${quality.storageValue}p для следующей серии недоступно")
         prepareEpisode(details, torrent)
     }
 

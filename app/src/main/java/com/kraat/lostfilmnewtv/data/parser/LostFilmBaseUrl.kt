@@ -8,7 +8,9 @@ package com.kraat.lostfilmnewtv.data.parser
  * [DEFAULT] keeps the historical behaviour until the user changes the host.
  */
 object LostFilmBaseUrl {
-    const val DEFAULT = "https://www.lostfilm.today"
+    const val TODAY = "https://www.lostfilm.today"
+    const val TV = "https://www.lostfilm.tv"
+    const val DEFAULT = TODAY
 
     @Volatile
     private var current: String = DEFAULT

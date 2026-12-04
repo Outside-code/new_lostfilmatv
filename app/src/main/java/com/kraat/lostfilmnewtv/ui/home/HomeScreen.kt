@@ -256,12 +256,8 @@ fun HomeScreen(
     activeItemFocusKeys.forEach { itemKey ->
         cardFocusRequesters.getOrPut(itemKey) { FocusRequester() }
     }
-    val newestContentDetailsUrl = itemKeys.firstOrNull()
-    val newestContentRequester = newestContentDetailsUrl?.let { detailsUrl ->
-        cardFocusRequesters[homeItemKey(activeRailId, detailsUrl)]
-    }
     val headerDownTarget = when (activeModeState) {
-        is HomeModeContentState.Content -> newestContentRequester ?: contentEntryRequester
+        is HomeModeContentState.Content -> contentEntryRequester
         is HomeModeContentState.Error -> retryActionRequester
         is HomeModeContentState.LoginRequired -> loginActionRequester
         HomeModeContentState.Empty -> nextPageRequester.takeIf { showNextPage }
@@ -371,11 +367,7 @@ fun HomeScreen(
                         false
                     } else if (activeModeState is HomeModeContentState.Content) {
                         startupContentFocusPending = false
-                        focusedItemKey = newestContentDetailsUrl
                         contentReturnFocusRequestVersion += 1
-                        focusScope.launch {
-                            requestFocusWhenReady(headerDownTarget)
-                        }
                         true
                     } else {
                         focusScope.launch {

@@ -8,13 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
@@ -27,7 +26,6 @@ import com.kraat.lostfilmnewtv.ui.home.posterTag
 import com.kraat.lostfilmnewtv.ui.home.HomeScreen
 import com.kraat.lostfilmnewtv.ui.home.HomeUiState
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -37,20 +35,18 @@ class HomeScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun homeScreen_initialFocus_landsOnFirstRailCard() {
+    fun homeScreen_initialFocus_allowsScheduleAndFirstPosterFromMenu() {
         composeRule.setContent {
             LostFilmTheme {
                 HomeScreen(state = seededState())
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).assertIsFocused()
-                true
-            }.getOrDefault(false)
-        }
-
+        val menu = composeRule.onNodeWithTag("home-mode-toggle")
+        val schedule = composeRule.onNodeWithTag("home-action-schedule")
+        menu.assertIsFocused().pressRemote(Key.DirectionDown)
+        schedule.assertIsFocused().pressRemote(Key.DirectionUp)
+        menu.assertIsFocused().pressRemote(Key.DirectionRight)
         composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).assertIsFocused()
     }
 
@@ -93,7 +89,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun movingFocus_updatesBottomStage() {
+    fun movingFocus_updatesHero() {
         composeRule.setContent {
             LostFilmTheme {
                 var state by remember { mutableStateOf(seededState()) }
@@ -109,7 +105,7 @@ class HomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag("home-bottom-stage").assertExists()
+        composeRule.onNodeWithTag("home-hero-stage").assertExists()
         composeRule.onNodeWithText("9-1-1").assertExists()
 
         composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).performSemanticsAction(SemanticsActions.RequestFocus)
@@ -123,7 +119,7 @@ class HomeScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(posterTag(secondDetailsUrl)).assertIsFocused()
-        composeRule.onNodeWithTag("home-bottom-stage").assertExists()
+        composeRule.onNodeWithTag("home-hero-stage").assertExists()
         composeRule.onNodeWithText("Необратимость").assertExists()
     }
 
@@ -169,37 +165,18 @@ class HomeScreenTest {
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(posterTag(HOME_RAIL_ALL_NEW, firstDetailsUrl)).assertIsFocused()
-                true
-            }.getOrDefault(false)
-        }
+        val currentMode = composeRule.onNodeWithTag("home-mode-toggle")
+        val favoriteMode = composeRule.onNodeWithTag("home-mode-favorites")
+        val newPoster = composeRule.onNodeWithTag(posterTag(HOME_RAIL_ALL_NEW, firstDetailsUrl))
+        val favoritePoster = composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl))
 
-        assertEquals(
-            0,
-            composeRule.onAllNodesWithTag("home-rail-title-favorites").fetchSemanticsNodes().size,
-        )
-
-        composeRule.onNodeWithTag(posterTag(HOME_RAIL_ALL_NEW, firstDetailsUrl)).performKeyInput {
-            keyDown(Key.Back)
-            keyUp(Key.Back)
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("home-mode-toggle")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
-
-        composeRule.onNodeWithTag("home-mode-toggle").performKeyInput {
-            keyDown(Key.DirectionDown)
-            keyUp(Key.DirectionDown)
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).assertIsFocused()
+        newPoster.assertExists()
+        favoritePoster.assertDoesNotExist()
+        currentMode.assertIsFocused().pressRemote(Key.DirectionDown)
+        favoriteMode.assertIsFocused().pressRemote(Key.DirectionCenter)
+        currentMode.assertIsFocused().pressRemote(Key.DirectionRight)
+        favoritePoster.assertIsFocused()
+        newPoster.assertDoesNotExist()
         composeRule.onNodeWithText("Любимчики").assertExists()
     }
 
@@ -257,7 +234,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun favoritesContentArrival_movesFocusFromHeaderToFavoriteCardOnStartup() {
+    fun favoritesContentArrival_keepsMenuFocusUntilRightIsPressed() {
         var state by mutableStateOf(
             seededModeState().copy(
                 selectedMode = HomeFeedMode.Favorites,
@@ -294,56 +271,41 @@ class HomeScreenTest {
             )
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).assertIsFocused()
-                true
-            }.getOrDefault(false)
-        }
-
+        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused().pressRemote(Key.DirectionRight)
         composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).assertIsFocused()
     }
 
     @Test
-    fun movingRightFromModeToggle_returnsToContent_withoutSnappingToMenuAction() {
+    fun rightFromSidebar_restoresPosterAfterScrollingPastFirstScreen() {
+        val template = seededState().items.first()
+        val cards = List(16) { position ->
+            val url = "https://example.test/series/card-$position"
+            template.copy(id = url, detailsUrl = url, titleRu = "Карточка $position", positionInPage = position)
+        }
         composeRule.setContent {
             LostFilmTheme {
                 HomeScreen(
-                    state = seededModeState().copy(
-                        selectedMode = HomeFeedMode.Favorites,
-                        selectedItem = seededModeState().favoriteItems.first(),
-                        selectedItemKey = favoriteDetailsUrl,
-                    ),
-                    isAuthenticated = true,
-                    savedAppUpdate = SavedAppUpdate(
-                        latestVersion = "0.2.0",
-                        apkUrl = "https://example.test/app.apk",
+                    state = HomeUiState(
+                        items = cards,
+                        allNewModeState = HomeModeContentState.Content(cards),
+                        selectedItem = cards.first(),
+                        selectedItemKey = cards.first().detailsUrl,
                     ),
                 )
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).assertIsFocused()
-                true
-            }.getOrDefault(false)
+        val menu = composeRule.onNodeWithTag("home-mode-toggle")
+        menu.assertIsFocused().pressRemote(Key.DirectionRight)
+        cards.take(12).forEach { card ->
+            composeRule.onNodeWithTag(posterTag(card.detailsUrl)).assertIsFocused()
+                .pressRemote(Key.DirectionRight)
         }
-
-        composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).performKeyInput {
-            keyDown(Key.Back)
-            keyUp(Key.Back)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
-
-        composeRule.onNodeWithTag("home-mode-toggle").performKeyInput {
-            keyDown(Key.DirectionRight)
-            keyUp(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(posterTag(HOME_RAIL_FAVORITES, favoriteDetailsUrl)).assertIsFocused()
+        val distantCard = composeRule.onNodeWithTag(posterTag(cards[12].detailsUrl))
+        distantCard.assertIsFocused()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        menu.assertIsFocused().pressRemote(Key.DirectionRight)
+        distantCard.assertIsFocused()
     }
 
     @Test
@@ -372,14 +334,15 @@ class HomeScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
 
-        composeRule.onNodeWithTag("home-mode-toggle").performKeyInput {
-            repeat(5) {
-                keyDown(Key.DirectionDown)
-                keyUp(Key.DirectionDown)
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home-action-settings").assertIsFocused()
+        val schedule = composeRule.onNodeWithTag("home-action-schedule")
+        val search = composeRule.onNodeWithTag("home-action-search")
+        val history = composeRule.onNodeWithTag("home-action-history")
+        val settings = composeRule.onNodeWithTag("home-action-settings")
+        composeRule.onNodeWithTag("home-mode-toggle").pressRemote(Key.DirectionDown)
+        schedule.assertIsFocused().pressRemote(Key.DirectionDown)
+        search.assertIsFocused().pressRemote(Key.DirectionDown)
+        history.assertIsFocused().pressRemote(Key.DirectionDown)
+        settings.assertIsFocused()
 
         composeRule.runOnIdle {
             state = seededModeState().copy(
@@ -392,6 +355,12 @@ class HomeScreenTest {
 
         composeRule.onNodeWithTag("home-action-settings").assertIsFocused()
     }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun SemanticsNodeInteraction.pressRemote(key: Key) = performKeyInput {
+    keyDown(key)
+    keyUp(key)
 }
 
 private const val firstDetailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"

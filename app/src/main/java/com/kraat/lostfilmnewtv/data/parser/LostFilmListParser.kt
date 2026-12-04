@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.data.parser
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
@@ -88,7 +89,7 @@ class LostFilmListParser {
             .map { it.text().normalizeText() }
             .ifEmpty { listOfNotNull(detailsPane?.text()?.normalizeText()) }
 
-        val posterUrl = ""
+        val posterUrl = contentLink.lostFilmImageUrl("img.thumb, .picture-box img").orEmpty()
         val isWatched = row.selectFirst(".haveseen-btn.checked") != null
         val releaseDateRu = detailsPaneValues
             .firstOrNull { it.startsWith("Дата выхода Ru:") }
@@ -129,6 +130,7 @@ class LostFilmListParser {
             episodeNumber = episodeNumber,
             releaseDateRu = releaseDateRu,
             posterUrl = posterUrl,
+            backdropUrl = lostFilmBackdropUrl(posterUrl),
             detailsUrl = detailsUrl,
             pageNumber = pageNumber,
             positionInPage = positionInPage,
@@ -186,11 +188,18 @@ fun Element?.textOrEmpty(): String = this?.text()?.normalizeText().orEmpty()
 
 fun String.normalizeText(): String = trim().replace('\u00A0', ' ')
 
-fun resolveUrl(url: String): String =
-    when {
-        url.startsWith("http://") || url.startsWith("https://") -> url
-        url.startsWith("//") -> "https:$url"
-        url.startsWith("/") -> "$BASE_URL$url"
-        url.isBlank() -> ""
-        else -> "$BASE_URL/$url"
+fun resolveUrl(url: String): String = when {
+    url.startsWith("http://") || url.startsWith("https://") || url.startsWith("//") -> {
+        val absolute = if (url.startsWith("//")) "https:$url" else url
+        val parsed = absolute.toHttpUrlOrNull()
+        val base = BASE_URL.toHttpUrlOrNull()
+        if (parsed?.scheme == "https" && parsed.host.isOfficialLostFilmHost() &&
+            base?.host?.isOfficialLostFilmHost() == true
+        ) {
+            base.resolve(parsed.encodedPath + parsed.encodedQuery?.let { "?$it" }.orEmpty())?.toString() ?: absolute
+        } else absolute
     }
+    url.startsWith("/") -> "$BASE_URL$url"
+    url.isBlank() -> ""
+    else -> "$BASE_URL/$url"
+}

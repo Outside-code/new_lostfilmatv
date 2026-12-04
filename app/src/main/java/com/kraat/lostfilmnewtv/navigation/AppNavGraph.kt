@@ -187,6 +187,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                 .collectAsStateWithLifecycle()
 
             LaunchedEffect(Unit) { homeViewModel.onStart() }
+            LaunchedEffect(isAuthenticated) { homeViewModel.prefetchSelectedCard(isAuthenticated) }
             var previousAuthState by remember { mutableStateOf(isAuthenticated) }
             LaunchedEffect(isAuthenticated) {
                 if (isAuthenticated != previousAuthState) {
@@ -429,6 +430,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             val history by historyStore.entries.collectAsStateWithLifecycle()
             val routeScope = rememberCoroutineScope()
             SeriesGuideRoute(
+                isAuthenticated = isAuthenticated,
                 initialPreview = previewFor(entry.arguments?.getString(AppDestination.SeriesGuide.detailsUrlArg)),
                 playbackHistory = history,
                 isResumingEpisode = isContinuingWatching,

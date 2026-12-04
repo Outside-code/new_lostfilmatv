@@ -28,6 +28,8 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -116,13 +118,14 @@ internal fun DetailPosterImage(
     contentScale: ContentScale = ContentScale.Crop,
     alpha: Float = 1f,
     catalogPreviewUrl: String? = null,
+    preferSeriesPortrait: Boolean = false,
 ) {
     val context = LocalContext.current
     val catalogRequestFactory = rememberPosterRequestFactory()
-    val thumbnail = remember(url, catalogRequestFactory) {
-        url?.takeIf(String::isNotBlank)?.let(catalogRequestFactory)
+    val thumbnail = remember(url, catalogRequestFactory, preferSeriesPortrait) {
+        url?.takeIf(String::isNotBlank)?.let { catalogRequestFactory(it, preferSeriesPortrait) }
     }
-    val fullPoster = remember(context, url, widthPx, heightPx, thumbnail) {
+    val fullPoster = remember(context, url, widthPx, heightPx, thumbnail, preferSeriesPortrait) {
         url?.takeIf(String::isNotBlank)?.let { source ->
             val catalogUrl = thumbnail?.data as? String ?: source
             val imageUrl = if (widthPx <= TmdbImageFallbackInterceptor.imageWidth(catalogUrl)) catalogUrl else source
@@ -130,11 +133,12 @@ internal fun DetailPosterImage(
                 .data(imageUrl)
                 .size(widthPx, heightPx)
                 .placeholderMemoryCacheKey(TmdbImageFallbackInterceptor.directImageUrl(catalogUrl))
+                .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
                 .build()
         }
     }
     val cachedThumbnail = remember(thumbnail, fullPoster) {
-        thumbnail?.takeIf { it.data != fullPoster?.data }
+        thumbnail?.takeIf { it.data != fullPoster?.data || lostFilmArtworkUrl(url) != null }
             ?.newBuilder()
             ?.networkCachePolicy(CachePolicy.DISABLED)
             ?.build()

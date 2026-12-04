@@ -8,7 +8,13 @@ import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import com.kraat.lostfilmnewtv.data.auth.SessionStore
 import com.kraat.lostfilmnewtv.data.model.FavoriteToggleNetworkResult
 import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -120,7 +126,7 @@ class OkHttpLostFilmHttpClient(
     }
 
     override suspend fun fetchTorrentPage(url: String): String = withContext(Dispatchers.IO) {
-        executePublicTorrentPage(url)
+        executePublicTorrentPage(resolveUrl(url))
     }
 
     override suspend fun setEpisodeWatched(
@@ -162,33 +168,43 @@ class OkHttpLostFilmHttpClient(
 
         cookieHeader?.let { requestBuilder.header("Cookie", it) }
 
-        okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${parsedUrl.redactedForError()}")
-            }
-            val body = response.body?.string()
-                ?: throw IOException("Empty response body for ${parsedUrl.redactedForError()}")
-            if (cookieHeader != null && lostFilmResponseLooksAnonymous(body)) {
-                sessionStore?.markExpired()
-            }
-            return body
+        val body = okHttpClient.newCall(requestBuilder.build()).awaitBody(parsedUrl)
+        if (cookieHeader != null && lostFilmResponseLooksAnonymous(body)) {
+            sessionStore?.markExpired()
         }
+        return body
     }
 
-    private fun executePublicTorrentPage(url: String): String {
+    private suspend fun executePublicTorrentPage(url: String): String {
         val parsedUrl = requireTorrentPageUrl(url)
         val request = Request.Builder()
             .url(parsedUrl)
             .header("User-Agent", USER_AGENT_PUBLIC)
             .build()
 
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${parsedUrl.redactedForError()}")
+        return okHttpClient.newCall(request).awaitBody(parsedUrl)
+    }
+
+    private suspend fun Call.awaitBody(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
             }
-            return response.body?.string()
-                ?: throw IOException("Empty response body for ${parsedUrl.redactedForError()}")
-        }
+
+            override fun onResponse(call: Call, response: Response) {
+                val body = try {
+                    response.use {
+                        if (!it.isSuccessful) throw IOException("HTTP ${it.code} for ${url.redactedForError()}")
+                        it.body?.string() ?: throw IOException("Empty response body for ${url.redactedForError()}")
+                    }
+                } catch (error: IOException) {
+                    continuation.resumeWithException(error)
+                    return
+                }
+                continuation.resume(body)
+            }
+        })
     }
 
     private suspend fun executeSeriesCatalogSearch(

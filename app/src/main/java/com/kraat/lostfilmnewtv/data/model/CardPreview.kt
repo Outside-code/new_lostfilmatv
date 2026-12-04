@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.data.model
 
 import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 internal fun ReleaseSummary.toCardPreview(): ReleaseDetails = ReleaseDetails(
     detailsUrl = detailsUrl,
@@ -49,6 +50,8 @@ internal fun ReleaseDetails.withCardPreview(preview: ReleaseDetails?): ReleaseDe
 internal fun String?.preferKnownArtwork(preview: String?): String? =
     when {
         this.isNullOrBlank() -> preview
+        lostFilmArtworkUrl(this) != null -> this
+        lostFilmArtworkUrl(preview) != null -> preview
         !preview.isNullOrBlank() &&
             TmdbImageFallbackInterceptor.isTmdbArtworkUrl(preview) &&
             !TmdbImageFallbackInterceptor.isTmdbArtworkUrl(this) -> preview

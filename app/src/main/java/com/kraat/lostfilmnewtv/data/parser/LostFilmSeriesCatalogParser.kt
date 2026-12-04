@@ -38,6 +38,7 @@ class LostFilmSeriesCatalogParser {
                 val detailsUrl = resolveUrl(item.stringValue("link")).takeIf { it.isNotBlank() } ?: return@forEachIndexed
                 val titleRu = item.stringValue("title").normalizeText().takeIf { it.isNotBlank() } ?: return@forEachIndexed
                 val titleEn = item.stringValue("title_orig").normalizeText().takeIf { it.isNotBlank() }
+                val poster = lostFilmArtworkUrl(item.stringValue("img")).orEmpty()
                 val year = item.stringValue("date").extractYear()
 
                 add(
@@ -49,7 +50,8 @@ class LostFilmSeriesCatalogParser {
                         seasonNumber = null,
                         episodeNumber = null,
                         releaseDateRu = year?.toString().orEmpty(),
-                        posterUrl = "",
+                        posterUrl = poster,
+                        backdropUrl = lostFilmBackdropUrl(poster),
                         detailsUrl = detailsUrl,
                         pageNumber = pageNumber,
                         positionInPage = index,
@@ -80,6 +82,7 @@ class LostFilmSeriesCatalogParser {
         val detailsText = contentLink.selectFirst(".details-pane").textOrEmpty()
         val year = detailsText.extractYear()
 
+        val poster = contentLink.lostFilmImageUrl("img.thumb, .picture-box img").orEmpty()
         return ReleaseSummary(
             id = detailsUrl,
             kind = ReleaseKind.SERIES,
@@ -88,7 +91,8 @@ class LostFilmSeriesCatalogParser {
             seasonNumber = null,
             episodeNumber = null,
             releaseDateRu = year?.toString().orEmpty(),
-            posterUrl = "",
+            posterUrl = poster,
+            backdropUrl = lostFilmBackdropUrl(poster),
             detailsUrl = detailsUrl,
             pageNumber = 1,
             positionInPage = positionInPage,

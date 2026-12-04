@@ -22,6 +22,7 @@ fun SeriesGuideRoute(
     isResumingEpisode: Boolean = false,
     onResumeEpisode: (PlaybackHistoryEntry) -> Unit = {},
     initialPreview: ReleaseDetails? = null,
+    isAuthenticated: Boolean = false,
 ) {
     val routeViewModel: SeriesGuideViewModel = viewModel ?: hiltViewModel()
     val state = routeViewModel.uiState.collectAsStateWithLifecycle()
@@ -49,6 +50,7 @@ fun SeriesGuideRoute(
         onRetry = routeViewModel::onRetry,
         onSeasonSelected = routeViewModel::onSeasonSelected,
         onEpisodeClick = onOpenDetails,
+        onEpisodeFocused = { url -> routeViewModel.onEpisodeFocused(url.takeIf { isAuthenticated }) },
         onPlaySeason = routeViewModel::onPlaySeasonClick,
         onFavoriteClick = routeViewModel::onFavoriteClick,
         resumeEpisodeLabel = resumeEpisode?.episodeAndPositionLabel(),

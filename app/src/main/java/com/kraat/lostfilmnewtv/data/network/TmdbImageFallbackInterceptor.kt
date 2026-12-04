@@ -27,7 +27,7 @@ class TmdbImageFallbackInterceptor(
         val directRequest = cachedRequest.data(directPrefix + imagePath).build()
         if (proxyPrefix == directPrefix) return chain.proceed(directRequest)
         val directResult = when (imagePath.substringBefore('/')) {
-            "w342", "w500" -> withTimeoutOrNull(CDN_THUMBNAIL_TIMEOUT_MS) { chain.proceed(directRequest) }
+            "w185", "w342", "w500" -> withTimeoutOrNull(CDN_THUMBNAIL_TIMEOUT_MS) { chain.proceed(directRequest) }
             else -> chain.proceed(directRequest)
         }
         if (directResult != null && directResult !is ErrorResult) return directResult
@@ -56,6 +56,12 @@ class TmdbImageFallbackInterceptor(
         }
 
         internal fun isTmdbArtworkUrl(url: String): Boolean = thumbnailPrefixes.any { url.startsWith(it) }
+
+        internal fun smallPosterUrl(url: String): String {
+            val prefix = thumbnailPrefixes.firstOrNull(url::startsWith) ?: return url
+            val path = url.removePrefix(prefix).substringAfter('/', missingDelimiterValue = "")
+            return if (path.isNotEmpty()) "${TMDB_DIRECT_IMAGE_PREFIX}w185/$path" else url
+        }
 
         internal fun thumbnailUrl(url: String, targetWidthPx: Int, displayWidthPx: Int): String {
             if (targetWidthPx > 500) return url

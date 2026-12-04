@@ -17,7 +17,7 @@ class DetailsPlaybackPreferenceResolverTest {
     }
 
     @Test
-    fun resolvePreferredTorrentRow_prefersExactMatch_beforeFallback() {
+    fun resolvePreferredTorrentRow_selects720pWhenExplicitlyChosen() {
         val rows = listOf(
             row("r0", "1080p", "https://example.com/1080.torrent"),
             row("r1", "720p", "https://example.com/720.torrent"),
@@ -29,7 +29,7 @@ class DetailsPlaybackPreferenceResolverTest {
     }
 
     @Test
-    fun resolvePreferredTorrentRow_usesNearestAvailableQuality_andBreaksTiesUpward() {
+    fun resolvePreferredTorrentRow_doesNotSubstituteAnotherQuality() {
         val rows = listOf(
             row("sd", "SD", "https://example.com/sd.torrent"),
             row("fullhd", "1080p", "https://example.com/1080.torrent"),
@@ -37,11 +37,11 @@ class DetailsPlaybackPreferenceResolverTest {
 
         val result = resolvePreferredTorrentRow(PlaybackQualityPreference.Q720, rows)
 
-        assertEquals("fullhd", result?.rowId)
+        assertNull(result)
     }
 
     @Test
-    fun resolvePreferredTorrentRow_returnsFirstRow_whenOnlyUnknownLabelsExist() {
+    fun resolvePreferredTorrentRow_rejectsUnverifiedQuality() {
         val rows = listOf(
             row("unknown-0", "WEBRip", "https://example.com/webrip.torrent"),
             row("unknown-1", "Dubbed", "https://example.com/dubbed.torrent"),
@@ -49,7 +49,7 @@ class DetailsPlaybackPreferenceResolverTest {
 
         val result = resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, rows)
 
-        assertEquals("unknown-0", result?.rowId)
+        assertNull(result)
     }
 
     @Test

@@ -167,6 +167,7 @@ fun DetailsRoute(
         state = state,
         isAuthenticated = isAuthenticated,
         availableTorrentRowsCount = supportedTorrentRows.size,
+        preferredPlaybackQuality = preferredPlaybackQuality,
         playbackRow = playbackRow,
         torrServeMessage = torrServeMessage,
         activeTorrServeRowId = activeTorrServeRowId,
