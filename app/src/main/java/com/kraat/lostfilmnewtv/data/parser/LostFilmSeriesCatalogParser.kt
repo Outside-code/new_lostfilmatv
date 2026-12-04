@@ -58,7 +58,6 @@ class LostFilmSeriesCatalogParser {
                         fetchedAt = fetchedAt,
                         availabilityLabel = if (item.booleanValue("not_aired")) "Скоро" else null,
                         originalReleaseYear = year,
-                        catalogPreviewUrl = catalogPreviewUrl(item.stringValue("img")),
                     ),
                 )
             }
@@ -99,15 +98,9 @@ class LostFilmSeriesCatalogParser {
             fetchedAt = fetchedAt,
             availabilityLabel = availabilityLabel,
             originalReleaseYear = year,
-            catalogPreviewUrl = catalogPreviewUrl(contentLink.selectFirst(".picture-box img[src]")?.attr("src").orEmpty()),
         )
     }
 }
-
-private val catalogPreviewPath = Regex("/Static/Images/[0-9]+/Posters/image\\.jpg")
-
-internal fun catalogPreviewUrl(path: String): String? =
-    path.takeIf(catalogPreviewPath::matches)?.let(::resolveUrl)
 
 private fun Map<String, kotlinx.serialization.json.JsonElement>.stringValue(key: String): String =
     this[key]?.jsonPrimitive?.content.orEmpty()

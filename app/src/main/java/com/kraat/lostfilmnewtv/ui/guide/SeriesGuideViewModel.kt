@@ -111,7 +111,6 @@ class SeriesGuideViewModel @Inject constructor(
                 title = preview.titleRu,
                 posterUrl = preview.posterUrl,
                 tmdbRating = preview.tmdbRating,
-                catalogPreviewUrl = preview.catalogPreviewUrl,
             )
         }
     }
@@ -145,7 +144,6 @@ class SeriesGuideViewModel @Inject constructor(
                             )
                             listed.copy(
                                 posterUrl = guide.posterUrl.preferKnownArtwork(previous.posterUrl),
-                                catalogPreviewUrl = previous.catalogPreviewUrl,
                                 tmdbRating = guide.tmdbRating ?: previous.tmdbRating,
                             )
                         }

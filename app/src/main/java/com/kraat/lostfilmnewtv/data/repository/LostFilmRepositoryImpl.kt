@@ -141,7 +141,7 @@ class LostFilmRepositoryImpl(
 
             // Only enrich the freshly fetched page; previous pages already keep their TMDB posters in Room.
             val enrichedItems = tmdbEnrichmentService.enrichSummaries(
-                items = fetchedPage.items,
+                items = fetchedPage.items.withIndexedMoviePosters(),
                 persistToCache = true,
             )
             val pageItems = if (pageNumber > 1) {
@@ -170,60 +170,54 @@ class LostFilmRepositoryImpl(
     override fun observePage(pageNumber: Int): Flow<PageState> = flow {
         cleanupExpiredDataIfNeeded()
 
-        // 1. Сначала отдаём кэш из Room (если он есть), без обращения к сети.
-        //    Скелетон в HomeScreen не показывается, если items непустые и isInitialLoading=false —
-        //    поэтому в HomeViewModel на cache-эмиссии нужно одновременно сбросить этот флаг
-        //    и fullScreenErrorMessage, иначе UI решит, что данных нет.
-        val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
-        if (cachedItems.isNotEmpty()) {
-            val metadata = releaseDao.getPageMetadata(pageNumber)
-            val cacheFresh = metadata != null &&
-                cachedItems.first().detailsUrl == resolveUrl(cachedItems.first().detailsUrl) &&
-                (clock() - metadata.fetchedAt) < NEW_RELEASES_ROOM_FRESH_MS
-            emit(
-                PageState.Content(
-                    pageNumber = pageNumber,
-                    items = cachedItems,
-                    hasNextPage = metadata?.hasNextPage ?: true,
-                    isStale = !cacheFresh,
-                ),
-            )
-            // Если кэш свежий — пропускаем сетевой запрос.
-            if (cacheFresh) return@flow
-        }
-
-        // 2. Загружаем страницу и сразу отдаём её без постеров, чтобы лента
-        //    отрисовалась, не дожидаясь обогащения всей страницы.
-        val fetchedPage = try {
-            fetchAndPersistPage(pageNumber)
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            // Порядок важен: CancellationException — потомок IllegalStateException,
-            // поэтому без первого catch отмена ушла бы в ветку кэша.
-            if (exception is IOException || exception is IllegalStateException) {
-                emit(fallbackPageState(pageNumber, exception, enrich = false))
-            } else {
-                throw exception
-            }
-            return@flow
-        }
-
-        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
-        emit(
-            PageState.Content(
+        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
+        val metadata = releaseDao.getPageMetadata(pageNumber)
+        val cacheFresh = currentItems.isNotEmpty() && metadata != null &&
+            currentItems.first().detailsUrl == resolveUrl(currentItems.first().detailsUrl) &&
+            (clock() - metadata.fetchedAt) < NEW_RELEASES_ROOM_FRESH_MS
+        if (currentItems.isNotEmpty()) {
+            emit(PageState.Content(
                 pageNumber = pageNumber,
                 items = currentItems,
-                hasNextPage = fetchedPage.hasNextPage,
+                hasNextPage = metadata?.hasNextPage ?: true,
+                isStale = !cacheFresh,
+            ))
+        }
+
+        val itemsToEnrich: List<ReleaseSummary>
+        val hasNextPage: Boolean
+        if (cacheFresh) {
+            itemsToEnrich = currentItems.filter { it.needsMoviePoster() }
+            hasNextPage = metadata?.hasNextPage ?: true
+        } else {
+            val fetchedPage = try {
+                fetchAndPersistPage(pageNumber)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (exception is IOException || exception is IllegalStateException) {
+                    emit(fallbackPageState(pageNumber, exception, enrich = false))
+                } else {
+                    throw exception
+                }
+                return@flow
+            }
+            itemsToEnrich = fetchedPage.items.withIndexedMoviePosters()
+            hasNextPage = fetchedPage.hasNextPage
+            currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
+            emit(PageState.Content(
+                pageNumber = pageNumber,
+                items = currentItems,
+                hasNextPage = hasNextPage,
                 isStale = false,
-            ),
-        )
+            ))
+        }
 
         // 3. Постеры догружаются по одному; каждый emit заменяет item в списке.
         //    Ошибка обогащения не должна ронять ленту: страница уже на экране,
         //    поэтому гасим всё, кроме отмены.
         try {
-            tmdbEnrichmentService.enrichProgressively(fetchedPage.items).collect { enriched ->
+            tmdbEnrichmentService.enrichProgressively(itemsToEnrich).collect { enriched ->
                 // Отметку просмотра берём из Room по первичному ключу: пока постер
                 // ехал, пользователь мог посмотреть серию, и в currentItems её
                 // значение ещё старое.
@@ -239,7 +233,7 @@ class LostFilmRepositoryImpl(
                     PageState.Content(
                         pageNumber = pageNumber,
                         items = currentItems,
-                        hasNextPage = fetchedPage.hasNextPage,
+                        hasNextPage = hasNextPage,
                         isStale = false,
                     ),
                 )
@@ -250,6 +244,22 @@ class LostFilmRepositoryImpl(
             Log.w(TAG, "TMDB enrichment failed for page $pageNumber: ${exception.message}")
         }
     }
+
+    private suspend fun List<ReleaseSummary>.withIndexedMoviePosters(): List<ReleaseSummary> {
+        val index = catalogPosterIndex ?: return this
+        if (none { it.needsMoviePoster() }) return this
+        return withContext(Dispatchers.IO) {
+            map { item ->
+                if (!item.needsMoviePoster()) item else TmdbPosterEnricher.enrichSummary(
+                    item,
+                    index.entry(item.detailsUrl, item.originalReleaseYear)?.artwork(),
+                )
+            }
+        }
+    }
+
+    private fun ReleaseSummary.needsMoviePoster(): Boolean =
+        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmMoviePreview(posterUrl))
 
     override fun observeMovies(pageNumber: Int): Flow<PageState> =
         observeMovies(pageNumber, CatalogSort.Added)
@@ -473,7 +483,7 @@ class LostFilmRepositoryImpl(
     override suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails {
         val withPortrait = details.withIndexedMoviePoster()
         if (withPortrait != details) return withPortrait
-        if ((lostFilmArtworkUrl(details.posterUrl) != null && details.hasDetailsOverview()) ||
+        if ((lostFilmArtworkUrl(details.posterUrl) != null && !details.needsMoviePoster() && details.hasDetailsOverview()) ||
             (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview())
         ) {
             return details
@@ -496,8 +506,11 @@ class LostFilmRepositoryImpl(
         resolveCardPlayback(preview.details)
     }
 
+    private fun ReleaseDetails.needsMoviePoster(): Boolean =
+        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmMoviePreview(posterUrl))
+
     private fun ReleaseDetails.withIndexedMoviePoster(): ReleaseDetails {
-        if (kind != ReleaseKind.MOVIE || !isLostFilmMoviePreview(posterUrl)) return this
+        if (!needsMoviePoster()) return this
         val artwork = catalogPosterIndex?.entry(detailsUrl, originalReleaseYear)?.artwork() ?: return this
         return TmdbPosterEnricher.enrichDetails(this, artwork)
     }
@@ -572,7 +585,7 @@ class LostFilmRepositoryImpl(
                     playback
                 }
             }
-            val artwork = if (lostFilmArtworkUrl(playback.posterUrl) == null) {
+            val artwork = if (playback.needsMoviePoster() || lostFilmArtworkUrl(playback.posterUrl) == null) {
                 resolveCardArtwork(playback.detailsUrl, playback.titleRu, playback.kind, playback.originalReleaseYear)
             } else {
                 catalogPosterIndex?.entry(playback.detailsUrl, playback.originalReleaseYear)?.artwork()
@@ -987,7 +1000,7 @@ class LostFilmRepositoryImpl(
         val cachedMetadata = releaseDao.getPageMetadata(pageNumber)
 
         if (cachedMetadata != null && now - cachedMetadata.fetchedAt < RETENTION_WINDOW_MS) {
-            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
             return PageState.Content(
                 pageNumber = pageNumber,
                 items = cachedItems.enrichUnlessSkipped(enrich),
@@ -1002,7 +1015,7 @@ class LostFilmRepositoryImpl(
         }
 
         if (pageNumber > 1) {
-            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels()
+            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedMoviePosters()
             if (previousItems.isNotEmpty()) {
                 return PageState.Content(
                     pageNumber = pageNumber - 1,
@@ -1052,7 +1065,7 @@ class LostFilmRepositoryImpl(
     }
 
     private fun ReleaseDetails.hasCompleteArtwork(): Boolean {
-        return posterUrl.isNotBlank() && !backdropUrl.isNullOrBlank()
+        return !needsMoviePoster() && posterUrl.isNotBlank() && !backdropUrl.isNullOrBlank()
     }
 
     private fun ReleaseDetails.hasDetailsOverview(): Boolean {

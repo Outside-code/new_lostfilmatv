@@ -153,7 +153,7 @@ class LostFilmRepositoryTest {
     }
 
     @Test
-    fun observeMovies_prefersAnIndexedPortraitAndKeepsTheLandscapePreview() = runTest {
+    fun observeMovies_prefersAnIndexedPortraitAndKeepsTheBackdrop() = runTest {
         val html = fixture("movies-rail.html")
         val parsed = LostFilmListParser().parse(html, pageNumber = 1, fetchedAt = NOW)
         val index = CatalogPosterIndex {
@@ -169,7 +169,6 @@ class LostFilmRepositoryTest {
         val page = repository.observeMovies(1).first() as PageState.Content
 
         assertEquals("https://image.tmdb.org/t/p/w780/hope-portrait.jpg", page.items.first().posterUrl)
-        assertEquals(parsed.first().posterUrl, page.items.first().catalogPreviewUrl)
         assertEquals(parsed.first().backdropUrl, page.items.first().backdropUrl)
         assertEquals(parsed[1].posterUrl, page.items[1].posterUrl)
     }
@@ -262,6 +261,29 @@ class LostFilmRepositoryTest {
         val result = emissions.single() as PageState.Content
         assertFalse(result.isStale)
         assertEquals("9-1-1", result.items.first().titleRu)
+    }
+
+    @Test
+    fun observePage_usesIndexedPortraitOnFirstEmissionFromFreshRoomCache() = runTest {
+        val fetchedAt = NOW - 60_000
+        val movie = LostFilmListParser().parse(fixture("movies-rail.html"), 1, fetchedAt).first()
+        releaseDao.replacePage(
+            pageNumber = 1,
+            summaries = listOf(ReleaseSummaryEntity.fromModel(movie)),
+            metadata = PageCacheMetadataEntity(1, fetchedAt, 1, false),
+        )
+        val index = CatalogPosterIndex {
+            """{"entries":{"/movies/Hopeu":{"tmdbId":12,"posterPath":"/hope-portrait.jpg"}}}"""
+        }
+        val repository = createRepository(
+            pageHandler = { error("Fresh Room cache should prevent a LostFilm request") },
+            catalogPosterIndex = index,
+        )
+
+        val movieFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
+
+        assertEquals("https://image.tmdb.org/t/p/w780/hope-portrait.jpg", movieFromCache.posterUrl)
+        assertEquals(movie.backdropUrl, movieFromCache.backdropUrl)
     }
 
     @Test

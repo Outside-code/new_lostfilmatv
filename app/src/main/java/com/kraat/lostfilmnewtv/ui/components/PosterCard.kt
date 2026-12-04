@@ -109,7 +109,6 @@ fun PosterCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                catalogPreviewUrl = item.catalogPreviewUrl ?: moviePreview,
                 placeholderTitle = item.titleRu,
             )
 

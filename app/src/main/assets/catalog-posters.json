@@ -223,6 +223,13 @@
             "rating": "5.9",
             "year": 2026
         },
+        "/movies/Donnie_Darko": {
+            "tmdbId": 141,
+            "posterPath": "/xIHM3COCyrDjWVoK1j7ELkuMfrh.jpg",
+            "backdropPath": "/msCHK5Kh1YbdZ0zPJ2nzPUhhSN9.jpg",
+            "rating": "7.8",
+            "year": 2001
+        },
         "/movies/Dumb_and_Dumber": {
             "tmdbId": 8467,
             "posterPath": "/ciLqMDkjL2wJFXo07mmVC3TfnhJ.jpg",

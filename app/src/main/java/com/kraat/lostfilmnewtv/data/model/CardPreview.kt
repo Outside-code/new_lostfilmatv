@@ -19,7 +19,6 @@ internal fun ReleaseSummary.toCardPreview(): ReleaseDetails = ReleaseDetails(
     episodeOverviewRu = episodeOverviewRu ?: seriesOverviewRu,
     episodeOverviewSource = episodeOverviewSource,
     movieOverviewRu = movieOverviewRu,
-    catalogPreviewUrl = catalogPreviewUrl,
     tmdbRating = tmdbRating,
 )
 
@@ -45,8 +44,6 @@ internal fun ReleaseDetails.withCardPreview(preview: ReleaseDetails?): ReleaseDe
         episodeOverviewSource = episodeOverviewSource ?: preview.episodeOverviewSource,
         movieOverviewRu = movieOverviewRu?.takeIf(String::isNotBlank) ?: preview.movieOverviewRu,
         tmdbRating = tmdbRating ?: preview.tmdbRating,
-        catalogPreviewUrl = catalogPreviewUrl ?: preview.catalogPreviewUrl
-            ?: posterUrl.takeIf { kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) },
     )
 }
 

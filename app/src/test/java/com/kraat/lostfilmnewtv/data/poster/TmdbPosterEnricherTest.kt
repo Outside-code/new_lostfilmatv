@@ -33,10 +33,8 @@ class TmdbPosterEnricherTest {
         )
 
         assertEquals(portrait, merged.posterUrl)
-        assertEquals(backdrop, merged.catalogPreviewUrl)
         assertEquals(portrait, enriched.posterUrl)
         assertEquals(backdrop, enriched.backdropUrl)
-        assertEquals(backdrop, enriched.catalogPreviewUrl)
         assertEquals(
             backdrop,
             TmdbPosterEnricher.enrichDetails(details, TmdbImageUrls(posterUrl = "", backdropUrl = "")).posterUrl,

@@ -8,6 +8,7 @@ import android.util.Log
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.extractYear
 import com.kraat.lostfilmnewtv.data.parser.toSummaryEntities
@@ -126,7 +127,9 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
         return coroutineScope {
             items.map { item ->
                 async {
-                    if (lostFilmArtworkUrl(item.posterUrl) != null) return@async item
+                    if (lostFilmArtworkUrl(item.posterUrl) != null &&
+                        !(item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(item.posterUrl))
+                    ) return@async item
                     semaphore.withPermit {
                         val tmdbUrls = tmdbResolver.resolve(
                             detailsUrl = item.targetUrl,
@@ -236,7 +239,9 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
      * и если запрос тогда не удался, карточка больше не обогащалась никогда.
      */
     private fun ReleaseSummary.hasCompleteArt(): Boolean {
-        if (lostFilmArtworkUrl(posterUrl) != null) return true
+        if (lostFilmArtworkUrl(posterUrl) != null) {
+            return kind != ReleaseKind.MOVIE || !isLostFilmMoviePreview(posterUrl)
+        }
         if (posterUrl.isBlank() || backdropUrl.isNullOrBlank()) return false
         return when {
             seasonNumber != null -> !episodeOverviewRu.isNullOrBlank()

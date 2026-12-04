@@ -22,8 +22,6 @@ object TmdbPosterEnricher {
         }
         return summary.copy(
             posterUrl = posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl),
-            catalogPreviewUrl = summary.catalogPreviewUrl
-                ?: summary.posterUrl.takeIf { summary.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) },
             backdropUrl = lostFilmArtworkUrl(summary.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,
             episodeOverviewSource = tmdbUrls.episodeOverviewSource?.ifBlank { null } ?: summary.episodeOverviewSource,
@@ -42,8 +40,6 @@ object TmdbPosterEnricher {
         }
         return details.copy(
             posterUrl = posterUrl(details.kind, details.posterUrl, tmdbUrls.posterUrl),
-            catalogPreviewUrl = details.catalogPreviewUrl
-                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) },
             backdropUrl = lostFilmArtworkUrl(details.backdropUrl)
                 ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) }
                 ?: tmdbUrls.backdropUrl.takeIf(String::isNotBlank)

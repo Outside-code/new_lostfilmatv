@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import com.kraat.lostfilmnewtv.ui.theme.DetailsAccentGold
@@ -343,10 +344,13 @@ private fun SearchResultCard(
                     .background(DetailsSurfaceSoft, RoundedCornerShape(16.dp))
                     .border(1.dp, DetailsBorderDefault, RoundedCornerShape(16.dp)),
             ) {
-                if (!item.posterUrl.isNullOrBlank()) {
-                    val request = remember(context, item.posterUrl, posterWidthPx, posterHeightPx) {
+                val posterUrl = item.posterUrl.takeUnless {
+                    item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it)
+                }
+                if (!posterUrl.isNullOrBlank()) {
+                    val request = remember(context, posterUrl, posterWidthPx, posterHeightPx) {
                         ImageRequest.Builder(context)
-                            .data(item.posterUrl)
+                            .data(posterUrl)
                             .size(posterWidthPx, posterHeightPx)
                             .build()
                     }

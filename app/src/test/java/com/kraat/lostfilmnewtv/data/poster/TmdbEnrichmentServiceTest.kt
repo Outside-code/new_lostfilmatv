@@ -80,6 +80,25 @@ class TmdbEnrichmentServiceTest {
     }
 
     @Test
+    fun enrichProgressively_replacesNativeMoviePreviewWithPortraitAndKeepsBackdrop() = runTest {
+        val url = "https://www.lostfilm.tv/movies/Donnie_Darko"
+        val movie = summary(url).copy(
+            kind = ReleaseKind.MOVIE,
+            seasonNumber = null,
+            episodeNumber = null,
+            posterUrl = "https://www.lostfilm.tv/Static/Images/123/Posters/image.jpg",
+            backdropUrl = "https://www.lostfilm.today/Static/Images/123/Posters/poster.jpg",
+        )
+        val portrait = "https://image.tmdb.org/t/p/w780/portrait.jpg"
+        val service = createService { TmdbImageUrls(portrait, "") }
+
+        val enriched = service.enrichProgressively(listOf(movie)).toList().single()
+
+        assertEquals(portrait, enriched.posterUrl)
+        assertEquals(movie.backdropUrl, enriched.backdropUrl)
+    }
+
+    @Test
     fun enrichProgressively_emitsNothing_whenResolverReturnsNothing() = runTest {
         releaseDao.upsertSummaries(listOf(entity(FIRST_URL)))
         val service = createService { null }

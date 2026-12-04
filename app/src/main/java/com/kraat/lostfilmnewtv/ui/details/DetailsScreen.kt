@@ -916,7 +916,6 @@ private fun PosterCard(details: ReleaseDetails?) {
                 url = details.posterUrl,
                 widthPx = posterWidthPx,
                 heightPx = posterHeightPx,
-                catalogPreviewUrl = details.catalogPreviewUrl,
                 contentDescription = details.titleRu,
                 contentScale = ContentScale.Fit,
                 preferSeriesPortrait = details.kind == ReleaseKind.SERIES,

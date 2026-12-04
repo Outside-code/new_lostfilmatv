@@ -571,6 +571,7 @@ private fun ScheduleItemImage(
             PosterImage(
                 model = request,
                 contentDescription = item.title,
+                allowSquare = true,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,11 +19,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
@@ -33,7 +32,6 @@ import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
-import kotlinx.coroutines.delay
 
 @Composable
 fun PosterImage(
@@ -42,10 +40,9 @@ fun PosterImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     alpha: Float = 1f,
-    catalogPreviewUrl: String? = null,
     placeholderTitle: String? = null,
     cachedThumbnail: ImageRequest? = null,
-    catalogPreviewBottomPadding: Dp = 42.dp,
+    allowSquare: Boolean = false,
 ) {
     val effectiveModel = when (model) {
         is String -> model.takeIf { it.isNotBlank() }
@@ -57,27 +54,26 @@ fun PosterImage(
         else -> model
     }
 
-    var posterReady by remember(effectiveModel) { mutableStateOf(false) }
-    var posterFailed by remember(effectiveModel) { mutableStateOf(false) }
-    var previewAllowed by remember(catalogPreviewUrl) { mutableStateOf(false) }
-
-    LaunchedEffect(effectiveModel, catalogPreviewUrl, posterReady, posterFailed) {
-        if (catalogPreviewUrl == null || posterReady || previewAllowed) return@LaunchedEffect
-        if (effectiveModel != null && !posterFailed) delay(350)
-        previewAllowed = true
+    var posterReady by remember(effectiveModel, allowSquare) { mutableStateOf(false) }
+    val posterOnly: (AsyncImagePainter.State) -> AsyncImagePainter.State = remember(allowSquare) {
+        { state ->
+            when (state) {
+                is AsyncImagePainter.State.Success -> {
+                    val width = state.result.drawable.intrinsicWidth
+                    val height = state.result.drawable.intrinsicHeight
+                    val permitted = width > 0 && (width < height || allowSquare && width == height)
+                    if (permitted) state else AsyncImagePainter.State.Empty
+                }
+                // Validate cached placeholders too, via the separate thumbnail request.
+                is AsyncImagePainter.State.Loading -> AsyncImagePainter.State.Empty
+                else -> state
+            }
+        }
     }
 
     Box(modifier) {
         if (!posterReady) {
             PosterPlaceholder(Modifier.fillMaxSize(), placeholderTitle)
-            if (catalogPreviewUrl != null && previewAllowed) {
-                AsyncImage(
-                    model = catalogPreviewUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(bottom = catalogPreviewBottomPadding),
-                    contentScale = ContentScale.Fit,
-                )
-            }
             if (cachedThumbnail != null) {
                 AsyncImage(
                     model = cachedThumbnail,
@@ -85,6 +81,7 @@ fun PosterImage(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = contentScale,
                     alpha = alpha,
+                    transform = posterOnly,
                 )
             }
         }
@@ -95,15 +92,8 @@ fun PosterImage(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alpha = alpha,
-                onLoading = {
-                    posterReady = false
-                    posterFailed = false
-                },
-                onSuccess = { posterReady = true },
-                onError = {
-                    posterReady = false
-                    posterFailed = true
-                },
+                transform = posterOnly,
+                onState = { posterReady = it is AsyncImagePainter.State.Success },
             )
         }
     }
@@ -118,12 +108,10 @@ internal fun DetailPosterImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     alpha: Float = 1f,
-    catalogPreviewUrl: String? = null,
     preferSeriesPortrait: Boolean = false,
     isMovie: Boolean = false,
 ) {
-    val moviePreview = url.takeIf { isMovie && isLostFilmMoviePreview(it) }
-    val posterUrl = url.takeUnless { moviePreview != null }
+    val posterUrl = url.takeUnless { isMovie && isLostFilmMoviePreview(it) }
     val context = LocalContext.current
     val catalogRequestFactory = rememberPosterRequestFactory()
     val thumbnail = remember(posterUrl, catalogRequestFactory, preferSeriesPortrait) {
@@ -136,7 +124,6 @@ internal fun DetailPosterImage(
             ImageRequest.Builder(context)
                 .data(imageUrl)
                 .size(widthPx, heightPx)
-                .placeholderMemoryCacheKey(TmdbImageInterceptor.directImageUrl(catalogUrl))
                 .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
                 .build()
         }
@@ -154,9 +141,7 @@ internal fun DetailPosterImage(
         modifier = modifier,
         contentScale = contentScale,
         alpha = alpha,
-        catalogPreviewUrl = catalogPreviewUrl ?: moviePreview,
         cachedThumbnail = cachedThumbnail,
-        catalogPreviewBottomPadding = 0.dp,
     )
 }
 
