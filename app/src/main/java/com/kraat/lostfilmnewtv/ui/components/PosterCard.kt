@@ -38,6 +38,7 @@ import androidx.tv.material3.Border
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
@@ -67,8 +68,10 @@ fun PosterCard(
     val overlayColor = if (isFocused) FocusBackground.copy(alpha = 0.82f) else HomePanelSurface.copy(alpha = 0.62f)
     val requestForPoster = rememberPosterRequestFactory()
     val preferSeriesPortrait = item.kind == ReleaseKind.SERIES && item.availabilityLabel == null
-    val posterRequest = remember(item.posterUrl, requestForPoster, preferSeriesPortrait) {
-        item.posterUrl.takeIf(String::isNotBlank)?.let { requestForPoster(it, preferSeriesPortrait) }
+    val moviePreview = item.posterUrl.takeIf { item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) }
+    val posterRequest = remember(item.posterUrl, requestForPoster, preferSeriesPortrait, moviePreview) {
+        item.posterUrl.takeIf { it.isNotBlank() && moviePreview == null }
+            ?.let { requestForPoster(it, preferSeriesPortrait) }
     }
 
     Card(
@@ -106,7 +109,7 @@ fun PosterCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                catalogPreviewUrl = item.catalogPreviewUrl,
+                catalogPreviewUrl = item.catalogPreviewUrl ?: moviePreview,
                 placeholderTitle = item.titleRu,
             )
 

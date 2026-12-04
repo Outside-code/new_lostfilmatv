@@ -4,10 +4,44 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
+import com.kraat.lostfilmnewtv.data.model.withCardPreview
+import com.kraat.lostfilmnewtv.data.parser.BASE_URL
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TmdbPosterEnricherTest {
+
+    @Test
+    fun movieDetailsKeepsPortraitWhenThePageOnlyProvidesABackdrop() {
+        val portrait = "https://image.tmdb.org/t/p/w780/poster.jpg"
+        val backdrop = "$BASE_URL/Static/Images/1202/Posters/poster.jpg"
+        val details = ReleaseDetails(
+            detailsUrl = "$BASE_URL/movies/Cliff_Booth",
+            kind = ReleaseKind.MOVIE,
+            titleRu = "Клифф Бут",
+            seasonNumber = null,
+            episodeNumber = null,
+            releaseDateRu = "",
+            posterUrl = backdrop,
+            fetchedAt = 1L,
+        )
+
+        val merged = details.withCardPreview(details.copy(posterUrl = portrait))
+        val enriched = TmdbPosterEnricher.enrichDetails(
+            details,
+            TmdbImageUrls(posterUrl = portrait, backdropUrl = ""),
+        )
+
+        assertEquals(portrait, merged.posterUrl)
+        assertEquals(backdrop, merged.catalogPreviewUrl)
+        assertEquals(portrait, enriched.posterUrl)
+        assertEquals(backdrop, enriched.backdropUrl)
+        assertEquals(backdrop, enriched.catalogPreviewUrl)
+        assertEquals(
+            backdrop,
+            TmdbPosterEnricher.enrichDetails(details, TmdbImageUrls(posterUrl = "", backdropUrl = "")).posterUrl,
+        )
+    }
 
     @Test
     fun enrichDetails_usesSeriesOverviewWhenEpisodeOverviewIsMissing() {

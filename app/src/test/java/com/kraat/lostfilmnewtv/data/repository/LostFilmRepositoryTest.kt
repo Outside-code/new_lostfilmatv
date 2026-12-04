@@ -153,6 +153,28 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun observeMovies_prefersAnIndexedPortraitAndKeepsTheLandscapePreview() = runTest {
+        val html = fixture("movies-rail.html")
+        val parsed = LostFilmListParser().parse(html, pageNumber = 1, fetchedAt = NOW)
+        val index = CatalogPosterIndex {
+            """{"entries":{"/movies/Hopeu":{"tmdbId":12,"posterPath":"/hope-portrait.jpg"}}}"""
+        }
+        val repository = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = { html },
+            tmdbResolver = TmdbPosterResolverImpl(null, tmdbPosterDao, catalogPosterIndex = index),
+            catalogPosterIndex = index,
+        )
+
+        val page = repository.observeMovies(1).first() as PageState.Content
+
+        assertEquals("https://image.tmdb.org/t/p/w780/hope-portrait.jpg", page.items.first().posterUrl)
+        assertEquals(parsed.first().posterUrl, page.items.first().catalogPreviewUrl)
+        assertEquals(parsed.first().backdropUrl, page.items.first().backdropUrl)
+        assertEquals(parsed[1].posterUrl, page.items[1].posterUrl)
+    }
+
+    @Test
     fun staleCacheWithinRetention_isReturnedWithStaleFlag() = runTest {
         seedPage(pageNumber = 1, fetchedAt = NOW - SIX_HOURS_MS - 2_000L)
         val repository = createRepository(

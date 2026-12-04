@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.ui.components.ShimmerSkeletonBox
@@ -119,7 +120,10 @@ fun HomeRail(
                 currentItems.subList(
                     (lastVisible + 1).coerceAtMost(currentItems.size),
                     (lastVisible + 1 + CATALOG_POSTERS_AHEAD).coerceAtMost(currentItems.size),
-                ).filter { it.posterUrl.isNotBlank() }
+                ).filter {
+                    it.posterUrl.isNotBlank() &&
+                        !(it.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it.posterUrl))
+                }
             }
         }.collectLatest { posters ->
             for (item in posters) {

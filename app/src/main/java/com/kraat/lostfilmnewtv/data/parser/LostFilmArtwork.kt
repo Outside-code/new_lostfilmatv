@@ -21,6 +21,12 @@ internal fun lostFilmArtworkUrl(raw: String?, baseUrl: String = BASE_URL): Strin
 internal fun Element.lostFilmImageUrl(selector: String): String? =
     select(selector).firstNotNullOfOrNull { lostFilmArtworkUrl(it.attr("src")) }
 
+private val movieLandscapeArtwork =
+    Regex("""/Static/Images/\d+/Posters/(?:image|poster|icon)\.jpg""", RegexOption.IGNORE_CASE)
+
+internal fun isLostFilmMoviePreview(url: String?): Boolean =
+    lostFilmArtworkUrl(url)?.toHttpUrlOrNull()?.encodedPath?.let(movieLandscapeArtwork::matches) == true
+
 private val seasonThumbnail =
     Regex("""(/Static/Images/\d+/Posters/)(?:image|icon)(_s\d+\.jpg)""", RegexOption.IGNORE_CASE)
 

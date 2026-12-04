@@ -4,6 +4,8 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
+import com.kraat.lostfilmnewtv.data.model.portraitOverMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 object TmdbPosterEnricher {
@@ -19,7 +21,9 @@ object TmdbPosterEnricher {
             return summary
         }
         return summary.copy(
-            posterUrl = lostFilmArtworkUrl(summary.posterUrl) ?: tmdbUrls.posterUrl,
+            posterUrl = posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl),
+            catalogPreviewUrl = summary.catalogPreviewUrl
+                ?: summary.posterUrl.takeIf { summary.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) },
             backdropUrl = lostFilmArtworkUrl(summary.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,
             episodeOverviewSource = tmdbUrls.episodeOverviewSource?.ifBlank { null } ?: summary.episodeOverviewSource,
@@ -37,8 +41,13 @@ object TmdbPosterEnricher {
             return details
         }
         return details.copy(
-            posterUrl = lostFilmArtworkUrl(details.posterUrl) ?: tmdbUrls.posterUrl,
-            backdropUrl = lostFilmArtworkUrl(details.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { null },
+            posterUrl = posterUrl(details.kind, details.posterUrl, tmdbUrls.posterUrl),
+            catalogPreviewUrl = details.catalogPreviewUrl
+                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) },
+            backdropUrl = lostFilmArtworkUrl(details.backdropUrl)
+                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) }
+                ?: tmdbUrls.backdropUrl.takeIf(String::isNotBlank)
+                ?: details.backdropUrl,
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null }
                 ?: details.episodeOverviewRu
                 ?: tmdbUrls.seriesOverviewRu?.takeIf { details.kind == ReleaseKind.SERIES }?.ifBlank { null },
@@ -51,4 +60,10 @@ object TmdbPosterEnricher {
             tmdbRating = tmdbUrls.rating?.ifBlank { null } ?: details.tmdbRating,
         )
     }
+
+    private fun posterUrl(kind: ReleaseKind, source: String, candidate: String): String =
+        kind.portraitOverMoviePreview(source, candidate)
+            ?: lostFilmArtworkUrl(source)
+            ?: candidate.takeIf(String::isNotBlank)
+            ?: source
 }

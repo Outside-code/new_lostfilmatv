@@ -29,6 +29,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
@@ -119,14 +120,17 @@ internal fun DetailPosterImage(
     alpha: Float = 1f,
     catalogPreviewUrl: String? = null,
     preferSeriesPortrait: Boolean = false,
+    isMovie: Boolean = false,
 ) {
+    val moviePreview = url.takeIf { isMovie && isLostFilmMoviePreview(it) }
+    val posterUrl = url.takeUnless { moviePreview != null }
     val context = LocalContext.current
     val catalogRequestFactory = rememberPosterRequestFactory()
-    val thumbnail = remember(url, catalogRequestFactory, preferSeriesPortrait) {
-        url?.takeIf(String::isNotBlank)?.let { catalogRequestFactory(it, preferSeriesPortrait) }
+    val thumbnail = remember(posterUrl, catalogRequestFactory, preferSeriesPortrait) {
+        posterUrl?.takeIf(String::isNotBlank)?.let { catalogRequestFactory(it, preferSeriesPortrait) }
     }
-    val fullPoster = remember(context, url, widthPx, heightPx, thumbnail, preferSeriesPortrait) {
-        url?.takeIf(String::isNotBlank)?.let { source ->
+    val fullPoster = remember(context, posterUrl, widthPx, heightPx, thumbnail, preferSeriesPortrait) {
+        posterUrl?.takeIf(String::isNotBlank)?.let { source ->
             val catalogUrl = thumbnail?.data as? String ?: source
             val imageUrl = if (widthPx <= TmdbImageInterceptor.imageWidth(catalogUrl)) catalogUrl else source
             ImageRequest.Builder(context)
@@ -138,7 +142,7 @@ internal fun DetailPosterImage(
         }
     }
     val cachedThumbnail = remember(thumbnail, fullPoster) {
-        thumbnail?.takeIf { it.data != fullPoster?.data || lostFilmArtworkUrl(url) != null }
+        thumbnail?.takeIf { it.data != fullPoster?.data || lostFilmArtworkUrl(posterUrl) != null }
             ?.newBuilder()
             ?.networkCachePolicy(CachePolicy.DISABLED)
             ?.build()
@@ -150,7 +154,7 @@ internal fun DetailPosterImage(
         modifier = modifier,
         contentScale = contentScale,
         alpha = alpha,
-        catalogPreviewUrl = catalogPreviewUrl,
+        catalogPreviewUrl = catalogPreviewUrl ?: moviePreview,
         cachedThumbnail = cachedThumbnail,
         catalogPreviewBottomPadding = 0.dp,
     )

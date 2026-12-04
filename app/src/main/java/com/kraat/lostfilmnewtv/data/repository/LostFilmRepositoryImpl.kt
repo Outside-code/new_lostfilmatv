@@ -18,6 +18,7 @@ import com.kraat.lostfilmnewtv.data.model.ScheduleMonth
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.SEARCH_ENRICHMENT_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.WATCHED_MARKS_LOAD_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.lostFilmImageUrl
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
@@ -470,6 +471,8 @@ class LostFilmRepositoryImpl(
     }
 
     override suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails {
+        val withPortrait = details.withIndexedMoviePoster()
+        if (withPortrait != details) return withPortrait
         if ((lostFilmArtworkUrl(details.posterUrl) != null && details.hasDetailsOverview()) ||
             (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview())
         ) {
@@ -493,20 +496,26 @@ class LostFilmRepositoryImpl(
         resolveCardPlayback(preview.details)
     }
 
+    private fun ReleaseDetails.withIndexedMoviePoster(): ReleaseDetails {
+        if (kind != ReleaseKind.MOVIE || !isLostFilmMoviePreview(posterUrl)) return this
+        val artwork = catalogPosterIndex?.entry(detailsUrl, originalReleaseYear)?.artwork() ?: return this
+        return TmdbPosterEnricher.enrichDetails(this, artwork)
+    }
+
     private suspend fun loadCardPage(normalizedDetailsUrl: String): DetailsResult {
         val cachedDetails = releaseDao.getReleaseDetails(normalizedDetailsUrl)
         val now = clock()
 
         if (cachedDetails != null && now - cachedDetails.fetchedAt < RETENTION_WINDOW_MS) {
             return DetailsResult.Success(
-                details = enrichWithSummaryEpisodeTitle(cachedDetails.toModel()),
+                details = enrichWithSummaryEpisodeTitle(cachedDetails.toModel().withIndexedMoviePoster()),
                 isStale = now - cachedDetails.fetchedAt > FRESH_WINDOW_MS,
             )
         }
 
         return try {
             val html = httpClient.fetchDetails(normalizedDetailsUrl)
-            val parsed = enrichWithSummaryEpisodeTitle(parseDetails(html, normalizedDetailsUrl, now))
+            val parsed = enrichWithSummaryEpisodeTitle(parseDetails(html, normalizedDetailsUrl, now).withIndexedMoviePoster())
             releaseDao.upsertDetails(parsed.toEntity())
             DetailsResult.Success(
                 details = parsed,
