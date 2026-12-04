@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.MainActivity
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.navigation.AppLaunchTarget
@@ -128,11 +129,11 @@ class AndroidHomeChannelPublisher(
     }
 
     private fun channelPosterImageFor(program: HomeChannelProgram): String {
-        return program.posterUrl.takeIf(::isUsableChannelImage).orEmpty()
+        return TmdbImageInterceptor.directImageUrl(program.posterUrl).takeIf(::isUsableChannelImage).orEmpty()
     }
 
     private fun channelThumbnailImageFor(program: HomeChannelProgram, posterImage: String): String {
-        return program.backdropUrl
+        return TmdbImageInterceptor.directImageUrl(program.backdropUrl)
             .takeIf(::isUsableChannelImage)
             .orEmpty()
             .ifBlank { posterImage }

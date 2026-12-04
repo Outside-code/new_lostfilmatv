@@ -10,7 +10,7 @@ Included:
 - Keep TV sign-in initiated by QR code
 - Keep automatic completion on TV after phone-side success
 - Change phone-side auth from backend credential submit to browser-based LostFilm proxy flow
-- Introduce wildcard subdomain routing on `*.auth.bazuka.pp.ua`
+- Introduce wildcard subdomain routing on `*.auth.example.com`
 - Keep pairing, claim, finalize, and release semantics as the TV handoff contract
 - Preserve Android-side post-claim verification before reporting success
 
@@ -27,10 +27,10 @@ Excluded:
 The user approved these product choices during brainstorming:
 
 - QR sign-in must remain the primary auth entry flow.
-- After scanning the QR code, the phone may open `auth.bazuka.pp.ua` first instead of opening LostFilm directly.
+- After scanning the QR code, the phone may open `auth.example.com` first instead of opening LostFilm directly.
 - The best architecture is a backend-owned browser flow, not a direct LostFilm QR target.
 - Automatic TV completion remains required. The user should not manually confirm on the TV.
-- Wildcard subdomains under `*.auth.bazuka.pp.ua` are acceptable and should be treated as a required prerequisite.
+- Wildcard subdomains under `*.auth.example.com` are acceptable and should be treated as a required prerequisite.
 - The preferred architecture is a wildcard proxy flow, not a path-prefix proxy and not a remote browser session.
 
 ## Current Problem
@@ -52,7 +52,7 @@ The root cause is architectural, not a small verifier bug: the backend is trying
 Use a pairing-bound wildcard browser proxy flow:
 
 1. TV creates a pairing as it does today.
-2. Backend returns a verification URL on a unique wildcard subdomain such as `https://<phone_verifier>.auth.bazuka.pp.ua/`.
+2. Backend returns a verification URL on a unique wildcard subdomain such as `https://<phone_verifier>.auth.example.com/`.
 3. The phone opens that subdomain.
 4. The backend proxies the LostFilm browser flow through that subdomain.
 5. The phone completes login in a real browser context, including any JavaScript-, redirect-, or CAPTCHA-driven steps that LostFilm requires.
@@ -103,7 +103,7 @@ Responsible for:
 
 Responsible for:
 
-- accepting requests on `*.auth.bazuka.pp.ua`
+- accepting requests on `*.auth.example.com`
 - extracting `phone_verifier` from the host
 - resolving the request to the correct pairing
 - rejecting expired, unknown, or mismatched subdomains
@@ -168,7 +168,7 @@ Responsible for:
    - `pairingSecret`
    - `userCode`
    - `phoneVerifier`
-   - `verificationUrl = https://<phone_verifier>.auth.bazuka.pp.ua/`
+   - `verificationUrl = https://<phone_verifier>.auth.example.com/`
    - `status`
    - `expiresIn`
    - `pollInterval`
@@ -180,7 +180,7 @@ Responsible for:
 
 ### Phone Flow
 
-1. Phone opens `https://<phone_verifier>.auth.bazuka.pp.ua/`.
+1. Phone opens `https://<phone_verifier>.auth.example.com/`.
 2. Backend resolves `phone_verifier` and loads the pairing-bound phone flow.
 3. Backend either shows a short shell page and redirects into the proxied LostFilm login flow, or lands directly on the proxied flow while keeping the user inside the wildcard subdomain.
 4. Every phone request routes through the backend proxy.
@@ -206,8 +206,8 @@ Until those conditions hold, pairing remains `IN_PROGRESS`.
 
 ### Infrastructure Prerequisites
 
-- wildcard DNS record for `*.auth.bazuka.pp.ua`
-- wildcard TLS certificate for `*.auth.bazuka.pp.ua`
+- wildcard DNS record for `*.auth.example.com`
+- wildcard TLS certificate for `*.auth.example.com`
 - edge routing that forwards wildcard hosts to the auth backend
 
 ### Host Model

@@ -83,7 +83,7 @@ interface TmdbPosterResolver {
 }
 
 class TmdbPosterResolverImpl(
-    private val tmdbClient: TmdbPosterClient,
+    private val tmdbClient: TmdbPosterClient?,
     private val tmdbDao: TmdbPosterDao,
     private val kinoPoiskClient: KinoPoiskClient? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -155,7 +155,8 @@ class TmdbPosterResolverImpl(
         val hasTmdbIdOverride = tmdbIdOverride != null
         val indexed = catalogPosterIndex?.let { index ->
             withContext(Dispatchers.IO) {
-                index.entry(detailsUrl, originalReleaseYear)
+                val catalogUrl = if (kind == ReleaseKind.SERIES) detailsUrl.substringBefore("/season_") else detailsUrl
+                index.entry(catalogUrl, originalReleaseYear)
                     ?.takeIf { tmdbIdOverride == null || it.tmdbId == tmdbIdOverride }
             }
         }
@@ -182,7 +183,9 @@ class TmdbPosterResolverImpl(
                 onArtwork = onArtwork,
             )?.let { return@withKeyLock it.urls }
 
-            val result = if (indexed == null) {
+            val result = if (tmdbClient == null && kinoPoiskClient == null) {
+                indexed?.artwork()?.also { onArtwork(it) }
+            } else if (indexed == null) {
                 performSearch(cacheKey, detailsUrl, titleRu, kind, originalReleaseYear, fromCatalog, onArtwork)
             } else {
                 buildImagesFromTmdbId(cacheKey, detailsUrl, indexed.tmdbId, kind, onArtwork, indexed.artwork())
@@ -635,7 +638,7 @@ class TmdbPosterResolverImpl(
     ): TmdbImageUrls? {
         val titleImages =
             try {
-                tmdbClient.getPosterAndBackdrop(match.id, type)
+                tmdbClient?.getPosterAndBackdrop(match.id, type)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -646,7 +649,7 @@ class TmdbPosterResolverImpl(
         // Try season-specific images when a season number is present in the URL.
         return if (type == TmdbMediaType.TV && seasonNumber != null) {
             val seasonImages = try {
-                tmdbClient.getSeasonImages(match.id, seasonNumber)
+                tmdbClient?.getSeasonImages(match.id, seasonNumber)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -731,7 +734,7 @@ class TmdbPosterResolverImpl(
         } else {
             indexedArtwork?.let { onArtwork(it) }
             val fetchedImages = try {
-                tmdbClient.getPosterAndBackdrop(tmdbId, tmdbType)
+                tmdbClient?.getPosterAndBackdrop(tmdbId, tmdbType)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -745,7 +748,7 @@ class TmdbPosterResolverImpl(
             ?.groupValues?.getOrNull(1)?.toIntOrNull()
         val images = if (kind == ReleaseKind.SERIES && seasonNumber != null) {
             val seasonImages = try {
-                tmdbClient.getSeasonImages(tmdbId, seasonNumber)
+                tmdbClient?.getSeasonImages(tmdbId, seasonNumber)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -937,7 +940,7 @@ class TmdbPosterResolverImpl(
         movieOverviewCache[tmdbId]?.let { return it }
 
         return try {
-            tmdbClient.getMovieOverviewRu(tmdbId)
+            tmdbClient?.getMovieOverviewRu(tmdbId)
                 ?.also { movieOverviewCache[tmdbId] = it }
         } catch (e: CancellationException) {
             throw e
@@ -960,7 +963,7 @@ class TmdbPosterResolverImpl(
         }
 
         return try {
-            tmdbClient.getRating(tmdbId, tmdbType)
+            tmdbClient?.getRating(tmdbId, tmdbType)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1000,7 +1003,7 @@ class TmdbPosterResolverImpl(
                         delay(SEASON_OVERVIEW_RATE_LIMIT_MS - elapsed)
                     }
                     lastSeasonOverviewCallMs = clock()
-                    tmdbClient.getSeasonOverviewRu(tmdbId, seasonNumber)?.let { overview ->
+                    tmdbClient?.getSeasonOverviewRu(tmdbId, seasonNumber)?.let { overview ->
                         seasonOverviewCache[seasonCacheKey] = overview
                         return@withLock overview
                     } ?: run {
@@ -1020,7 +1023,7 @@ class TmdbPosterResolverImpl(
         seriesOverviewCache[tmdbId]?.let { return it }
 
         return try {
-            tmdbClient.getSeriesOverviewRu(tmdbId)
+            tmdbClient?.getSeriesOverviewRu(tmdbId)
                 ?.also { seriesOverviewCache[tmdbId] = it }
         } catch (e: CancellationException) {
             throw e
@@ -1057,7 +1060,7 @@ class TmdbPosterResolverImpl(
         // не было». Теперь видно, что запрашивалось и чем закончилось.
         Log.d(TAG, "Episode overview request: id=$tmdbId s${seasonNumber}e${episodeNumber} for $detailsUrl")
         return try {
-            val result = tmdbClient.getEpisodeOverview(tmdbId, seasonNumber, episodeNumber)
+            val result = tmdbClient?.getEpisodeOverview(tmdbId, seasonNumber, episodeNumber)
             // Негативного кэша здесь намеренно нет: fetchOverview отдаёт null и
             // когда описания нет, и когда запрос не удался, а срок в сутки
             // превращал одну сетевую неудачу в постоянно пустое описание. Кешем
@@ -1101,7 +1104,7 @@ class TmdbPosterResolverImpl(
 
         for (page in 1..MAX_SEARCH_PAGES) {
             val response = try {
-                tmdbClient.searchByTitle(query, releaseYearHint, type, page, language)
+                tmdbClient?.searchByTitle(query, releaseYearHint, type, page, language)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1109,7 +1112,7 @@ class TmdbPosterResolverImpl(
                 Log.e(TAG, "TMDB search failed for '$query' (page $page): ${e.message}")
                 break
             }
-            if (response.results.isEmpty()) break
+            if (response == null || response.results.isEmpty()) break
 
             val fresh = response.results.filter { seenIds.add(it.id) }
             if (fresh.isEmpty()) {

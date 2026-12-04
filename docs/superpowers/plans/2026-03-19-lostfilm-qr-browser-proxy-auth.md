@@ -74,7 +74,7 @@ Add expectations that pairing creation now emits a wildcard verification URL, fo
 
 ```python
 self.assertTrue(payload["verificationUrl"].startswith("https://"))
-self.assertIn(".auth.bazuka.pp.ua/", payload["verificationUrl"])
+self.assertIn(".auth.example.com/", payload["verificationUrl"])
 self.assertNotIn("/pair/", payload["verificationUrl"])
 ```
 
@@ -145,7 +145,7 @@ def test_unknown_wildcard_host_returns_404(self): ...
 def test_expired_wildcard_host_returns_410(self): ...
 ```
 
-Use `Host` headers such as `abc123.auth.bazuka.pp.ua` in the FastAPI test client.
+Use `Host` headers such as `abc123.auth.example.com` in the FastAPI test client.
 
 - [ ] **Step 2: Run the targeted wildcard router tests and confirm they fail**
 
@@ -562,7 +562,7 @@ Expected: PASS
 - [ ] **Step 2: Build the backend image**
 
 ```powershell
-docker build -t lostfilm-auth-bridge:auth-bazuka-pp-ua-amd64 backend/auth_bridge/backend
+docker build -t lostfilm-auth-bridge:local-amd64 backend/auth_bridge/backend
 ```
 
 Expected: PASS
@@ -578,7 +578,7 @@ docs/auth-bridge-server-install.md
 Minimum checks:
 - wildcard DNS resolves
 - wildcard TLS is valid
-- `https://<test-verifier>.auth.bazuka.pp.ua/` reaches the backend
+- `https://<test-verifier>.auth.example.com/` reaches the backend
 
 - [ ] **Step 4: Run one real pairing from TV**
 

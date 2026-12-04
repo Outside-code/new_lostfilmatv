@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.scheduleLocalMaintenance
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
-import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LostFilmArtworkInterceptor
 
 @HiltAndroidApp
@@ -70,7 +70,7 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
             }
             .components {
                 add(LostFilmArtworkInterceptor())
-                add(TmdbImageFallbackInterceptor())
+                add(TmdbImageInterceptor())
             }
             .crossfade(false)
             .build()

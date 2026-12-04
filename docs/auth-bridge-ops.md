@@ -18,8 +18,8 @@
 
 - Package name: `com.kraat.lostfilmnewtv`
 - Минимальная версия Android: `API 28` / Android 9.0
-- Auth bridge base URL в приложении: `https://auth.bazuka.pp.ua`
-- TMDB proxy base URL в приложении: `https://auth.bazuka.pp.ua/api/tmdb`
+- Auth bridge base URL задаётся при сборке приложения, пример — `https://auth.example.com`
+- Изображения клиент загружает напрямую с LostFilm и CDN TMDB.
 - Основная проверка клиента:
 
 ```bash
@@ -34,12 +34,10 @@ Instrumented UI-тесты требуют подключенного Android TV 
 
 ## Сервер
 
-- Сервер: `ubuntu@1.alpo.pp.ua`
-- Наблюдавшийся hostname: `baza-1`
+- Пример SSH-адреса: `ubuntu@auth-server.example.com`
 - Каталог деплоя: `/home/ubuntu/lostfilm-auth-bridge`
-- Публичный auth-домен: `https://auth.bazuka.pp.ua`
-- Телефонный QR-flow использует wildcard hosts: `https://<phone_verifier>.auth.bazuka.pp.ua/`
-- Старый API-домен `https://lf.bazuka.pp.ua` обслуживается отдельно и не является частью auth bridge.
+- Пример публичного auth-домена: `https://auth.example.com`
+- Телефонный QR-flow использует wildcard hosts: `https://<phone_verifier>.auth.example.com/`
 
 ## Runtime-состав
 
@@ -76,8 +74,8 @@ trusted-devices -> /data/trusted_devices.sqlite3
 Обязательные публичные значения:
 
 ```dotenv
-AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.bazuka.pp.ua
-AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.bazuka.pp.ua
+AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.example.com
+AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.example.com
 AUTH_BACKEND_IMAGE=ghcr.io/kraaton11/lostfilm-auth-bridge:latest
 BACKEND_PORT=18015
 ```
@@ -86,7 +84,7 @@ BACKEND_PORT=18015
 
 ```dotenv
 AUTH_BRIDGE_TRUSTED_PROXY_IPS=127.0.0.1
-AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.bazuka.pp.ua
+AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.example.com
 AUTH_BRIDGE_TRUSTED_DEVICE_DB_PATH=/data/trusted_devices.sqlite3
 AUTH_BRIDGE_TRUSTED_DEVICE_TTL_SECONDS=31536000
 AUTH_BRIDGE_LOG_FORMAT=json
@@ -118,13 +116,13 @@ Reverse proxy работает на уровне хоста, а не как Dock
 
 Для текущего wildcard-flow proxy должен принимать оба host:
 
-- `auth.bazuka.pp.ua`
-- `*.auth.bazuka.pp.ua`
+- `auth.example.com`
+- `*.auth.example.com`
 
 Минимальная форма Caddy-конфига:
 
 ```caddyfile
-auth.bazuka.pp.ua, *.auth.bazuka.pp.ua {
+auth.example.com, *.auth.example.com {
     encode gzip zstd
     reverse_proxy 127.0.0.1:18015
 }
@@ -157,7 +155,7 @@ Workflow `.github/workflows/auth-bridge-image.yml` собирает и публ�
 Обновление на сервере:
 
 ```bash
-ssh ubuntu@1.alpo.pp.ua
+ssh ubuntu@auth-server.example.com
 cd /home/ubuntu/lostfilm-auth-bridge
 docker compose pull auth-backend
 docker compose up -d auth-backend
@@ -218,11 +216,11 @@ curl -fsS http://127.0.0.1:3001/health/ready
 Публично:
 
 ```bash
-curl -fsS https://auth.bazuka.pp.ua/health/live
-curl -fsS https://auth.bazuka.pp.ua/health/ready
-curl -fsS https://auth.bazuka.pp.ua/health/translation
-curl -fsS https://auth.bazuka.pp.ua/health/tmdb
-curl -fsS https://auth.bazuka.pp.ua/health/tmdb-images
+curl -fsS https://auth.example.com/health/live
+curl -fsS https://auth.example.com/health/ready
+curl -fsS https://auth.example.com/health/translation
+curl -fsS https://auth.example.com/health/tmdb
+curl -fsS https://auth.example.com/health/tmdb-images
 ```
 
 Ожидаемые ответы для базовых endpoints:
@@ -245,18 +243,18 @@ curl -fsS https://auth.bazuka.pp.ua/health/tmdb-images
 FILE=zZqpAXxVSBtxV9qPBcscfXBcL2w
 
 # Получить картинку и посмотреть заголовки
-curl -fsSI https://auth.bazuka.pp.ua/api/tmdb/t/p/w780/$FILE.jpg
+curl -fsSI https://auth.example.com/api/tmdb/t/p/w780/$FILE.jpg
 
 # Повторить с ETag — должен вернуться 304
 curl -fsS -o /dev/null -w '%{http_code}\n' \
   -H "If-None-Match: \"$FILE\"" \
-  https://auth.bazuka.pp.ua/api/tmdb/t/p/w780/$FILE.jpg
+  https://auth.example.com/api/tmdb/t/p/w780/$FILE.jpg
 ```
 
 Состояние кэша:
 
 ```bash
-curl -fsS https://auth.bazuka.pp.ua/health/tmdb-images
+curl -fsS https://auth.example.com/health/tmdb-images
 ```
 
 Кэш ограничен по размеру (`AUTH_BRIDGE_TMDB_IMAGE_CACHE_MAX_BYTES`, по
@@ -281,7 +279,7 @@ docker compose exec auth-backend sh -c 'rm -rf /data/tmdb_image_cache/*'
 Создать pairing:
 
 ```bash
-curl -fsS -X POST https://auth.bazuka.pp.ua/api/pairings
+curl -fsS -X POST https://auth.example.com/api/pairings
 ```
 
 Ответ должен содержать:
@@ -298,7 +296,7 @@ curl -fsS -X POST https://auth.bazuka.pp.ua/api/pairings
 `verificationUrl` должен быть wildcard URL:
 
 ```text
-https://<phone_verifier>.auth.bazuka.pp.ua/
+https://<phone_verifier>.auth.example.com/
 ```
 
 Проверить статус:
@@ -306,15 +304,15 @@ https://<phone_verifier>.auth.bazuka.pp.ua/
 ```bash
 curl -fsS \
   -H "X-Pairing-Secret: <pairingSecret>" \
-  https://auth.bazuka.pp.ua/api/pairings/<pairingId>
+  https://auth.example.com/api/pairings/<pairingId>
 ```
 
 Важно: текущий API требует `X-Pairing-Secret` для `status`, `claim`, `finalize`, `release` и `cancel`.
 
 ## Известные нюансы
 
-- Для wildcard QR-flow нужны DNS и TLS для `*.auth.bazuka.pp.ua`.
-- Если Caddy matcher включает только `auth.bazuka.pp.ua`, публичный health может работать, а телефонный wildcard-flow будет попадать не туда.
+- Для wildcard QR-flow нужны DNS и TLS для `*.auth.example.com`.
+- Если Caddy matcher включает только `auth.example.com`, публичный health может работать, а телефонный wildcard-flow будет попадать не туда.
 - `AUTH_BRIDGE_PUBLIC_BASE_URL` должен быть HTTPS origin без path/query.
 - `AUTH_BRIDGE_PUBLIC_BASE_DOMAIN` должен быть bare domain, без схемы и порта.
 - `AUTH_BRIDGE_TRUSTED_PROXY_IPS` должен соответствовать реальному IP reverse proxy, иначе rate limiting будет видеть proxy вместо клиента или проигнорирует `X-Forwarded-For`.
@@ -326,31 +324,31 @@ curl -fsS \
 1. Проверить, что рабочее дерево на сервере соответствует ожидаемому compose:
 
 ```bash
-ssh ubuntu@1.alpo.pp.ua 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose ps'
+ssh ubuntu@auth-server.example.com 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose ps'
 ```
 
 2. Проверить текущий image:
 
 ```bash
-ssh ubuntu@1.alpo.pp.ua 'grep ^AUTH_BACKEND_IMAGE= /home/ubuntu/lostfilm-auth-bridge/.env'
+ssh ubuntu@auth-server.example.com 'grep ^AUTH_BACKEND_IMAGE= /home/ubuntu/lostfilm-auth-bridge/.env'
 ```
 
 3. Проверить health:
 
 ```bash
-curl -fsS https://auth.bazuka.pp.ua/health/ready
+curl -fsS https://auth.example.com/health/ready
 ```
 
 4. Обновить backend:
 
 ```bash
-ssh ubuntu@1.alpo.pp.ua 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose pull auth-backend && docker compose up -d auth-backend'
+ssh ubuntu@auth-server.example.com 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose pull auth-backend && docker compose up -d auth-backend'
 ```
 
 5. Проверить логи:
 
 ```bash
-ssh ubuntu@1.alpo.pp.ua 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose logs --tail=100 auth-backend'
+ssh ubuntu@auth-server.example.com 'cd /home/ubuntu/lostfilm-auth-bridge && docker compose logs --tail=100 auth-backend'
 ```
 
 6. Если менялся reverse proxy:

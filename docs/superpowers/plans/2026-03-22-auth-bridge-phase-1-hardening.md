@@ -52,22 +52,22 @@ Add tests that explicitly lock the Phase 1 rules:
 ```python
 def test_public_base_url_must_use_https(self) -> None:
     with self.assertRaises(ValueError):
-        Settings(public_base_url="http://auth.bazuka.pp.ua")
+        Settings(public_base_url="http://auth.example.com")
 
 
 def test_public_base_domain_must_be_host_only(self) -> None:
     with self.assertRaises(ValueError):
         Settings(
-            public_base_url="https://auth.bazuka.pp.ua",
-            public_base_domain="https://auth.bazuka.pp.ua/path",
+            public_base_url="https://auth.example.com",
+            public_base_domain="https://auth.example.com/path",
         )
 
 
 def test_public_base_domain_cannot_include_path_or_query(self) -> None:
     with self.assertRaises(ValueError):
         Settings(
-            public_base_url="https://auth.bazuka.pp.ua",
-            public_base_domain="auth.bazuka.pp.ua/path?x=1",
+            public_base_url="https://auth.example.com",
+            public_base_domain="auth.example.com/path?x=1",
         )
 ```
 
@@ -243,8 +243,8 @@ Run:
 
 ```bash
 docker run --rm -p 18015:8000 \
-  -e AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.bazuka.pp.ua \
-  -e AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.bazuka.pp.ua \
+  -e AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.example.com \
+  -e AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.example.com \
   lostfilm-auth-bridge-phase1
 ```
 

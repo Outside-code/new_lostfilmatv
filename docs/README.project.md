@@ -88,7 +88,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 TV: показывает QR-код
        ↓
-Телефон: сканирует QR → открывает страницу auth.bazuka.pp.ua
+Телефон: сканирует QR → открывает страницу auth.example.com
        ↓
 Телефон: входит в LostFilm как обычно через браузер
        ↓
@@ -172,7 +172,7 @@ TV: автоматически получает сессию и сохраняе
 
 Отдельный Python/FastAPI сервис для QR-авторизации. Исходники: [`backend/auth_bridge/`](backend/auth_bridge/)
 
-Публичный сервер: `https://auth.bazuka.pp.ua`
+Публичный сервер: `https://auth.example.com`
 
 ### Запуск локального сервера
 

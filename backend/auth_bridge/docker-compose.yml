@@ -2,7 +2,7 @@ services:
   auth-backend:
     build:
       context: ./backend
-    image: ${AUTH_BACKEND_IMAGE:-lostfilm-auth-bridge:auth-bazuka-pp-ua-amd64}
+    image: ${AUTH_BACKEND_IMAGE:-lostfilm-auth-bridge:local-amd64}
     restart: unless-stopped
     stop_grace_period: 20s
     mem_limit: ${AUTH_BACKEND_MEMORY_LIMIT:-256m}

@@ -4,11 +4,9 @@
 ## Constraints & Preferences
 - ADB device at `192.168.2.209:5555` (Amlogic-based Android TV box)
 - App package: `com.kraat.lostfilmnewtv`, main activity: `.MainActivity`
-- KinoPoisk API key proxied via backend at `https://auth.bazuka.pp.ua/api/`
-- Backend proxy at `https://auth.bazuka.pp.ua/api/` (FastAPI on server1 Docker)
 - Server1: `144.24.180.76` (Oracle x86_64, SSH user `ubuntu`)
 - Docker compose project: `lostfilm-auth-bridge`, container: `auth-backend`
-- All TMDB/KP requests go through backend proxy — app never talks to external APIs directly
+- The Android app loads artwork directly from LostFilm and the TMDB image CDN
 - Server1 shell is fish — use `bash -c '...'` for complex commands
 
 ## Progress

@@ -38,7 +38,7 @@ import androidx.tv.material3.Border
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
-import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.ui.theme.FocusBackground
@@ -220,7 +220,7 @@ internal fun rememberPosterRequestFactory(): (String, Boolean) -> ImageRequest {
     return remember(context, targetWidthPx, targetHeightPx, displayWidthPx) {
         { posterUrl: String, preferSeriesPortrait: Boolean ->
             ImageRequest.Builder(context)
-                .data(TmdbImageFallbackInterceptor.thumbnailUrl(posterUrl, targetWidthPx, displayWidthPx))
+                .data(TmdbImageInterceptor.thumbnailUrl(posterUrl, targetWidthPx, displayWidthPx))
                 .size(targetWidthPx, targetHeightPx)
                 .setParameter(LOSTFILM_COMPACT_ARTWORK, displayWidthPx <= 1920)
                 .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)

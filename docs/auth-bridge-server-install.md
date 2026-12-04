@@ -2,7 +2,7 @@
 
 > Актуальная установка на `auth.example.com` описана в [инструкции своего сервера](auth-own-domain.md). Текущий QR-flow работает на одном домене через `/pair/<verifier>`; wildcard-настройка ниже относится к прежней схеме.
 
-Документ описывает актуальную установку `backend/auth_bridge`: FastAPI-сервис для QR-авторизации Android TV приложения. Сервис запускается в Docker, принимает pairing-запросы от телевизора на `auth.bazuka.pp.ua` и ведет телефонный браузер через wildcard-домены вида `https://<phone_verifier>.auth.bazuka.pp.ua/`.
+Документ описывает актуальную установку `backend/auth_bridge`: FastAPI-сервис для QR-авторизации Android TV приложения. Сервис запускается в Docker, принимает pairing-запросы от телевизора на `auth.example.com` и ведет телефонный браузер через wildcard-домены вида `https://<phone_verifier>.auth.example.com/`.
 
 ## Что разворачивается
 
@@ -17,10 +17,10 @@ Postgres в текущей версии не нужен.
 ## Требования
 
 - Ubuntu-сервер с Docker Engine и Docker Compose plugin.
-- Доступ к DNS-зоне `bazuka.pp.ua`.
+- Доступ к DNS-зоне `example.com`.
 - DNS-записи для:
-  - `auth.bazuka.pp.ua`
-  - `*.auth.bazuka.pp.ua`
+  - `auth.example.com`
+  - `*.auth.example.com`
 - TLS-сертификат, покрывающий и обычный, и wildcard-домен.
 - Reverse proxy перед backend-контейнером.
 - Для GHCR-образа: Docker login с правом `read:packages`, если образ приватный.
@@ -28,7 +28,7 @@ Postgres в текущей версии не нужен.
 Важно:
 
 - wildcard-домен обязателен для текущего QR-flow;
-- сертификата только на `auth.bazuka.pp.ua` недостаточно;
+- сертификата только на `auth.example.com` недостаточно;
 - wildcard TLS обычно выпускается через DNS challenge, а не через обычную HTTP-проверку.
 
 ## Варианты установки
@@ -75,13 +75,13 @@ cd ~/lostfilm-auth-bridge
 Сборка из корня репозитория:
 
 ```bash
-docker build -t lostfilm-auth-bridge:auth-bazuka-pp-ua-amd64 backend/auth_bridge/backend
+docker build -t lostfilm-auth-bridge:local-amd64 backend/auth_bridge/backend
 ```
 
 Тогда в `.env` можно оставить локальный образ:
 
 ```dotenv
-AUTH_BACKEND_IMAGE=lostfilm-auth-bridge:auth-bazuka-pp-ua-amd64
+AUTH_BACKEND_IMAGE=lostfilm-auth-bridge:local-amd64
 ```
 
 ## Настройка `.env`
@@ -95,8 +95,8 @@ cp .env.example .env
 Минимальные обязательные значения:
 
 ```dotenv
-AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.bazuka.pp.ua
-AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.bazuka.pp.ua
+AUTH_BRIDGE_PUBLIC_BASE_URL=https://auth.example.com
+AUTH_BRIDGE_PUBLIC_BASE_DOMAIN=auth.example.com
 AUTH_BACKEND_IMAGE=ghcr.io/kraaton11/lostfilm-auth-bridge:latest
 BACKEND_PORT=18015
 ```
@@ -111,7 +111,7 @@ BACKEND_PORT=3001
 
 ```dotenv
 AUTH_BRIDGE_TRUSTED_PROXY_IPS=127.0.0.1
-AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.bazuka.pp.ua
+AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.example.com
 AUTH_BRIDGE_TRUSTED_DEVICE_DB_PATH=/data/trusted_devices.sqlite3
 AUTH_BRIDGE_TRUSTED_DEVICE_TTL_SECONDS=31536000
 AUTH_BRIDGE_LOG_FORMAT=json
@@ -154,13 +154,13 @@ docker compose logs --tail=100 auth-backend
 
 Backend должен получать запросы с обоих host:
 
-- `auth.bazuka.pp.ua`
-- `*.auth.bazuka.pp.ua`
+- `auth.example.com`
+- `*.auth.example.com`
 
 Минимальная форма Caddy-конфига, если wildcard-сертификат уже доступен:
 
 ```caddyfile
-auth.bazuka.pp.ua, *.auth.bazuka.pp.ua {
+auth.example.com, *.auth.example.com {
     encode gzip zstd
     reverse_proxy 127.0.0.1:18015
 }
@@ -168,7 +168,7 @@ auth.bazuka.pp.ua, *.auth.bazuka.pp.ua {
 
 Если `BACKEND_PORT=3001`, proxy должен указывать на `127.0.0.1:3001`.
 
-Если Caddy сам выпускает wildcard-сертификат, настройте DNS challenge provider для вашего DNS-провайдера. Обычный HTTP challenge не выпустит сертификат для `*.auth.bazuka.pp.ua`.
+Если Caddy сам выпускает wildcard-сертификат, настройте DNS challenge provider для вашего DNS-провайдера. Обычный HTTP challenge не выпустит сертификат для `*.auth.example.com`.
 
 ## Проверка установки
 
@@ -189,7 +189,7 @@ curl -fsS http://127.0.0.1:18015/health/ready
 ### 2. Публичная готовность
 
 ```bash
-curl -fsS https://auth.bazuka.pp.ua/health/ready
+curl -fsS https://auth.example.com/health/ready
 ```
 
 Ожидаемый ответ:
@@ -201,10 +201,10 @@ curl -fsS https://auth.bazuka.pp.ua/health/ready
 Дополнительные health endpoints:
 
 ```bash
-curl -fsS https://auth.bazuka.pp.ua/health/live
-curl -fsS https://auth.bazuka.pp.ua/health/translation
-curl -fsS https://auth.bazuka.pp.ua/health/tmdb
-curl -fsS https://auth.bazuka.pp.ua/health/tmdb-images
+curl -fsS https://auth.example.com/health/live
+curl -fsS https://auth.example.com/health/translation
+curl -fsS https://auth.example.com/health/tmdb
+curl -fsS https://auth.example.com/health/tmdb-images
 ```
 
 `/health/translation` и `/health/tmdb` не раскрывают секреты и не делают внешних запросов.
@@ -213,7 +213,7 @@ curl -fsS https://auth.bazuka.pp.ua/health/tmdb-images
 ### 3. Контракт создания pairing
 
 ```bash
-curl -fsS -X POST https://auth.bazuka.pp.ua/api/pairings
+curl -fsS -X POST https://auth.example.com/api/pairings
 ```
 
 Ожидаемый ответ содержит:
@@ -230,7 +230,7 @@ curl -fsS -X POST https://auth.bazuka.pp.ua/api/pairings
 `verificationUrl` должен иметь вид:
 
 ```text
-https://<phone_verifier>.auth.bazuka.pp.ua/
+https://<phone_verifier>.auth.example.com/
 ```
 
 Он не должен содержать старый путь `/pair/`. Android-приложение должно считать `verificationUrl` непрозрачной строкой и напрямую кодировать ее в QR.
@@ -242,7 +242,7 @@ https://<phone_verifier>.auth.bazuka.pp.ua/
 ```bash
 curl -fsS \
   -H "X-Pairing-Secret: <pairingSecret>" \
-  https://auth.bazuka.pp.ua/api/pairings/<pairingId>
+  https://auth.example.com/api/pairings/<pairingId>
 ```
 
 Ожидаемый начальный статус:
@@ -263,7 +263,7 @@ curl -fsS \
 
 Ожидаемо:
 
-- открывается wildcard host `*.auth.bazuka.pp.ua`;
+- открывается wildcard host `*.auth.example.com`;
 - при отсутствии готовой trusted-device сессии пользователь уходит на `/login`;
 - вход идет через проксируемую страницу LostFilm;
 - после успешного входа backend подтверждает pairing;
@@ -274,7 +274,7 @@ curl -fsS \
 Если где-то осталась старая ссылка вида:
 
 ```text
-https://auth.bazuka.pp.ua/pair/<phone_verifier>
+https://auth.example.com/pair/<phone_verifier>
 ```
 
 она должна временно редиректить на `/` с установкой cookie телефонного flow. Основной сценарий все равно должен использовать wildcard `verificationUrl`.
@@ -304,7 +304,7 @@ docker compose up -d auth-backend
 
 ```bash
 docker compose ps
-curl -fsS https://auth.bazuka.pp.ua/health/ready
+curl -fsS https://auth.example.com/health/ready
 ```
 
 ## Диагностика
@@ -331,14 +331,14 @@ docker compose config
 
 Проверьте:
 
-- DNS-запись для `*.auth.bazuka.pp.ua`;
+- DNS-запись для `*.auth.example.com`;
 - reverse proxy принимает wildcard host;
 - TLS-сертификат покрывает wildcard host;
-- proxy отправляет wildcard-запросы в тот же backend, что и `auth.bazuka.pp.ua`.
+- proxy отправляет wildcard-запросы в тот же backend, что и `auth.example.com`.
 
 ### Публичный health работает, но wildcard host показывает не тот сайт
 
-Почти всегда причина в matcher-конфиге reverse proxy. В Caddy server block должен включать и `auth.bazuka.pp.ua`, и `*.auth.bazuka.pp.ua`.
+Почти всегда причина в matcher-конфиге reverse proxy. В Caddy server block должен включать и `auth.example.com`, и `*.auth.example.com`.
 
 ### Статус или claim возвращает `403 Pairing secret is invalid`
 
@@ -354,9 +354,9 @@ X-Pairing-Secret: <pairingSecret>
 
 Проверьте:
 
-- Android-приложение использует `https://auth.bazuka.pp.ua`;
+- Android-приложение использует `https://auth.example.com`;
 - pairing response содержит wildcard `verificationUrl`;
-- браузер телефона остается на `*.auth.bazuka.pp.ua` во время входа;
+- браузер телефона остается на `*.auth.example.com` во время входа;
 - `POST /api/pairings/{pairingId}/claim` вызывается с правильным `X-Pairing-Secret`;
 - после успешной проверки на TV вызывается `POST /api/pairings/{pairingId}/finalize`.
 
@@ -366,7 +366,7 @@ X-Pairing-Secret: <pairingSecret>
 
 - volume `trusted-devices` подключен;
 - `AUTH_BRIDGE_TRUSTED_DEVICE_DB_PATH=/data/trusted_devices.sqlite3`;
-- `AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.bazuka.pp.ua`;
+- `AUTH_BRIDGE_TRUSTED_DEVICE_COOKIE_DOMAIN=auth.example.com`;
 - если задан `AUTH_BRIDGE_TRUSTED_DEVICE_SECRET`, он не меняется между рестартами.
 
 ### `/api/translate` возвращает 503

@@ -7,10 +7,8 @@ import com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
 import com.kraat.lostfilmnewtv.data.db.ReleaseDao
 import com.kraat.lostfilmnewtv.data.db.TmdbPosterDao
 import com.kraat.lostfilmnewtv.data.network.AuthBridgeClient
-import com.kraat.lostfilmnewtv.data.network.KinoPoiskClient
 import com.kraat.lostfilmnewtv.data.network.LostFilmSessionVerifier
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
-import com.kraat.lostfilmnewtv.data.network.TmdbPosterClient
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmFavoriteSeriesParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
@@ -73,14 +71,11 @@ object DataModule {
     @Provides
     @Singleton
     fun provideTmdbPosterResolver(
-        tmdbClient: TmdbPosterClient,
         tmdbDao: TmdbPosterDao,
-        kinoPoiskClient: KinoPoiskClient,
         catalogPosterIndex: CatalogPosterIndex,
     ): TmdbPosterResolver = TmdbPosterResolverImpl(
-        tmdbClient,
-        tmdbDao,
-        kinoPoiskClient,
+        tmdbClient = null,
+        tmdbDao = tmdbDao,
         catalogPosterIndex = catalogPosterIndex,
     )
 

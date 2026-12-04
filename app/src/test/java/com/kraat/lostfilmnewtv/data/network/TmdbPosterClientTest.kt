@@ -574,14 +574,14 @@ class TmdbPosterClientTest {
                 })
                 .build(),
             apiKey = "test",
-            imageBaseUrl = "https://auth.bazuka.pp.ua/api/tmdb/t/p/",
+            imageBaseUrl = "https://auth.example.com/api/tmdb/t/p/",
         )
 
         val result = client.getPosterAndBackdrop(123, TmdbMediaType.TV)
 
         requireNotNull(result)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w780/ru-poster.jpg", result.posterUrl)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w1280/ru-backdrop.jpg", result.backdropUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w780/ru-poster.jpg", result.posterUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w1280/ru-backdrop.jpg", result.backdropUrl)
     }
 
     @Test
@@ -606,14 +606,14 @@ class TmdbPosterClientTest {
                 })
                 .build(),
             apiKey = "test",
-            imageBaseUrl = "https://auth.bazuka.pp.ua/api/tmdb/t/p",
+            imageBaseUrl = "https://auth.example.com/api/tmdb/t/p",
         )
 
         val result = client.getPosterAndBackdrop(123, TmdbMediaType.TV)
 
         requireNotNull(result)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w780/ru-poster.jpg", result.posterUrl)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w1280/ru-backdrop.jpg", result.backdropUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w780/ru-poster.jpg", result.posterUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w1280/ru-backdrop.jpg", result.backdropUrl)
     }
 
     @Test
@@ -638,14 +638,14 @@ class TmdbPosterClientTest {
                 })
                 .build(),
             apiKey = "test",
-            imageBaseUrl = "https://auth.bazuka.pp.ua/api/tmdb/t/p/",
+            imageBaseUrl = "https://auth.example.com/api/tmdb/t/p/",
         )
 
         val result = client.getSeasonImages(tmdbId = 456, seasonNumber = 3)
 
         requireNotNull(result)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w780/season-poster.jpg", result.posterUrl)
-        assertEquals("https://auth.bazuka.pp.ua/api/tmdb/t/p/w1280/season-backdrop.jpg", result.backdropUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w780/season-poster.jpg", result.posterUrl)
+        assertEquals("https://auth.example.com/api/tmdb/t/p/w1280/season-backdrop.jpg", result.backdropUrl)
     }
 
     private fun clientReturning(

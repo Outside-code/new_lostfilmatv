@@ -85,6 +85,24 @@ class TmdbPosterResolverTest {
     }
 
     @Test
+    fun indexedSeriesArtworkIsAvailableForEpisodesWithoutAMetadataClient() = runTest {
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Sample":{"tmdbId":12,"posterPath":"/poster.jpg","rating":"7.2"}}}"""
+        }
+        val resolver = TmdbPosterResolverImpl(null, FakeTmdbPosterDao(), catalogPosterIndex = index)
+
+        val artwork = resolver.resolve(
+            "https://www.lostfilm.today/series/Sample/season_2/episode_1/",
+            titleRu = "Сериал",
+            kind = ReleaseKind.SERIES,
+            originalReleaseYear = null,
+        )
+
+        assertEquals("https://image.tmdb.org/t/p/w780/poster.jpg", artwork?.posterUrl)
+        assertEquals("7.2", artwork?.rating)
+    }
+
+    @Test
     fun bundledCatalogArtworkIsAvailableBeforeEnrichmentAndReusesTmdbIdForDescriptions() = runTest {
         val movieUrl = "https://mirror.example/movies/Sample/"
         val client = object : TmdbPosterClient(OkHttpClient(), "fake") {

@@ -4,7 +4,7 @@ import android.util.Log
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
-import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor.Companion.TMDB_DIRECT_IMAGE_PREFIX
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor.Companion.TMDB_DIRECT_IMAGE_PREFIX
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

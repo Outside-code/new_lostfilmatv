@@ -27,7 +27,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
@@ -128,11 +128,11 @@ internal fun DetailPosterImage(
     val fullPoster = remember(context, url, widthPx, heightPx, thumbnail, preferSeriesPortrait) {
         url?.takeIf(String::isNotBlank)?.let { source ->
             val catalogUrl = thumbnail?.data as? String ?: source
-            val imageUrl = if (widthPx <= TmdbImageFallbackInterceptor.imageWidth(catalogUrl)) catalogUrl else source
+            val imageUrl = if (widthPx <= TmdbImageInterceptor.imageWidth(catalogUrl)) catalogUrl else source
             ImageRequest.Builder(context)
                 .data(imageUrl)
                 .size(widthPx, heightPx)
-                .placeholderMemoryCacheKey(TmdbImageFallbackInterceptor.directImageUrl(catalogUrl))
+                .placeholderMemoryCacheKey(TmdbImageInterceptor.directImageUrl(catalogUrl))
                 .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
                 .build()
         }

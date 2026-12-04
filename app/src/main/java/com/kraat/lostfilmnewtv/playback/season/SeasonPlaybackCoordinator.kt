@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.playback.season
 
 import android.content.Context
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
@@ -134,18 +135,19 @@ class SeasonPlaybackCoordinator @Inject constructor(
         val episodeNumber = (details.episodeNumber ?: 0).toString().padStart(2, '0')
         val episodeLabel = "S${seasonNumber}E$episodeNumber"
         val episodeTitle = "$title · $episodeLabel · ${torrent.label}"
+        val artwork = TmdbImageInterceptor.directImageUrl(poster)
         val prepared = downloader.prepare(context, torrent.url) ?: throw IOException("Не удалось скачать торрент")
         val body = if (prepared.startsWith("content://")) {
             val bytes = context.contentResolver.openInputStream(android.net.Uri.parse(prepared))?.use { it.readBytes() }
                 ?: throw IOException("Не удалось прочитать торрент")
             MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("file1", "episode.torrent", bytes.toRequestBody("application/x-bittorrent".toMediaType()))
-                .addFormDataPart("title", episodeTitle).addFormDataPart("poster", poster)
+                .addFormDataPart("title", episodeTitle).addFormDataPart("poster", artwork)
                 .addFormDataPart("category", "tv").addFormDataPart("save", "true").build()
         } else {
             buildJsonObject {
                 put("action", "add"); put("link", prepared); put("title", episodeTitle)
-                put("poster", poster); put("category", "tv"); put("save_to_db", true)
+                put("poster", artwork); put("category", "tv"); put("save_to_db", true)
             }.toString().toRequestBody("application/json".toMediaType())
         }
         val endpoint = if (prepared.startsWith("content://")) "/torrent/upload" else "/torrents"

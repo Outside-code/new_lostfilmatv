@@ -19,7 +19,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kraat.lostfilmnewtv.data.network.TmdbImageFallbackInterceptor
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundDeep
 import com.kraat.lostfilmnewtv.ui.theme.HomeAccentGoldGlow
@@ -31,7 +31,7 @@ internal fun tmdbPosterRating(rating: String?, posterUrl: String): String? =
     rating?.trim()?.takeIf {
         val number = it.toDoubleOrNull()
         number != null && number > 0.0 && number <= 10.0 &&
-            (TmdbImageFallbackInterceptor.isTmdbArtworkUrl(posterUrl) || lostFilmArtworkUrl(posterUrl) != null)
+            (TmdbImageInterceptor.isTmdbArtworkUrl(posterUrl) || lostFilmArtworkUrl(posterUrl) != null)
     }
 
 @Composable
