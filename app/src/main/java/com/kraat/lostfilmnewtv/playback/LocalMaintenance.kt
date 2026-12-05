@@ -11,8 +11,14 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -54,18 +60,35 @@ class SettingsAutoBackupWorker @AssistedInject constructor(
     }
 }
 
-@OptIn(ExperimentalCoilApi::class)
-class ImageCacheCleanupWorker(
-    appContext: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        try {
-            applicationContext.imageLoader.diskCache?.clear()
-            Result.success()
-        } catch (error: IOException) {
-            Log.w("ImageCacheCleanup", "Couldn't clear poster cache", error)
-            Result.retry()
+@Singleton
+class LocalCacheCleaner @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val catalogPageCache: CatalogPageCache,
+) {
+    private val mutex = Mutex()
+
+    @OptIn(ExperimentalCoilApi::class)
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            catalogPageCache.clear()
+            val imageLoader = context.imageLoader
+            imageLoader.memoryCache?.clear()
+            imageLoader.diskCache?.clear()
         }
+    }
+}
+
+@HiltWorker
+class ImageCacheCleanupWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val cacheCleaner: LocalCacheCleaner,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = try {
+        cacheCleaner.clear()
+        Result.success()
+    } catch (error: IOException) {
+        Log.w("ImageCacheCleanup", "Couldn't clear the local cache", error)
+        Result.retry()
     }
 }

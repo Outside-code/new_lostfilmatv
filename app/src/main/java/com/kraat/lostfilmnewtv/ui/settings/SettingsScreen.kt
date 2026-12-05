@@ -99,6 +99,9 @@ fun SettingsScreen(
     onSaveBackup: () -> Unit = {},
     onRestoreBackup: () -> Unit = {},
     onRestoreAutomaticBackup: () -> Unit = {},
+    isClearingCache: Boolean = false,
+    cacheStatusText: String? = null,
+    onClearCache: () -> Unit = {},
 ) {
     // Секции разработчика удалены вместе с Prowlarr и Диагностикой (f0ccbacd),
     // так что фильтровать больше нечего: список всегда полный.
@@ -140,6 +143,7 @@ fun SettingsScreen(
             put(SettingsFocusTarget.SaveBackup.toTag(), FocusRequester())
             put(SettingsFocusTarget.RestoreBackup.toTag(), FocusRequester())
             put(SettingsFocusTarget.RestoreAutomaticBackup.toTag(), FocusRequester())
+            put(SettingsFocusTarget.ClearCache.toTag(), FocusRequester())
             put(SettingsFocusTarget.AboutGitHubLink.toTag(), FocusRequester())
         }
     }
@@ -678,7 +682,7 @@ fun SettingsScreen(
                             SettingsOptionsSection {
                                 SettingsOverviewCard(
                                     title = "Резервная копия",
-                                    subtitle = "Автокопия настроек каждые 3 дня. Кэш изображений очищается раз в неделю.",
+                                    subtitle = "Автокопия настроек каждые 3 дня.",
                                 ) {
                                     if (isBackupBusy) SettingsOverviewValue(text = "Работаем с файлом…")
                                     backupStatusText?.let { SettingsOverviewValue(text = it) }
@@ -704,6 +708,27 @@ fun SettingsScreen(
                                             .focusProperties { left = railRequesters.getValue(SettingsSection.BACKUP) },
                                     )
                                 }
+                            }
+                        }
+
+                        SettingsSection.CACHE -> {
+                            SettingsOptionsSection {
+                                SettingsOverviewCard(
+                                    title = "Кеш",
+                                    subtitle = "Постеры и первые страницы каталогов. Автоматическая очистка раз в неделю в простое.",
+                                ) {
+                                    cacheStatusText?.let { SettingsOverviewValue(text = it) }
+                                }
+                                val tag = SettingsFocusTarget.ClearCache.toTag()
+                                SettingsRowButton(
+                                    title = "Очистить кеш",
+                                    value = if (isClearingCache) "Очистка…" else "Очистить",
+                                    onClick = onClearCache,
+                                    tag = tag,
+                                    modifier = Modifier
+                                        .focusRequester(contentRequesters.getValue(tag))
+                                        .focusProperties { left = railRequesters.getValue(SettingsSection.CACHE) },
+                                )
                             }
                         }
 
@@ -768,6 +793,7 @@ enum class SettingsSection(
     UPDATES("Обновления", "settings-section-updates", "settings-section-updates-summary"),
     ACCOUNT("Аккаунт", "settings-section-account", "settings-section-account-summary"),
     BACKUP("Резервная копия", "settings-section-backup", "settings-section-backup-summary"),
+    CACHE("Кеш", "settings-section-cache", "settings-section-cache-summary"),
     ABOUT("О приложении", "settings-section-about", "settings-section-about-summary");
 
     companion object {
@@ -811,6 +837,7 @@ private fun SettingsSectionRail(
                     SettingsSection.UPDATES -> updateSummary
                     SettingsSection.ACCOUNT -> accountSummary
                     SettingsSection.BACKUP -> "Локальный файл"
+                    SettingsSection.CACHE -> "Постеры и каталоги"
                     SettingsSection.SERVER -> serverSummary
                     SettingsSection.ABOUT -> aboutSummary
                 },
@@ -999,6 +1026,7 @@ private fun targetContentTag(
         section == SettingsSection.ACCOUNT -> SettingsFocusTarget.AccountAuth
         section == SettingsSection.SERVER -> SettingsFocusTarget.LostFilmMirror(LostFilmBaseUrl.TODAY)
         section == SettingsSection.BACKUP -> SettingsFocusTarget.SaveBackup
+        section == SettingsSection.CACHE -> SettingsFocusTarget.ClearCache
         section == SettingsSection.ABOUT -> SettingsFocusTarget.AboutGitHubLink
         else -> SettingsFocusTarget.PlaybackQuality(selectedQuality)
     }

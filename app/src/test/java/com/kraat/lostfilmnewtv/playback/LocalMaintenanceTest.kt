@@ -12,6 +12,11 @@ import coil.ImageLoader
 import coil.annotation.ExperimentalCoilApi
 import coil.disk.DiskCache
 import coil.imageLoader
+import com.kraat.lostfilmnewtv.data.model.ReleaseKind
+import com.kraat.lostfilmnewtv.data.parser.BASE_URL
+import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
+import com.kraat.lostfilmnewtv.data.parser.fixture
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -46,7 +51,7 @@ class LocalMaintenanceTest {
 
     @Test
     @OptIn(ExperimentalCoilApi::class)
-    fun weeklyCleanupClearsDiskPostersAndKeepsLocalSettings() = runTest {
+    fun weeklyCleanupClearsPostersAndCatalogAndKeepsLocalSettings() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = PlaybackPreferencesStore(context)
         preferences.writeHomeMoviesEnabled(false)
@@ -59,9 +64,17 @@ class LocalMaintenanceTest {
                 editor.commit()
             }
             diskCache.openSnapshot("test-poster")!!.close()
-            val worker = ImageCacheCleanupWorker(context, mock(WorkerParameters::class.java))
+            val catalog = CatalogPageCache(context)
+            val items = LostFilmListParser().parse(fixture("movies-rail.html"), 1, 1L)
+            val snapshot = CatalogPageCache.Snapshot(BASE_URL, 1L, items)
+            catalog.write(ReleaseKind.MOVIE, snapshot, catalog.generation())
+            assertEquals(snapshot, catalog.read(ReleaseKind.MOVIE, BASE_URL, 1L))
+
+            val cleaner = LocalCacheCleaner(context, catalog)
+            val worker = ImageCacheCleanupWorker(context, mock(WorkerParameters::class.java), cleaner)
             assertEquals(ListenableWorker.Result.success(), worker.doWork())
             assertNull(diskCache.openSnapshot("test-poster"))
+            assertNull(catalog.read(ReleaseKind.MOVIE, BASE_URL, 1L))
             assertEquals(false, preferences.readHomeMoviesEnabled())
         } finally {
             Coil.setImageLoader(oldLoader)

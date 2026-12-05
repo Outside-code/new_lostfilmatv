@@ -11,6 +11,7 @@ import com.kraat.lostfilmnewtv.data.db.ReleaseSummaryEntity
 import com.kraat.lostfilmnewtv.data.db.ReleaseDetailsEntity
 import com.kraat.lostfilmnewtv.data.db.TmdbPosterDao
 import com.kraat.lostfilmnewtv.data.db.TmdbPosterMappingEntity
+import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
 import com.kraat.lostfilmnewtv.data.model.FavoriteReleasesResult
 import com.kraat.lostfilmnewtv.data.model.FavoriteSeriesResult
@@ -24,6 +25,7 @@ import com.kraat.lostfilmnewtv.data.model.SeriesGuide
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
 import com.kraat.lostfilmnewtv.data.network.TmdbPosterClient
+import com.kraat.lostfilmnewtv.data.parser.BASE_URL
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmFavoriteSeriesParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
@@ -94,6 +96,64 @@ class LostFilmRepositoryTest {
         if (this::database.isInitialized) {
             database.close()
         }
+    }
+
+    @Test
+    fun observeMovies_reopensSavedCardsBeforeNetworkAndThenRefreshesTheCatalog() = runTest {
+        val html = fixture("movies-rail.html")
+        val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
+        cache.clear()
+        val firstVisit = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = { html },
+            catalogPageCache = cache,
+        )
+        val stored = firstVisit.observeMovies(1).toList().filterIsInstance<PageState.Content>().last()
+        val previousTitle = stored.items.first().titleRu
+        val updatedTitle = "Обновлённое название"
+        var networkCalls = 0
+        val repeatVisit = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = {
+                networkCalls++
+                html.replace(previousTitle, updatedTitle)
+            },
+            catalogPageCache = CatalogPageCache(ApplicationProvider.getApplicationContext()),
+        )
+        val immediate = repeatVisit.observeMovies(1).first() as PageState.Content
+
+        assertEquals(0, networkCalls)
+        assertTrue(immediate.isStale)
+        assertFalse(immediate.hasNextPage)
+        assertEquals(stored.items, immediate.items)
+
+        val emissions = repeatVisit.observeMovies(1).toList().filterIsInstance<PageState.Content>()
+        assertEquals(1, networkCalls)
+        assertEquals(previousTitle, emissions.first().items.first().titleRu)
+        assertEquals(updatedTitle, emissions.last().items.first().titleRu)
+        assertFalse(emissions.last().isStale)
+
+        val alternateSort = repeatVisit.observeMovies(1, CatalogSort.Alphabetical).first() as PageState.Content
+        assertFalse(alternateSort.isStale)
+    }
+
+    @Test
+    fun catalogCacheSeparatesMirrorsAndExpiresAndDoesNotRestoreClearedRequests() = runTest {
+        val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
+        cache.clear()
+        val items = LostFilmListParser().parse(fixture("movies-rail.html"), 1, NOW)
+        val snapshot = CatalogPageCache.Snapshot(BASE_URL, NOW, items)
+        val generation = cache.generation()
+        cache.write(ReleaseKind.MOVIE, snapshot, generation)
+
+        assertEquals(snapshot, cache.read(ReleaseKind.MOVIE, BASE_URL, NOW))
+        assertEquals(null, cache.read(ReleaseKind.SERIES, BASE_URL, NOW))
+        assertEquals(null, cache.read(ReleaseKind.MOVIE, "https://other.example.test", NOW))
+        assertEquals(null, cache.read(ReleaseKind.MOVIE, BASE_URL, NOW + SEVEN_DAYS_MS))
+
+        cache.clear()
+        cache.write(ReleaseKind.MOVIE, snapshot, generation)
+        assertEquals(null, cache.read(ReleaseKind.MOVIE, BASE_URL, NOW))
     }
 
     @Test
@@ -2852,6 +2912,7 @@ class LostFilmRepositoryTest {
         activeSessionKey: suspend () -> String? = { null },
         favoriteSeriesClock: () -> Long = { NOW },
         scheduleCache: ScheduleCache? = null,
+        catalogPageCache: CatalogPageCache? = null,
         repositoryClock: () -> Long = { NOW },
     ): LostFilmRepository {
         val fakeHttpClient = FakeLostFilmHttpClient(
@@ -2892,6 +2953,7 @@ class LostFilmRepositoryTest {
             clock = repositoryClock,
             catalogPosterIndex = catalogPosterIndex,
             scheduleCache = scheduleCache,
+            catalogPageCache = catalogPageCache,
         )
     }
 }

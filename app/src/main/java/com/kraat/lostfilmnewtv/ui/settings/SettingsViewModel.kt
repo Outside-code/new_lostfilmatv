@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.BuildConfig
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
+import com.kraat.lostfilmnewtv.playback.LocalCacheCleaner
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.SettingsBackup
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
@@ -46,6 +47,7 @@ class SettingsViewModel @Inject constructor(
     private val appUpdateBackgroundScheduler: AppUpdateBackgroundScheduler,
     private val releaseApkLauncher: ReleaseApkLauncher,
     private val torrServeEndpointChecker: TorrServeEndpointChecker,
+    private val cacheCleaner: LocalCacheCleaner,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authRepository: AuthRepositoryContract? = null,
 ) : ViewModel() {
@@ -169,6 +171,23 @@ class SettingsViewModel @Inject constructor(
                 return@runBackupOperation
             }
             applyRestoredSettings()
+        }
+    }
+
+    fun onClearCache() {
+        if (_uiState.value.isClearingCache) return
+        _uiState.update { it.copy(isClearingCache = true, cacheStatusText = null) }
+        viewModelScope.launch {
+            try {
+                cacheCleaner.clear()
+                _uiState.update { it.copy(cacheStatusText = "Кеш очищен") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(cacheStatusText = "Не удалось очистить кеш") }
+            } finally {
+                _uiState.update { it.copy(isClearingCache = false) }
+            }
         }
     }
 
@@ -527,6 +546,7 @@ class SettingsViewModel @Inject constructor(
         appUpdateBackgroundScheduler: AppUpdateBackgroundScheduler,
         releaseApkLauncher: ReleaseApkLauncher,
         torrServeEndpointChecker: TorrServeEndpointChecker,
+        cacheCleaner: LocalCacheCleaner,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         debounceIntervalMs: Long,
     ) : this(
@@ -537,6 +557,7 @@ class SettingsViewModel @Inject constructor(
         appUpdateBackgroundScheduler = appUpdateBackgroundScheduler,
         releaseApkLauncher = releaseApkLauncher,
         torrServeEndpointChecker = torrServeEndpointChecker,
+        cacheCleaner = cacheCleaner,
         ioDispatcher = ioDispatcher,
     ) {
         this.debounceIntervalMs = debounceIntervalMs

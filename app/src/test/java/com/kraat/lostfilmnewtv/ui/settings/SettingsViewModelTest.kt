@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Operation
 import androidx.work.WorkManager
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
+import com.kraat.lostfilmnewtv.playback.LocalCacheCleaner
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
@@ -622,6 +624,7 @@ class SettingsViewModelTest {
             appUpdateBackgroundScheduler = appUpdateBackgroundScheduler,
             releaseApkLauncher = releaseApkLauncher,
             torrServeEndpointChecker = FakeTorrServeEndpointChecker(),
+            cacheCleaner = LocalCacheCleaner(context, CatalogPageCache(context)),
             ioDispatcher = ioDispatcher,
             debounceIntervalMs = debounceIntervalMs,
         )

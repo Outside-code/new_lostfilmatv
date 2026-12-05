@@ -109,6 +109,9 @@ fun SettingsRoute(
                 viewModel.installUpdate(url)
             }
         },
+        isClearingCache = state.value.isClearingCache,
+        cacheStatusText = state.value.cacheStatusText,
+        onClearCache = viewModel::onClearCache,
         isBackupBusy = state.value.isBackupBusy,
         backupStatusText = state.value.backupStatusText,
         onSaveBackup = {

@@ -12,8 +12,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.settings.SettingsScreen
+import com.kraat.lostfilmnewtv.ui.settings.SettingsSection
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
 import com.kraat.lostfilmnewtv.updates.UpdateCheckMode
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -66,6 +68,46 @@ class SettingsScreenFocusTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("settings-section-playback").assertIsFocused()
+    }
+
+    @Test
+    fun clearCacheCanBeActivatedAndKeepsRemoteFocus() {
+        var requests = 0
+        composeRule.setContent {
+            LostFilmTheme {
+                SettingsScreen(
+                    currentSection = SettingsSection.CACHE,
+                    selectedQuality = PlaybackQualityPreference.Q1080,
+                    onQualitySelected = {},
+                    selectedUpdateMode = UpdateCheckMode.MANUAL,
+                    selectedChannelMode = AndroidTvChannelMode.ALL_NEW,
+                    installedVersionText = "1.3.30",
+                    latestVersionText = null,
+                    statusText = null,
+                    isCheckingForUpdates = false,
+                    installUrl = null,
+                    onUpdateModeSelected = {},
+                    onChannelModeSelected = {},
+                    onCheckForUpdatesClick = {},
+                    onInstallUpdateClick = {},
+                    onClearCache = { requests++ },
+                )
+            }
+        }
+
+        val section = composeRule.onNodeWithTag("settings-section-cache")
+        section.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionRight)
+            keyUp(Key.DirectionRight)
+        }
+        val action = composeRule.onNodeWithTag("settings-action-clear-cache")
+        action.assertIsFocused().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.runOnIdle { assertEquals(1, requests) }
+        action.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionLeft)
+            keyUp(Key.DirectionLeft)
+        }
+        section.assertIsFocused()
     }
 
     @Test

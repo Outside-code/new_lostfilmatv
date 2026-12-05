@@ -21,6 +21,7 @@ import com.kraat.lostfilmnewtv.data.poster.TmdbPosterResolver
 import com.kraat.lostfilmnewtv.data.poster.TmdbPosterResolverImpl
 import com.kraat.lostfilmnewtv.data.poster.TmdbEnrichmentService
 import com.kraat.lostfilmnewtv.data.poster.TmdbEnrichmentServiceImpl
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import com.kraat.lostfilmnewtv.data.repository.FavoriteSeriesCache
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepositoryImpl
@@ -122,6 +123,7 @@ object DataModule {
         sessionStore: EncryptedSessionStore,
         catalogPosterIndex: CatalogPosterIndex,
         scheduleCache: ScheduleCache,
+        catalogPageCache: CatalogPageCache,
         catalogTrailerIndex: CatalogTrailerIndex,
     ): LostFilmRepository = LostFilmRepositoryImpl(
         httpClient = httpClient,
@@ -139,6 +141,7 @@ object DataModule {
         favoritesRepository = favoritesRepository,
         catalogPosterIndex = catalogPosterIndex,
         scheduleCache = scheduleCache,
+        catalogPageCache = catalogPageCache,
         catalogTrailerIndex = catalogTrailerIndex,
         hasAuthenticatedSession = {
             val session = sessionStore.read()

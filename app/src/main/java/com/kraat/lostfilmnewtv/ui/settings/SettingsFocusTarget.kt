@@ -27,6 +27,7 @@ sealed class SettingsFocusTarget {
     data object SaveBackup : SettingsFocusTarget()
     data object RestoreBackup : SettingsFocusTarget()
     data object RestoreAutomaticBackup : SettingsFocusTarget()
+    data object ClearCache : SettingsFocusTarget()
     data object AboutGitHubLink : SettingsFocusTarget()
 }
 
@@ -62,5 +63,6 @@ fun SettingsFocusTarget.toTag(): String = when (this) {
     SettingsFocusTarget.SaveBackup -> "settings-backup-save"
     SettingsFocusTarget.RestoreBackup -> "settings-backup-restore"
     SettingsFocusTarget.RestoreAutomaticBackup -> "settings-backup-restore-automatic"
+    SettingsFocusTarget.ClearCache -> "settings-action-clear-cache"
     SettingsFocusTarget.AboutGitHubLink -> "settings-about-github-link"
 }

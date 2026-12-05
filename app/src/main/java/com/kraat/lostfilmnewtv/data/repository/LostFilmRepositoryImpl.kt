@@ -117,6 +117,7 @@ class LostFilmRepositoryImpl(
     private val catalogPosterIndex: CatalogPosterIndex? = null,
     private val scheduleCache: ScheduleCache? = null,
     private val catalogTrailerIndex: CatalogTrailerIndex? = null,
+    private val catalogPageCache: CatalogPageCache? = null,
 ) : LostFilmRepository {
     private val cleanupMutex = Mutex()
     private val cardPageRequests = CardRequestLocks()
@@ -283,9 +284,17 @@ class LostFilmRepositoryImpl(
         useIndex: Boolean,
         load: suspend () -> PageState,
     ): Flow<PageState> = flow {
+        val server = BASE_URL
+        val cache = catalogPageCache.takeIf { pageNumber == 1 && useIndex }
+        val cacheGeneration = cache?.generation()
+        val cached = cache?.let { withContext(Dispatchers.IO) { it.read(kind, server, clock()) } }
+        if (cached != null) {
+            emit(PageState.Content(1, cached.items, hasNextPage = false, isStale = true))
+        }
+
         val page = load()
         if (page !is PageState.Content) {
-            val snapshot = if (pageNumber == 1 && useIndex && catalogPosterIndex != null) {
+            val snapshot = if (cached == null && pageNumber == 1 && useIndex && catalogPosterIndex != null) {
                 withContext(Dispatchers.IO) { catalogPosterIndex.firstPage(kind, clock()) }
             } else emptyList()
             if (snapshot.isNotEmpty()) emit(PageState.Content(1, snapshot, hasNextPage = false, isStale = true))
@@ -302,13 +311,24 @@ class LostFilmRepositoryImpl(
             page.items
         }
         emit(page.copy(items = items))
+        val fetchedAt = page.items.firstOrNull()?.fetchedAt ?: clock()
+        suspend fun storeFirstPage() {
+            if (cache == null || cacheGeneration == null || server != BASE_URL) return
+            withContext(Dispatchers.IO) {
+                cache.write(kind, CatalogPageCache.Snapshot(server, fetchedAt, items), cacheGeneration)
+            }
+        }
+        storeFirstPage()
         // The initial catalog is already visible, so artwork failures leave its cards usable.
+        var artworkUpdated = false
         tmdbEnrichmentService.enrichCatalogProgressively(items)
             .catch { error -> Log.w(TAG, "TMDB enrichment failed for catalog page ${page.pageNumber}", error) }
             .collect { enriched ->
+                artworkUpdated = true
                 items = items.map { if (it.detailsUrl == enriched.detailsUrl) enriched else it }
                 emit(page.copy(items = items))
             }
+        if (artworkUpdated) storeFirstPage()
     }
 
     private suspend fun loadMoviesPage(pageNumber: Int, sort: CatalogSort): PageState {
