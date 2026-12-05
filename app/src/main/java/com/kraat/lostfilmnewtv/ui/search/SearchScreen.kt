@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import com.kraat.lostfilmnewtv.ui.theme.DetailsAccentGold
@@ -345,7 +345,7 @@ private fun SearchResultCard(
                     .border(1.dp, DetailsBorderDefault, RoundedCornerShape(16.dp)),
             ) {
                 val posterUrl = item.posterUrl.takeUnless {
-                    item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it)
+                    item.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it)
                 }
                 if (!posterUrl.isNullOrBlank()) {
                     val request = remember(context, posterUrl, posterWidthPx, posterHeightPx) {

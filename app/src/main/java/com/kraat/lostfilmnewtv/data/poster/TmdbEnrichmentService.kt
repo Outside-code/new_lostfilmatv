@@ -8,7 +8,7 @@ import android.util.Log
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.extractYear
 import com.kraat.lostfilmnewtv.data.parser.toSummaryEntities
@@ -128,7 +128,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
             items.map { item ->
                 async {
                     if (lostFilmArtworkUrl(item.posterUrl) != null &&
-                        !(item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(item.posterUrl))
+                        !(item.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(item.posterUrl))
                     ) return@async item
                     semaphore.withPermit {
                         val tmdbUrls = tmdbResolver.resolve(
@@ -240,7 +240,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
      */
     private fun ReleaseSummary.hasCompleteArt(): Boolean {
         if (lostFilmArtworkUrl(posterUrl) != null) {
-            return kind != ReleaseKind.MOVIE || !isLostFilmMoviePreview(posterUrl)
+            return kind != ReleaseKind.MOVIE || !isLostFilmCatalogPreview(posterUrl)
         }
         if (posterUrl.isBlank() || backdropUrl.isNullOrBlank()) return false
         return when {

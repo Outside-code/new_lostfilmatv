@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,11 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -31,13 +35,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Border
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
@@ -50,8 +55,9 @@ import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurface
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import kotlin.math.roundToInt
 
-internal val POSTER_CARD_WIDTH = 112.dp
-private val POSTER_CARD_HEIGHT = 172.dp
+private const val HOME_POSTER_SCALE = 1.15f
+internal val POSTER_CARD_WIDTH = 112.dp * HOME_POSTER_SCALE
+internal val POSTER_CARD_HEIGHT = 172.dp * HOME_POSTER_SCALE
 private const val POSTER_FOCUSED_SCALE = 1.04f
 
 @Composable
@@ -62,25 +68,40 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     hasNewEpisode: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    carouselSelected: Boolean? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val overlayColor = if (isFocused) FocusBackground.copy(alpha = 0.82f) else HomePanelSurface.copy(alpha = 0.62f)
     val requestForPoster = rememberPosterRequestFactory()
-    val preferSeriesPortrait = item.kind == ReleaseKind.SERIES && item.availabilityLabel == null
-    val moviePreview = item.posterUrl.takeIf { item.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) }
-    val posterRequest = remember(item.posterUrl, requestForPoster, preferSeriesPortrait, moviePreview) {
-        item.posterUrl.takeIf { it.isNotBlank() && moviePreview == null }
-            ?.let { requestForPoster(it, preferSeriesPortrait) }
+    val source = item.posterSource()
+    val posterRequest = remember(source, requestForPoster) {
+        source?.let { requestForPoster(it.url, it.preferSeriesPortrait) }
+    }
+    val carouselMotion = if (carouselSelected != null) {
+        // Scale around the center without changing the slots used by D-pad focus search.
+        val emphasis by animateFloatAsState(if (carouselSelected) 1f else 0f, label = "Carousel card focus")
+        Modifier.zIndex(if (carouselSelected) 1f else 0f)
+            .graphicsLayer {
+                scaleX = 0.82f + 0.18f * emphasis
+                scaleY = scaleX
+            }
+            .drawWithContent {
+                drawContent()
+                if (emphasis < 1f) drawRect(Color.Black.copy(alpha = (1f - emphasis) * 0.22f))
+            }
+    } else {
+        Modifier
     }
 
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier
+            .then(carouselMotion)
             .size(width = POSTER_CARD_WIDTH, height = POSTER_CARD_HEIGHT)
             .semantics { contentDescription = item.titleRu },
         shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = POSTER_FOCUSED_SCALE),
+        scale = CardDefaults.scale(focusedScale = if (carouselSelected == null) POSTER_FOCUSED_SCALE else 1f),
         border = CardDefaults.border(
             border = Border(
                 border = BorderStroke(0.5.dp, HomePanelBorder.copy(alpha = 0.65f)),
@@ -200,6 +221,13 @@ private fun PosterBadges(
             }
         }
     }
+}
+
+internal data class PosterSource(val url: String, val preferSeriesPortrait: Boolean)
+
+internal fun ReleaseSummary.posterSource(): PosterSource? {
+    if (posterUrl.isBlank() || (kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(posterUrl))) return null
+    return PosterSource(posterUrl, preferSeriesPortrait = kind == ReleaseKind.SERIES && availabilityLabel == null)
 }
 
 @Composable

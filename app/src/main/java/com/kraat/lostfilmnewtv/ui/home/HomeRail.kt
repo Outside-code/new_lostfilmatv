@@ -44,21 +44,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
-import com.kraat.lostfilmnewtv.data.model.ReleaseKind
+import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
 import com.kraat.lostfilmnewtv.ui.components.ShimmerSkeletonBox
 import com.kraat.lostfilmnewtv.ui.components.rememberShimmerSkeletonBrush
 import com.kraat.lostfilmnewtv.ui.components.PosterCard
+import com.kraat.lostfilmnewtv.ui.components.PosterSource
+import com.kraat.lostfilmnewtv.ui.components.posterSource
 import com.kraat.lostfilmnewtv.ui.components.rememberPosterRequestFactory
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelBorder
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 private const val HOME_PAGING_SKELETON_COUNT = 4
-private const val CATALOG_POSTERS_AHEAD = 2
+private const val CATALOG_POSTERS_AHEAD = 6
+private const val CATALOG_POSTERS_BEHIND = 3
+private const val CATALOG_POSTER_PREFETCH_CONCURRENCY = 3
 private val HOME_RAIL_CARD_SPACING = 9.dp
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
@@ -126,21 +132,35 @@ fun HomeRail(
 
     LaunchedEffect(railId, pageWarmupDistance, imageLoader, requestForPoster) {
         if (pageWarmupDistance == 0) return@LaunchedEffect
+        val inWindow = mutableMapOf<PosterSource, Job>()
+        val permits = Semaphore(CATALOG_POSTER_PREFETCH_CONCURRENCY)
         snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-            if (focusedCardKey == null || lastVisible == null) emptyList() else {
-                currentItems.subList(
-                    (lastVisible + 1).coerceAtMost(currentItems.size),
-                    (lastVisible + 1 + CATALOG_POSTERS_AHEAD).coerceAtMost(currentItems.size),
-                ).filter {
-                    it.posterUrl.isNotBlank() &&
-                        !(it.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it.posterUrl))
+            val current = currentItems
+            val visible = listState.layoutInfo.visibleItemsInfo.filter { it.index in current.indices }
+            val first = visible.firstOrNull()?.index ?: return@snapshotFlow null
+            val last = visible.last().index
+            val ahead = current.subList(last + 1, (last + 1 + CATALOG_POSTERS_AHEAD).coerceAtMost(current.size))
+            val behind = current.subList((first - CATALOG_POSTERS_BEHIND).coerceAtLeast(0), first).asReversed()
+            val pending = (ahead + behind).mapNotNull { it.posterSource() }.distinct()
+            val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource() }
+            pending to keep
+        }.collect { window ->
+            if (window == null) return@collect
+            val (pending, keep) = window
+            inWindow.entries.removeAll { (poster, job) ->
+                if (poster in keep) false else {
+                    job.cancel()
+                    true
                 }
             }
-        }.collectLatest { posters ->
-            for (item in posters) {
-                val preferSeriesPortrait = item.kind == ReleaseKind.SERIES && item.availabilityLabel == null
-                imageLoader.execute(requestForPoster(item.posterUrl, preferSeriesPortrait))
+            for (poster in pending) {
+                inWindow.getOrPut(poster) {
+                    launch {
+                        permits.withPermit {
+                            imageLoader.execute(requestForPoster(poster.url, poster.preferSeriesPortrait))
+                        }
+                    }
+                }
             }
         }
     }
@@ -207,13 +227,15 @@ fun HomeRail(
                     .onPreviewKeyEvent { event ->
                         event.type == KeyEventType.KeyDown && handleVerticalNavigation(event.key)
                     }
-                    .height(218.dp),
-                horizontalArrangement = Arrangement.spacedBy(HOME_RAIL_CARD_SPACING),
+                    .height(POSTER_CARD_HEIGHT + 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (centerSelection) POSTER_CARD_WIDTH * -0.15f else HOME_RAIL_CARD_SPACING,
+                ),
                 contentPadding = PaddingValues(
-                    start = HOME_RAIL_HORIZONTAL_PADDING,
+                    start = if (centerSelection) 12.dp else HOME_RAIL_HORIZONTAL_PADDING,
                     top = 12.dp,
                     end = endPadding,
-                    bottom = 20.dp,
+                    bottom = 8.dp,
                 ),
             ) {
                 itemsIndexed(items = items, key = { _, item -> item.detailsUrl }) { index, item ->
@@ -225,6 +247,7 @@ fun HomeRail(
                             { open(item) }
                         },
                         isFocused = focusedCardKey == item.detailsUrl,
+                        carouselSelected = if (centerSelection) (focusedCardKey ?: targetKey) == item.detailsUrl else null,
                         hasNewEpisode = seriesWithNewEpisodes.isNotEmpty() && item.detailsUrl.seriesSlug() in seriesWithNewEpisodes,
                         modifier = Modifier
                             .focusRequester(cardFocusRequesters.getValue(itemKey))
@@ -315,7 +338,7 @@ private fun HomePagingPosterSkeleton(modifier: Modifier = Modifier) {
     ShimmerSkeletonBox(
         brush = shimmerBrush,
         modifier = modifier
-            .size(width = 112.dp, height = 172.dp),
+            .size(width = POSTER_CARD_WIDTH, height = POSTER_CARD_HEIGHT),
         shape = shape,
         baseColor = HomePanelSurfaceStrong,
         borderColor = HomePanelBorder.copy(alpha = 0.20f),

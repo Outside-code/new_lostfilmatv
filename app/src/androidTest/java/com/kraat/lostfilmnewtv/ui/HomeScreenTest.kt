@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +23,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.updates.SavedAppUpdate
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_ALL_NEW
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_FAVORITES
+import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_FAVORITE_SERIES
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_MOVIES
 import com.kraat.lostfilmnewtv.ui.home.HOME_RAIL_SERIES
 import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
@@ -239,6 +241,50 @@ class HomeScreenTest {
     }
 
     @Test
+    fun enlargedPostersFitEveryHomeRail() {
+        val rails = linkedMapOf(
+            HomeFeedMode.AllNew to HOME_RAIL_ALL_NEW,
+            HomeFeedMode.Favorites to HOME_RAIL_FAVORITES,
+            HomeFeedMode.FavoriteSeries to HOME_RAIL_FAVORITE_SERIES,
+            HomeFeedMode.Movies to HOME_RAIL_MOVIES,
+            HomeFeedMode.Series to HOME_RAIL_SERIES,
+        )
+        val item = seededState().items.first().copy(posterUrl = "")
+        val items = listOf(item)
+        val content = HomeModeContentState.Content(items)
+        var state by mutableStateOf(
+            HomeUiState(
+                items = items,
+                favoriteItems = items,
+                favoriteSeriesItems = items,
+                movieItems = items,
+                seriesItems = items,
+                allNewModeState = content,
+                favoritesModeState = content,
+                favoriteSeriesModeState = content,
+                moviesModeState = content,
+                seriesModeState = content,
+                availableModes = rails.keys.toList(),
+                selectedItem = item,
+                selectedItemKey = item.detailsUrl,
+                isFavoritesRailVisible = true,
+            ),
+        )
+        composeRule.setContent { LostFilmTheme { HomeScreen(state = state) } }
+        for ((mode, rail) in rails) {
+            composeRule.runOnIdle { state = state.copy(selectedMode = mode) }
+            val poster = composeRule.onNodeWithTag(posterTag(rail, item.detailsUrl)).getUnclippedBoundsInRoot()
+            val screen = composeRule.onRoot().getUnclippedBoundsInRoot()
+
+            val width = poster.right - poster.left
+            val height = poster.bottom - poster.top
+            assertTrue("$mode poster width $width", width in 128.dp..130.dp)
+            assertTrue("$mode poster height $height, screen $screen", height in 197.dp..199.dp)
+            assertTrue("$mode poster fits on screen", poster.top >= screen.top && poster.bottom <= screen.bottom)
+        }
+    }
+
+    @Test
     fun moviesRail_centersFocusedPosterAndKeepsRemoteFocus() =
         verifyCenteredCatalog(HomeFeedMode.Movies, HOME_RAIL_MOVIES, ReleaseKind.MOVIE)
 
@@ -298,6 +344,9 @@ class HomeScreenTest {
             card(index).assertIsFocused().pressRemote(Key.DirectionLeft)
         }
         assertCentered(9)
+        val selected = card(9).getUnclippedBoundsInRoot()
+        val adjacent = card(10).getUnclippedBoundsInRoot()
+        assertTrue("Carousel slots overlap", adjacent.left - selected.left < selected.right - selected.left)
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         menu.assertIsFocused().pressRemote(Key.DirectionRight)
         assertCentered(9)

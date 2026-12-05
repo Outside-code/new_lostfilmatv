@@ -53,6 +53,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
+import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
@@ -505,7 +507,7 @@ fun HomeScreen(
                                     onEndReached = onEndReached,
                                     nextPage = activeModeData.nextPage.takeIf { activeModeData.hasNextPage },
                                     pageWarmupDistance = when (state.selectedMode) {
-                                        HomeFeedMode.Movies, HomeFeedMode.Series -> 12
+                                        HomeFeedMode.Movies, HomeFeedMode.Series -> 8
                                         else -> 0
                                     },
                                 )
@@ -580,9 +582,9 @@ private fun HomeHeroStage(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(252.dp)
+            .height(226.dp)
             .testTag("home-hero-stage")
-            .padding(start = 2.dp, top = 4.dp, end = 280.dp, bottom = 30.dp),
+            .padding(start = 2.dp, top = 4.dp, end = 280.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         ReleaseHeroMetaRow(item)
@@ -807,7 +809,7 @@ private fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(252.dp)
+                .height(226.dp)
                 .background(
                     Brush.horizontalGradient(
                         0f to BackgroundPrimary.copy(alpha = 0.68f),
@@ -865,7 +867,7 @@ private fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
             repeat(8) {
                 ShimmerSkeletonBox(
                     brush = shimmerBrush,
-                    modifier = Modifier.size(width = 112.dp, height = 172.dp),
+                    modifier = Modifier.size(width = POSTER_CARD_WIDTH, height = POSTER_CARD_HEIGHT),
                     shape = RoundedCornerShape(12.dp),
                     baseColor = HomePanelSurfaceStrong,
                     borderColor = HomePanelBorder.copy(alpha = 0.14f),

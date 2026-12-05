@@ -67,6 +67,36 @@ class TmdbPosterEnricherTest {
     }
 
     @Test
+    fun upcomingSeriesUsesIndexedPortraitBeforeLostFilmPublishesASeasonCover() {
+        val url = "$BASE_URL/series/Bloodaxe"
+        val preview = "$BASE_URL/Static/Images/1189/Posters/image.jpg"
+        val backdrop = "$BASE_URL/Static/Images/1189/Posters/poster.jpg"
+        val upcoming = ReleaseSummary(
+            id = url,
+            titleRu = "Кровавая секира",
+            kind = ReleaseKind.SERIES,
+            episodeTitleRu = null,
+            seasonNumber = null,
+            episodeNumber = null,
+            releaseDateRu = "",
+            posterUrl = preview,
+            backdropUrl = backdrop,
+            availabilityLabel = "Скоро",
+            detailsUrl = url,
+            pageNumber = 1,
+            positionInPage = 0,
+            fetchedAt = 1L,
+        )
+        val indexed = TmdbImageUrls("https://image.tmdb.org/t/p/w780/bloodaxe.jpg", "")
+
+        val enriched = TmdbPosterEnricher.enrichSummary(upcoming, indexed)
+
+        assertEquals(indexed.posterUrl, enriched.posterUrl)
+        assertEquals(backdrop, enriched.backdropUrl)
+        assertEquals(preview, TmdbPosterEnricher.enrichSummary(upcoming.copy(availabilityLabel = null), indexed).posterUrl)
+    }
+
+    @Test
     fun enrichSummary_keepsExistingArtwork_whenResolverFoundNothing() {
         val summary = ReleaseSummary(
             id = "https://example.com/series/episode",

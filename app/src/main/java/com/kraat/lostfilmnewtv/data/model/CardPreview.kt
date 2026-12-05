@@ -1,7 +1,7 @@
 package com.kraat.lostfilmnewtv.data.model
 
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 internal fun ReleaseSummary.toCardPreview(): ReleaseDetails = ReleaseDetails(
@@ -61,8 +61,8 @@ internal fun String?.preferKnownArtwork(preview: String?): String? =
 
 internal fun ReleaseKind.portraitOverMoviePreview(first: String?, second: String?): String? {
     if (this != ReleaseKind.MOVIE || first.isNullOrBlank() || second.isNullOrBlank()) return null
-    val firstIsPreview = isLostFilmMoviePreview(first)
-    val secondIsPreview = isLostFilmMoviePreview(second)
+    val firstIsPreview = isLostFilmCatalogPreview(first)
+    val secondIsPreview = isLostFilmCatalogPreview(second)
     return when {
         firstIsPreview && !secondIsPreview -> second
         secondIsPreview && !firstIsPreview -> first

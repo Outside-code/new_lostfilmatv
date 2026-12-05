@@ -5,7 +5,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.model.portraitOverMoviePreview
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 object TmdbPosterEnricher {
@@ -20,8 +20,15 @@ object TmdbPosterEnricher {
             // hasCompleteArt() ложно) теряла постер и записывала пустоту в Room.
             return summary
         }
+        // Upcoming series can have a LostFilm preview before the season portrait is published.
+        val upcomingSeriesPreview = summary.kind == ReleaseKind.SERIES &&
+            summary.availabilityLabel == "Скоро" && isLostFilmCatalogPreview(summary.posterUrl)
         return summary.copy(
-            posterUrl = posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl),
+            posterUrl = if (upcomingSeriesPreview && tmdbUrls.posterUrl.isNotBlank()) {
+                tmdbUrls.posterUrl
+            } else {
+                posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl)
+            },
             backdropUrl = lostFilmArtworkUrl(summary.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,
             episodeOverviewSource = tmdbUrls.episodeOverviewSource?.ifBlank { null } ?: summary.episodeOverviewSource,
@@ -41,7 +48,7 @@ object TmdbPosterEnricher {
         return details.copy(
             posterUrl = posterUrl(details.kind, details.posterUrl, tmdbUrls.posterUrl),
             backdropUrl = lostFilmArtworkUrl(details.backdropUrl)
-                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmMoviePreview(it) }
+                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it) }
                 ?: tmdbUrls.backdropUrl.takeIf(String::isNotBlank)
                 ?: details.backdropUrl,
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null }

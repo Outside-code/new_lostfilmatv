@@ -18,7 +18,7 @@ import com.kraat.lostfilmnewtv.data.model.ScheduleMonth
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.SEARCH_ENRICHMENT_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.WATCHED_MARKS_LOAD_CONCURRENCY
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmMoviePreview
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.lostFilmImageUrl
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
@@ -259,7 +259,7 @@ class LostFilmRepositoryImpl(
     }
 
     private fun ReleaseSummary.needsMoviePoster(): Boolean =
-        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmMoviePreview(posterUrl))
+        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
     override fun observeMovies(pageNumber: Int): Flow<PageState> =
         observeMovies(pageNumber, CatalogSort.Added)
@@ -507,7 +507,7 @@ class LostFilmRepositoryImpl(
     }
 
     private fun ReleaseDetails.needsMoviePoster(): Boolean =
-        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmMoviePreview(posterUrl))
+        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
     private fun ReleaseDetails.withIndexedMoviePoster(): ReleaseDetails {
         if (!needsMoviePoster()) return this
