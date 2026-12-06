@@ -39,13 +39,20 @@ internal fun ReleaseDetails.withCardPreview(preview: ReleaseDetails?): ReleaseDe
     return copy(
         posterUrl = kind.portraitOverMoviePreview(posterUrl, preview.posterUrl)
             ?: posterUrl.preferKnownArtwork(preview.posterUrl).orEmpty(),
-        backdropUrl = backdropUrl.preferKnownArtwork(preview.backdropUrl),
+        backdropUrl = preferredBackdropUrl(backdropUrl, preview.backdropUrl),
         episodeOverviewRu = episodeOverviewRu?.takeIf(String::isNotBlank) ?: preview.episodeOverviewRu,
         episodeOverviewSource = episodeOverviewSource ?: preview.episodeOverviewSource,
         movieOverviewRu = movieOverviewRu?.takeIf(String::isNotBlank) ?: preview.movieOverviewRu,
         tmdbRating = tmdbRating ?: preview.tmdbRating,
     )
 }
+
+internal fun preferredBackdropUrl(source: String?, candidate: String?): String? =
+    when {
+        TmdbImageInterceptor.isTmdbArtworkUrl(source.orEmpty()) -> source
+        TmdbImageInterceptor.isTmdbArtworkUrl(candidate.orEmpty()) -> candidate
+        else -> source.preferKnownArtwork(candidate?.takeIf(String::isNotBlank))
+    }
 
 internal fun String?.preferKnownArtwork(preview: String?): String? =
     when {
@@ -58,6 +65,10 @@ internal fun String?.preferKnownArtwork(preview: String?): String? =
         else -> this
     }
 
+internal fun ReleaseSummary.needsCatalogPortrait(): Boolean =
+    posterUrl.isBlank() || (
+        (kind == ReleaseKind.MOVIE || availabilityLabel == "Скоро") && isLostFilmCatalogPreview(posterUrl)
+    )
 
 internal fun ReleaseKind.portraitOverMoviePreview(first: String?, second: String?): String? {
     if (this != ReleaseKind.MOVIE || first.isNullOrBlank() || second.isNullOrBlank()) return null

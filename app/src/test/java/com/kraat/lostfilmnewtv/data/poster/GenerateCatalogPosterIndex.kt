@@ -83,12 +83,18 @@ class GenerateCatalogPosterIndex {
                 val movies = fetchMovies.await()
                 val series = fetchSeries.await()
                 val catalog = movies + series
-                val pending = catalog.mapNotNull { item ->
-                    val key = CatalogPosterIndex.key(item.detailsUrl) ?: return@mapNotNull null
-                    if (!seen.add(key) || index[key]?.let { it.year == item.originalReleaseYear } == true) {
+                val newReleases = if (page == 1) {
+                    retryCatalog { LostFilmListParser().parse(lostFilm.fetchNewPage(1), 1) }
+                } else emptyList()
+                val pending = (catalog + newReleases).mapNotNull { item ->
+                    val rootUrl = catalogArtworkUrl(item.detailsUrl, item.kind)
+                    val key = CatalogPosterIndex.key(rootUrl) ?: return@mapNotNull null
+                    if (!seen.add(key)) return@mapNotNull null
+                    val known = index[key]
+                    if (known != null && (item.originalReleaseYear == null || known.year == item.originalReleaseYear)) {
                         return@mapNotNull null
                     }
-                    key to item
+                    key to item.copy(detailsUrl = rootUrl)
                 }
                 for (batch in pending.chunked(5)) {
                     val resolved = batch.map { (key, item) ->

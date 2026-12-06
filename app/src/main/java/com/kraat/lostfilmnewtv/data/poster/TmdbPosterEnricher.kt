@@ -6,6 +6,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.model.portraitOverMoviePreview
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
+import com.kraat.lostfilmnewtv.data.model.preferredBackdropUrl
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 
 object TmdbPosterEnricher {
@@ -29,7 +30,7 @@ object TmdbPosterEnricher {
             } else {
                 posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl)
             },
-            backdropUrl = lostFilmArtworkUrl(summary.backdropUrl) ?: tmdbUrls.backdropUrl.ifBlank { summary.backdropUrl },
+            backdropUrl = preferredBackdropUrl(summary.backdropUrl, tmdbUrls.backdropUrl),
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,
             episodeOverviewSource = tmdbUrls.episodeOverviewSource?.ifBlank { null } ?: summary.episodeOverviewSource,
             seriesOverviewRu = tmdbUrls.seriesOverviewRu?.ifBlank { null } ?: summary.seriesOverviewRu,
@@ -47,10 +48,8 @@ object TmdbPosterEnricher {
         }
         return details.copy(
             posterUrl = posterUrl(details.kind, details.posterUrl, tmdbUrls.posterUrl),
-            backdropUrl = lostFilmArtworkUrl(details.backdropUrl)
-                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it) }
-                ?: tmdbUrls.backdropUrl.takeIf(String::isNotBlank)
-                ?: details.backdropUrl,
+            backdropUrl = preferredBackdropUrl(details.backdropUrl, tmdbUrls.backdropUrl)
+                ?: details.posterUrl.takeIf { details.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it) },
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null }
                 ?: details.episodeOverviewRu
                 ?: tmdbUrls.seriesOverviewRu?.takeIf { details.kind == ReleaseKind.SERIES }?.ifBlank { null },

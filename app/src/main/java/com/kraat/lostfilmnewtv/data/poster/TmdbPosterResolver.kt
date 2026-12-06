@@ -100,8 +100,11 @@ class TmdbPosterResolverImpl(
                 val cached = cachedByKey[key]?.takeIf { canReuseCachedMapping(it, item.originalReleaseYear) }?.let {
                     TmdbImageUrls(it.posterUrl, it.backdropUrl, rating = it.rating)
                 }
-                val artwork = cached?.takeIf { it.posterUrl.isNotBlank() }
-                    ?: catalogPosterIndex?.entry(item.detailsUrl, item.originalReleaseYear)?.artwork()
+                val indexed = catalogPosterIndex?.entry(item.detailsUrl, item.originalReleaseYear)?.artwork()
+                val artwork = cached?.takeIf { it.posterUrl.isNotBlank() }?.let {
+                    it.copy(backdropUrl = it.backdropUrl.ifBlank { indexed?.backdropUrl.orEmpty() })
+                }
+                    ?: indexed
                     ?: cached
                 TmdbPosterEnricher.enrichSummary(item, artwork)
             }
@@ -155,7 +158,7 @@ class TmdbPosterResolverImpl(
         val hasTmdbIdOverride = tmdbIdOverride != null
         val indexed = catalogPosterIndex?.let { index ->
             withContext(Dispatchers.IO) {
-                val catalogUrl = if (kind == ReleaseKind.SERIES) detailsUrl.substringBefore("/season_") else detailsUrl
+                val catalogUrl = catalogArtworkUrl(detailsUrl, kind)
                 index.entry(catalogUrl, originalReleaseYear)
                     ?.takeIf { tmdbIdOverride == null || it.tmdbId == tmdbIdOverride }
             }

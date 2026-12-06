@@ -9,6 +9,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
+import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.extractYear
 import com.kraat.lostfilmnewtv.data.parser.toSummaryEntities
@@ -239,10 +240,9 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
      * и если запрос тогда не удался, карточка больше не обогащалась никогда.
      */
     private fun ReleaseSummary.hasCompleteArt(): Boolean {
-        if (lostFilmArtworkUrl(posterUrl) != null) {
-            return kind != ReleaseKind.MOVIE || !isLostFilmCatalogPreview(posterUrl)
-        }
-        if (posterUrl.isBlank() || backdropUrl.isNullOrBlank()) return false
+        if (needsCatalogPortrait()) return false
+        if (lostFilmArtworkUrl(posterUrl) != null) return true
+        if (backdropUrl.isNullOrBlank()) return false
         return when {
             seasonNumber != null -> !episodeOverviewRu.isNullOrBlank()
             kind == ReleaseKind.MOVIE -> !movieOverviewRu.isNullOrBlank()

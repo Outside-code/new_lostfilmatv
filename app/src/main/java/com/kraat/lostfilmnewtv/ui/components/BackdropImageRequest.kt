@@ -15,14 +15,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import kotlin.math.roundToInt
 
 // Upgrade cached TMDB URLs as well as fresh ones. Other image providers keep their URLs.
-internal fun highQualityBackdropUrl(url: String): String = url.replace(
+internal fun highQualityBackdropUrl(url: String): String = lostFilmBackdropUrl(url) ?: url.replace(
     Regex("/t/p/(?:w[0-9]+|original)/"),
     "/t/p/original/",
 )
@@ -32,9 +34,12 @@ internal fun rememberBackdropImageRequest(url: String?, crossfadeMillis: Int = 0
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
+    val displayMode = LocalView.current.display?.mode
     // Decode for the actual display, capped at 4K to bound TV memory usage.
-    val width = (configuration.screenWidthDp * density).roundToInt().coerceIn(1920, 3840)
-    val height = (configuration.screenHeightDp * density).roundToInt().coerceIn(1080, 2160)
+    val width = maxOf((configuration.screenWidthDp * density).roundToInt(), displayMode?.physicalWidth ?: 0)
+        .coerceIn(1920, 3840)
+    val height = maxOf((configuration.screenHeightDp * density).roundToInt(), displayMode?.physicalHeight ?: 0)
+        .coerceIn(1080, 2160)
     return remember(context, url, width, height, crossfadeMillis) {
         ImageRequest.Builder(context)
             .data(url?.let(::highQualityBackdropUrl))

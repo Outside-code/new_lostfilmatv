@@ -60,12 +60,13 @@ class SettingsServerSectionTest {
     }
 
     @Test
-    fun serverSection_showsBothMirrorChoices() {
+    fun serverSection_showsAllMirrorChoices() {
         setServerSection()
 
         composeRule.onNodeWithTag("settings-section-server").assertIsSelected()
         composeRule.onNodeWithTag("settings-mirror-lostfilm.today").assertExists()
         composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertExists()
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.download").assertExists()
         composeRule.onNodeWithTag("settings-torrserve-username").assertDoesNotExist()
         composeRule.onNodeWithTag("settings-torrserve-password").assertDoesNotExist()
     }
@@ -102,9 +103,19 @@ class SettingsServerSectionTest {
         composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertIsFocused()
         composeRule.onRoot().performKeyInput {
             pressKey(Key.DirectionCenter)
-            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionDown)
         }
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.download").assertIsFocused()
+        composeRule.onRoot().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertIsFocused()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithTag("settings-section-server").assertIsFocused()
-        assertEquals(listOf("https://www.lostfilm.today", "https://www.lostfilm.tv"), selected)
+        assertEquals(
+            listOf("https://www.lostfilm.today", "https://www.lostfilm.tv", "https://www.lostfilm.download"),
+            selected,
+        )
     }
 }

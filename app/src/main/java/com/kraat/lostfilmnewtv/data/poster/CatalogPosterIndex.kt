@@ -10,6 +10,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+internal fun catalogArtworkUrl(detailsUrl: String, kind: ReleaseKind): String =
+    if (kind == ReleaseKind.SERIES) detailsUrl.substringBefore("/season_").substringBefore("/additional/")
+    else detailsUrl
+
 class CatalogPosterIndex internal constructor(read: () -> String) {
     private val snapshot by lazy {
         try {

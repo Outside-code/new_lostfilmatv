@@ -87,12 +87,16 @@ class TmdbPosterEnricherTest {
             positionInPage = 0,
             fetchedAt = 1L,
         )
-        val indexed = TmdbImageUrls("https://image.tmdb.org/t/p/w780/bloodaxe.jpg", "")
+        val indexed = TmdbImageUrls(
+            "https://image.tmdb.org/t/p/w780/bloodaxe.jpg",
+            "https://image.tmdb.org/t/p/w1280/bloodaxe-backdrop.jpg",
+        )
 
         val enriched = TmdbPosterEnricher.enrichSummary(upcoming, indexed)
 
         assertEquals(indexed.posterUrl, enriched.posterUrl)
-        assertEquals(backdrop, enriched.backdropUrl)
+        assertEquals(indexed.backdropUrl, enriched.backdropUrl)
+        assertEquals(backdrop, TmdbPosterEnricher.enrichSummary(upcoming, indexed.copy(backdropUrl = "")).backdropUrl)
         assertEquals(preview, TmdbPosterEnricher.enrichSummary(upcoming.copy(availabilityLabel = null), indexed).posterUrl)
     }
 
