@@ -32,6 +32,7 @@ import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmSeasonEpisodesParser
 import com.kraat.lostfilmnewtv.data.parser.fixture
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
+import com.kraat.lostfilmnewtv.data.model.SeriesStatus
 import com.kraat.lostfilmnewtv.data.poster.TmdbPosterResolver
 import com.kraat.lostfilmnewtv.data.poster.TmdbPosterResolverImpl
 import java.io.IOException
@@ -191,7 +192,7 @@ class LostFilmRepositoryTest {
     }
 
     @Test
-    fun observeMovies_rendersLiveNativePostersBeforeUsingBundledFallback() = runTest {
+    fun observeMovies_showsBundledCardsBeforeLoadingLivePosters() = runTest {
         var fetched = false
         val html = fixture("movies-rail.html")
         val repository = createRepository(
@@ -207,10 +208,63 @@ class LostFilmRepositoryTest {
 
         val snapshot = repository.observeMovies(1).first() as PageState.Content
 
+        assertFalse(fetched)
+        assertTrue(snapshot.isStale)
+        assertFalse(snapshot.hasNextPage)
+        assertEquals("Снимок", snapshot.items.single().titleRu)
+        assertEquals("https://image.tmdb.org/t/p/w780/poster.jpg", snapshot.items.single().posterUrl)
+
+        val live = repository.observeMovies(1).take(2).toList().last() as PageState.Content
         assertTrue(fetched)
-        assertFalse(snapshot.isStale)
-        assertEquals(LostFilmListParser().parse(html, 1).map { it.posterUrl }, snapshot.items.map { it.posterUrl })
-        assertTrue(snapshot.items.all { it.posterUrl.contains("/Static/Images/") })
+        assertFalse(live.isStale)
+        assertEquals(LostFilmListParser().parse(html, 1).map { it.posterUrl }, live.items.map { it.posterUrl })
+        assertTrue(live.items.all { it.posterUrl.contains("/Static/Images/") })
+    }
+
+    @Test
+    fun observeSeries_showsBundledCardsBeforeLoadingOnlyTheDefaultFirstPage() = runTest {
+        var fetches = 0
+        val repository = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = {
+                fetches++
+                """{"result":"ok","data":[{"title":"Свежий сериал","link":"/series/Live"}]}"""
+            },
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"generatedAt":$NOW,"series":[{"path":"/series/Bundled","title":"Снимок"}]}"""
+            },
+        )
+
+        val snapshot = repository.observeSeriesCatalog(1, CatalogSort.Added, SeriesStatus.All).first() as PageState.Content
+        assertEquals(0, fetches)
+        assertTrue(snapshot.isStale)
+        assertEquals("Снимок", snapshot.items.single().titleRu)
+
+        val live = repository.observeSeriesCatalog(1, CatalogSort.Added, SeriesStatus.All)
+            .take(2).toList().last() as PageState.Content
+        assertFalse(live.isStale)
+        assertEquals("Свежий сериал", live.items.single().titleRu)
+
+        val filtered = repository.observeSeriesCatalog(1, CatalogSort.Added, SeriesStatus.Ongoing).first() as PageState.Content
+        val next = repository.observeSeriesCatalog(2, CatalogSort.Added, SeriesStatus.All).first() as PageState.Content
+        assertFalse(filtered.isStale)
+        assertFalse(next.isStale)
+        assertEquals(3, fetches)
+    }
+
+    @Test
+    fun observeMovies_emitsRefreshErrorAfterBundledCardsWhenOffline() = runTest {
+        val repository = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = { throw IOException("offline") },
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"generatedAt":$NOW,"movies":[{"path":"/movies/Bundled","title":"Снимок"}]}"""
+            },
+        )
+
+        val emissions = repository.observeMovies(1).toList()
+        assertTrue((emissions.first() as PageState.Content).isStale)
+        assertEquals("offline", (emissions.last() as PageState.Error).message)
     }
 
     @Test

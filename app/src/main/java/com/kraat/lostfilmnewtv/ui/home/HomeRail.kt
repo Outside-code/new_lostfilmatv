@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +115,20 @@ fun HomeRail(
     }
     val listState = key(railId) { rememberLazyListState() }
     var focusedCardKey by remember(railId) { mutableStateOf<String?>(null) }
+    val centerSelection = railId == HOME_RAIL_MOVIES || railId == HOME_RAIL_SERIES
+    var previousItemKeys by remember(railId) { mutableStateOf(itemKeys) }
+    val focusBeforeUpdate = remember(railId, itemKeys) {
+        focusedCardKey?.takeIf {
+            centerSelection && previousItemKeys.indexOf(it) != itemKeys.indexOf(it)
+        }
+    }
+    val focusAfterUpdate = remember(railId, itemKeys) {
+        focusBeforeUpdate?.let { key ->
+            key.takeIf { it in itemKeys }
+                ?: itemKeys.getOrNull(previousItemKeys.indexOf(key).coerceAtMost(itemKeys.lastIndex))
+        }
+    }
+    SideEffect { previousItemKeys = itemKeys }
     var handledReturnFocusRequestVersion by remember(railId) {
         mutableStateOf(returnFocusRequestVersion)
     }
@@ -207,7 +222,18 @@ fun HomeRail(
         if (restoringPoster) onPosterFocusRestored(focused)
     }
 
-    val centerSelection = railId == HOME_RAIL_MOVIES || railId == HOME_RAIL_SERIES
+    LaunchedEffect(railId, itemKeys) {
+        val key = focusAfterUpdate ?: return@LaunchedEffect
+        val requester = cardFocusRequesters[homeItemKey(railId, key)] ?: return@LaunchedEffect
+        withFrameNanos { }
+        val currentFocus = focusedCardKey
+        if (currentFocus != null && currentFocus != focusBeforeUpdate) return@LaunchedEffect
+        val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.key == key }
+        if (currentFocus == key && isVisible) return@LaunchedEffect
+        if (!isVisible) listState.scrollToItem(itemKeys.indexOf(key))
+        requestFocusWhenReady(requester)
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val endPadding = if (centerSelection) {
             ((maxWidth - POSTER_CARD_WIDTH) / 2).coerceAtLeast(10.dp)

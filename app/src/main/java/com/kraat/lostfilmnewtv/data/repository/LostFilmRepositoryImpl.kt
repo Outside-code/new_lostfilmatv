@@ -281,20 +281,23 @@ class LostFilmRepositoryImpl(
         load: suspend () -> PageState,
     ): Flow<PageState> = flow {
         val server = BASE_URL
-        val cache = catalogPageCache.takeIf { pageNumber == 1 && useIndex }
+        val canUseSnapshot = pageNumber == 1 && useIndex
+        val cache = catalogPageCache.takeIf { canUseSnapshot }
         val cacheGeneration = cache?.generation()
-        val cached = cache?.let { withContext(Dispatchers.IO) { it.read(kind, server, clock()) } }
-        if (cached != null) {
-            emit(PageState.Content(1, cached.items, hasNextPage = false, isStale = true))
+        if (canUseSnapshot) {
+            val snapshot = withContext(Dispatchers.IO) {
+                val now = clock()
+                cache?.read(kind, server, now)?.items
+                    ?: catalogPosterIndex?.firstPage(kind, now).orEmpty()
+            }
+            if (snapshot.isNotEmpty()) {
+                emit(PageState.Content(pageNumber, snapshot, hasNextPage = false, isStale = true))
+            }
         }
 
         val page = load()
         if (page !is PageState.Content) {
-            val snapshot = if (cached == null && pageNumber == 1 && useIndex && catalogPosterIndex != null) {
-                withContext(Dispatchers.IO) { catalogPosterIndex.firstPage(kind, clock()) }
-            } else emptyList()
-            if (snapshot.isNotEmpty()) emit(PageState.Content(1, snapshot, hasNextPage = false, isStale = true))
-            else emit(page)
+            emit(page)
             return@flow
         }
 

@@ -306,14 +306,15 @@ class HomeScreenTest {
                 positionInPage = position,
             )
         }
+        var catalog by mutableStateOf(cards)
         composeRule.setContent {
             LostFilmTheme {
                 HomeScreen(
                     state = HomeUiState(
-                        movieItems = cards,
-                        seriesItems = cards,
-                        moviesModeState = HomeModeContentState.Content(cards),
-                        seriesModeState = HomeModeContentState.Content(cards),
+                        movieItems = catalog,
+                        seriesItems = catalog,
+                        moviesModeState = HomeModeContentState.Content(catalog),
+                        seriesModeState = HomeModeContentState.Content(catalog),
                         selectedMode = mode,
                         availableModes = listOf(mode),
                         selectedItem = cards.first(),
@@ -350,6 +351,18 @@ class HomeScreenTest {
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         menu.assertIsFocused().pressRemote(Key.DirectionRight)
         assertCentered(9)
+
+        composeRule.runOnIdle { catalog = listOf(cards[9]) + cards.filterIndexed { index, _ -> index != 9 } }
+        card(9).assertIsFocused().pressRemote(Key.DirectionRight)
+        card(0).assertIsFocused()
+
+        composeRule.runOnIdle { catalog = catalog.filterNot { it == cards[0] } }
+        card(1).assertIsFocused()
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        menu.assertIsFocused()
+        composeRule.runOnIdle { catalog = cards }
+        menu.assertIsFocused()
     }
 
     @Test
