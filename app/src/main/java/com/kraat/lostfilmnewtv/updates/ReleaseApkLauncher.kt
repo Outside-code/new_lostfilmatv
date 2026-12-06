@@ -107,17 +107,21 @@ open class ReleaseApkLauncher @Inject constructor(
                     val buffer = ByteArray(8192)
                     var bytesRead: Int
                     var totalBytesRead = 0L
+                    var lastProgress = -1
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         output.write(buffer, 0, bytesRead)
                         totalBytesRead += bytesRead
                         if (contentLength > 0) {
                             val progress = ((totalBytesRead * 100) / contentLength).toInt()
-                            onProgress(progress)
+                            if (progress in (lastProgress + 1) until 100) {
+                                lastProgress = progress
+                                onProgress(progress)
+                            }
                         }
                     }
-                    onProgress(100)
                 }
             }
+            onProgress(100)
         }
         return target
     }

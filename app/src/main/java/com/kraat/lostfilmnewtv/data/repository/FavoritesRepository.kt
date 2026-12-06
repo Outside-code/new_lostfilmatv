@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -46,7 +47,6 @@ import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "FavoritesRepository"
-private const val FAVORITE_RELEASES_MAX_EPISODES_PER_SEASON = Int.MAX_VALUE
 private const val FAVORITE_RELEASES_PAGE_SIZE = 30
 private const val FAVORITE_RELEASES_MAX_SEASONS_PER_SERIES = 1
 private const val FAVORITE_RELEASES_CACHE_TTL_MS = 2 * 60 * 1000L
@@ -269,20 +269,14 @@ class FavoritesRepositoryImpl(
                                 series = series,
                                 fetchedAt = fetchedAt,
                                 watchedEpisodeIds = emptySet(),
-                                maxEpisodesPerSeason = FAVORITE_RELEASES_MAX_EPISODES_PER_SEASON,
                                 maxSeasons = FAVORITE_RELEASES_MAX_SEASONS_PER_SERIES,
                             )
                         }
 
-                        val shouldFetchAJAXMarks = serialId != null && parsedUncheckedEpisodes.hasRecentRelease()
+                        val recentSeriesId = serialId?.takeIf { parsedUncheckedEpisodes.hasRecentRelease() }
+                        var watchedEpisodeIds = recentSeriesId?.let { getOrFetchWatchedMarks(it, seasonsUrl) }.orEmpty()
 
-                        var watchedEpisodeIds = if (shouldFetchAJAXMarks && serialId != null) {
-                            getOrFetchWatchedMarks(serialId, seasonsUrl)
-                        } else {
-                            emptySet()
-                        }
-
-                        if (watchedEpisodeIds.isEmpty() && shouldFetchAJAXMarks) {
+                        if (watchedEpisodeIds.isEmpty() && recentSeriesId != null) {
                             try {
                                 val rootHtml = httpClient.fetchDetails(series.seriesUrl)
                                 watchedEpisodeIds = seasonEpisodesParser.parseWatchedEpisodeIdsFromPage(rootHtml)
@@ -298,7 +292,6 @@ class FavoritesRepositoryImpl(
                                     series = series,
                                     fetchedAt = fetchedAt,
                                     watchedEpisodeIds = watchedEpisodeIds,
-                                    maxEpisodesPerSeason = FAVORITE_RELEASES_MAX_EPISODES_PER_SEASON,
                                     maxSeasons = FAVORITE_RELEASES_MAX_SEASONS_PER_SERIES,
                                 )
                             }
@@ -391,20 +384,19 @@ class FavoritesRepositoryImpl(
             sessionKey?.let { favoriteSeriesCache?.read(it) } to favoriteSeriesRevision
         }
 
-        suspend fun publish(items: List<ReleaseSummary>, fetchedAt: Long): Boolean {
-            val isCurrent = favoriteSeriesMutex.withLock {
-                if (favoriteSeriesRevision != revision || activeSessionKey() != sessionKey) {
-                    false
-                } else {
-                    if (sessionKey != null) {
-                        favoriteSeriesCache?.write(FavoriteSeriesCache.Snapshot(sessionKey, fetchedAt, items))
-                    }
-                    true
+        suspend fun sessionAndRevisionMatch(): Boolean =
+            favoriteSeriesRevision == revision && activeSessionKey() == sessionKey
+
+        suspend fun saveSnapshot(items: List<ReleaseSummary>, fetchedAt: Long): Boolean =
+            favoriteSeriesMutex.withLock {
+                if (!sessionAndRevisionMatch()) return@withLock false
+                if (sessionKey != null && favoriteSeriesCache != null) {
+                    val storedAt = favoriteSeriesCache.read(sessionKey)?.fetchedAt
+                    if (storedAt != null && storedAt > fetchedAt) return@withLock false
+                    favoriteSeriesCache.write(FavoriteSeriesCache.Snapshot(sessionKey, fetchedAt, items))
                 }
+                true
             }
-            if (isCurrent) emit(FavoriteSeriesResult.Success(items))
-            return isCurrent
-        }
 
         if (cached != null) emit(FavoriteSeriesResult.Success(cached.items))
         var hasSnapshot = cached != null
@@ -426,19 +418,26 @@ class FavoritesRepositoryImpl(
                     }
             }
             val fetchedAt = if (cached != null && isFresh) cached.fetchedAt else now
-            if (!isFresh && !publish(items, fetchedAt)) {
-                if (cached == null) emit(FavoriteSeriesResult.Unavailable())
-                return@flow
+            if (!isFresh) {
+                if (!saveSnapshot(items, fetchedAt)) {
+                    if (cached == null) emit(FavoriteSeriesResult.Unavailable())
+                    return@flow
+                }
+                emit(FavoriteSeriesResult.Success(items))
             }
 
             hasSnapshot = true
             val updated = items.associateByTo(LinkedHashMap()) { it.detailsUrl }
-            tmdbEnrichmentService.enrichCatalogProgressively(items).collect { item ->
-                if (updated[item.detailsUrl] != item) {
+            var artworkChanged = false
+            tmdbEnrichmentService.enrichCatalogProgressively(items)
+                .takeWhile { favoriteSeriesMutex.withLock { sessionAndRevisionMatch() } }
+                .collect { item ->
+                    if (updated[item.detailsUrl] == item) return@collect
                     updated[item.detailsUrl] = item
-                    publish(updated.values.toList(), fetchedAt)
+                    artworkChanged = true
+                    emit(FavoriteSeriesResult.Success(updated.values.toList()))
                 }
-            }
+            if (artworkChanged) saveSnapshot(updated.values.toList(), fetchedAt)
         } catch (e: IOException) {
             Log.w(TAG, "Failed to refresh favorite series list", e)
             if (!hasSnapshot) emit(FavoriteSeriesResult.Unavailable())

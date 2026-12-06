@@ -4,7 +4,6 @@ import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason
 import com.kraat.lostfilmnewtv.playback.season.awaitTorrentStreamUrl
 import com.kraat.lostfilmnewtv.playback.season.playbackEpisodes
-import com.kraat.lostfilmnewtv.playback.season.torrentStreamUrl
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -18,20 +17,22 @@ class SeasonPlaylistTest {
         val season = SeriesGuideSeason(1, listOf(episode(4, false), episode(3), episode(1), episode(2), episode(2), episode(999)))
         assertEquals(listOf(1, 2, 3), season.playbackEpisodes().map { it.episodeNumber })
     }
-    @Test fun streamSelectsFullVideoInsteadOfSubtitlesAndSample() {
+    @Test fun streamSelectsFullVideoInsteadOfSubtitlesAndSample() = runTest {
         val response = """{"hash":"1234567890123456789012345678901234567890","file_stats":[
           {"id":1,"path":"Sample/sample.mkv","length":100},
           {"id":2,"path":"Show.S01E01.1080p.mkv","length":2000000},
           {"id":3,"path":"Show.srt","length":3000000}
         ]}"""
-        val url = torrentStreamUrl("http://127.0.0.1:8090", response)
+        val url = awaitTorrentStreamUrl("http://127.0.0.1:8090", response) { error("Video is already available") }
         assertTrue(url.contains("/stream/Show.S01E01.1080p.mkv"))
         assertTrue(url.contains("index=2"))
         assertTrue(url.contains("play="))
-        assertEquals(url, torrentStreamUrl("http://127.0.0.1:8090", "[$response]"))
+        assertEquals(url, awaitTorrentStreamUrl("http://127.0.0.1:8090", "[$response]") { error("Video is already available") })
     }
-    @Test(expected = IOException::class) fun missingVideoDoesNotProduceUnplayableLink() {
-        torrentStreamUrl("http://127.0.0.1:8090", """{"hash":"1234567890123456789012345678901234567890","file_stats":[]}""")
+    @Test(expected = IOException::class) fun missingVideoDoesNotProduceUnplayableLink() = runTest {
+        val emptyTorrent = """{"hash":"1234567890123456789012345678901234567890","file_stats":[]}"""
+        awaitTorrentStreamUrl("http://127.0.0.1:8090", emptyTorrent) { emptyTorrent }
+        Unit
     }
 
     @Test fun waitsForFilesWhenTorrServeReturnsOnlyTheHashAtFirst() = runTest {

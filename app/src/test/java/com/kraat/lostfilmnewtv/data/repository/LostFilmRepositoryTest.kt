@@ -49,6 +49,7 @@ import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepositoryImpl
 import com.kraat.lostfilmnewtv.data.poster.TmdbEnrichmentService
 import com.kraat.lostfilmnewtv.data.poster.TmdbEnrichmentServiceImpl
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -1693,6 +1694,40 @@ class LostFilmRepositoryTest {
         assertEquals(FavoriteSeriesResult.Unavailable(), favoritesRepository.loadFavoriteSeries())
         sessionKey = null
         assertEquals(FavoriteSeriesResult.Unavailable("Войдите в LostFilm"), favoritesRepository.loadFavoriteSeries())
+    }
+
+    @Test
+    fun favoriteSeriesShowsPostersProgressivelyAndWritesOnlyTheFinishedArtworkSnapshot() = runTest {
+        val cache = FavoriteSeriesCache(ApplicationProvider.getApplicationContext())
+        val session = "favorite-series-artwork"
+        createRepository(
+            pageHandler = { error("Unexpected release page request") },
+            accountPageHandler = { favoriteSeriesAccountPageHtml().withoutNativeArtwork() },
+            isAuthenticated = true,
+            favoriteSeriesCache = cache,
+            activeSessionKey = { session },
+            tmdbResolver = object : TmdbPosterResolver {
+                override suspend fun resolve(
+                    detailsUrl: String,
+                    titleRu: String,
+                    kind: ReleaseKind,
+                    originalReleaseYear: Int?,
+                ) = TmdbImageUrls(
+                    posterUrl = "https://image.tmdb.org/t/p/w500/$titleRu.jpg",
+                    backdropUrl = "",
+                )
+            },
+        )
+
+        val cachedPosterCounts = mutableListOf<Int>()
+        val emissions = favoritesRepository.observeFavoriteSeries()
+            .onEach { cachedPosterCounts += cache.read(session)!!.items.count { it.posterUrl.isNotBlank() } }
+            .toList()
+            .filterIsInstance<FavoriteSeriesResult.Success>()
+
+        assertEquals(listOf(0, 1, 2), emissions.map { result -> result.items.count { it.posterUrl.isNotBlank() } })
+        assertEquals(listOf(0, 0, 0), cachedPosterCounts)
+        assertEquals(emissions.last().items, cache.read(session)?.items)
     }
 
     @Test

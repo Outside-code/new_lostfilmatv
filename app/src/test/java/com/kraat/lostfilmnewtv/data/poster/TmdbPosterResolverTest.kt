@@ -25,6 +25,16 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class TmdbPosterResolverTest {
     @Test
+    fun localArtworkLookupDoesNotReadRoomTwiceOnAMiss() = runTest {
+        val dao = FakeTmdbPosterDao()
+        val resolver = TmdbPosterResolverImpl(tmdbClient = null, tmdbDao = dao)
+
+        assertNull(resolver.resolve("https://www.lostfilm.today/movies/Sample", "Фильм", ReleaseKind.MOVIE))
+
+        assertEquals(1, dao.lookupCount)
+    }
+
+    @Test
     fun uncachedCatalogMoviePublishesSearchArtworkWithoutLoadingTheGallery() = runTest {
         val url = "https://www.lostfilm.today/movies/Sample/"
         val poster = "https://image.tmdb.org/t/p/w780/poster.jpg"
@@ -1204,8 +1214,13 @@ private class FakeTmdbPosterDao(
 ) : TmdbPosterDao {
     var upserted: TmdbPosterMappingEntity? = null
         private set
+    var lookupCount = 0
+        private set
 
-    override suspend fun getByDetailsUrl(detailsUrl: String): TmdbPosterMappingEntity? = cached
+    override suspend fun getByDetailsUrl(detailsUrl: String): TmdbPosterMappingEntity? {
+        lookupCount++
+        return cached
+    }
     override suspend fun getByDetailsUrls(detailsUrls: List<String>): List<TmdbPosterMappingEntity> =
         detailsUrls.mapNotNull { getByDetailsUrl(it) }
 

@@ -358,19 +358,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onLostFilmHostChanged(value: String) {
-        _uiState.update { it.copy(lostFilmHost = value, lostFilmHostStatusText = null) }
-    }
-
-    fun onSaveLostFilmHostClick() {
-        val normalized = normalizeLostFilmHost(_uiState.value.lostFilmHost)
-        if (normalized == null) {
-            _uiState.update { it.copy(lostFilmHostStatusText = "Неверный адрес сервера") }
-            return
-        }
-        applyLostFilmHost(normalized)
-    }
-
     fun onLostFilmMirrorSelected(url: String) {
         if (url in LostFilmBaseUrl.MIRRORS) applyLostFilmHost(url)
     }
@@ -382,18 +369,6 @@ class SettingsViewModel @Inject constructor(
             it.copy(
                 lostFilmHost = normalized,
                 lostFilmHostStatusText = "Адрес сохранен",
-            )
-        }
-    }
-
-    fun onResetLostFilmHostClick() {
-        preferencesStore.resetLostFilmBaseUrl()
-        val restored = preferencesStore.readLostFilmBaseUrl()
-        LostFilmBaseUrl.set(restored)
-        _uiState.update {
-            it.copy(
-                lostFilmHost = restored,
-                lostFilmHostStatusText = "Адрес сброшен",
             )
         }
     }

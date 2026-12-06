@@ -27,15 +27,12 @@ class PlaybackPreferencesStoreLostFilmHostTest {
     }
 
     @Test
-    fun persistsWrittenValueAndResets() {
+    fun writesAndReadsCustomHostForExistingSettings() {
         val store = PlaybackPreferencesStore(
             ApplicationProvider.getApplicationContext(),
             "test_lostfilm_host_prefs_persist",
         )
         store.writeLostFilmBaseUrl("https://mirror.example.com")
         assertEquals("https://mirror.example.com", store.readLostFilmBaseUrl())
-
-        store.resetLostFilmBaseUrl()
-        assertEquals("https://www.lostfilm.today", store.readLostFilmBaseUrl())
     }
 }

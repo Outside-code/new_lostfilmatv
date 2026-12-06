@@ -51,9 +51,11 @@ class ReleaseApkLauncherTest {
             httpClient = OkHttpClient(),
         )
 
-        val result = launcher.launch(server.url("/app.apk").toString())
+        val progress = mutableListOf<Int>()
+        val result = launcher.launch(server.url("/app.apk").toString(), onDownloadProgress = { progress += it })
 
         assertTrue(result)
+        assertEquals(listOf(100), progress)
         assertEquals(Intent.ACTION_VIEW, context.startedIntent?.action)
         assertEquals("application/vnd.android.package-archive", context.startedIntent?.type)
         assertEquals("content", context.startedIntent?.data?.scheme)

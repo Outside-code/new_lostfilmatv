@@ -189,12 +189,6 @@ class PlaybackPreferencesStore(
             .apply()
     }
 
-    fun resetLostFilmBaseUrl() {
-        prefs.edit()
-            .remove(KEY_LOSTFILM_BASE_URL)
-            .apply()
-    }
-
     fun readHomeSelectedFeedMode(): HomeFeedMode {
         return HomeFeedMode.fromStorageValue(
             prefs.getString(KEY_HOME_SELECTED_FEED_MODE, null),

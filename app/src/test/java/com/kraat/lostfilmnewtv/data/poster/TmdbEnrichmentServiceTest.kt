@@ -11,9 +11,13 @@ import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -52,6 +56,33 @@ class TmdbEnrichmentServiceTest {
         if (this::database.isInitialized) {
             database.close()
         }
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun cancellingOneArtworkBatchDoesNotCancelAnotherBatchForTheSameItem() = runTest {
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseSecond = CompletableDeferred<Unit>()
+        var requests = 0
+        val poster = "https://image.tmdb.org/t/p/w500/poster.jpg"
+        val service = createService {
+            if (++requests == 1) {
+                firstStarted.complete(Unit)
+                awaitCancellation()
+            }
+            releaseSecond.await()
+            TmdbImageUrls(poster, "")
+        }
+        val items = listOf(summary(FIRST_URL))
+
+        val firstBatch = launch { service.enrichSummaries(items, persistToCache = false) }
+        firstStarted.await()
+        val nextBatch = async { service.enrichSummaries(items, persistToCache = false) }
+        runCurrent()
+        firstBatch.cancelAndJoin()
+        releaseSecond.complete(Unit)
+
+        assertEquals(poster, nextBatch.await().single().posterUrl)
     }
 
     @Test

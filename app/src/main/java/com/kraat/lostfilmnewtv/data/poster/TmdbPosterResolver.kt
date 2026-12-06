@@ -16,7 +16,6 @@ import com.kraat.lostfilmnewtv.data.network.KinoPoiskClient
 import com.kraat.lostfilmnewtv.data.network.TmdbPosterClient
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -173,6 +172,13 @@ class TmdbPosterResolverImpl(
             onArtwork = onArtwork,
         )?.let { return it.urls }
 
+        if (tmdbClient == null && kinoPoiskClient == null) {
+            return indexed?.artwork()?.also { artwork ->
+                onArtwork(artwork)
+                inMemoryCache[cacheKey] = artwork
+            }
+        }
+
         return withKeyLock(cacheKey) {
             // Под локом кеш могли заполнить параллельные вызовы.
             lookupCached(
@@ -185,9 +191,7 @@ class TmdbPosterResolverImpl(
                 onArtwork = onArtwork,
             )?.let { return@withKeyLock it.urls }
 
-            val result = if (tmdbClient == null && kinoPoiskClient == null) {
-                indexed?.artwork()?.also { onArtwork(it) }
-            } else if (indexed == null) {
+            val result = if (indexed == null) {
                 performSearch(cacheKey, detailsUrl, titleRu, kind, originalReleaseYear, fromCatalog, onArtwork)
             } else {
                 buildImagesFromTmdbId(cacheKey, detailsUrl, indexed.tmdbId, kind, onArtwork, indexed.artwork())
@@ -320,7 +324,7 @@ class TmdbPosterResolverImpl(
 
     private suspend fun <T> withKeyLock(key: String, block: suspend () -> T): T {
         val entry = locks.compute(key) { _, existing ->
-            (existing ?: LockEntry()).also { it.refs.incrementAndGet() }
+            (existing ?: LockEntry()).also { it.references++ }
         } ?: error("Unable to create TMDB lock for $key")
 
         return try {
@@ -328,8 +332,9 @@ class TmdbPosterResolverImpl(
                 block()
             }
         } finally {
-            if (entry.refs.decrementAndGet() == 0) {
-                locks.remove(key, entry)
+            locks.computeIfPresent(key) { _, current ->
+                current.references--
+                current.takeIf { it.references > 0 }
             }
         }
     }
@@ -1310,7 +1315,7 @@ class TmdbPosterResolverImpl(
 
 private class LockEntry {
     val mutex = Mutex()
-    val refs = AtomicInteger(0)
+    var references = 0
 }
 
 private data class ResolvedOverviews(

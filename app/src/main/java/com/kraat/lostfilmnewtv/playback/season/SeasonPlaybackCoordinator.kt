@@ -181,9 +181,6 @@ class SeasonPlaybackCoordinator @Inject constructor(
     }
 }
 
-internal fun torrentStreamUrl(baseUrl: String, response: String): String =
-    parseTorrentStatus(response).streamUrl(baseUrl) ?: throw IOException("В торренте не найден видеофайл")
-
 internal suspend fun awaitTorrentStreamUrl(
     baseUrl: String,
     response: String,
