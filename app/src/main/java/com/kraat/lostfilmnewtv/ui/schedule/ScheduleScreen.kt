@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SCHEDULE_SEASON
+import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
@@ -567,7 +568,7 @@ private fun ScheduleItemImage(
     ) {
         if (posterUrl != null) {
             val season = item.episodeLabel?.takeWhile(Char::isDigit)?.toIntOrNull()
-            val request = rememberScheduleImageRequest(posterUrl, season)
+            val request = rememberScheduleImageRequest(posterUrl, season, item.targetUrl)
             PosterImage(
                 model = request,
                 contentDescription = item.title,
@@ -590,14 +591,15 @@ private fun ScheduleItemImage(
 }
 
 @Composable
-private fun rememberScheduleImageRequest(posterUrl: String, season: Int?): ImageRequest {
+private fun rememberScheduleImageRequest(posterUrl: String, season: Int?, detailsUrl: String): ImageRequest {
     val context = LocalContext.current
-    return remember(context, posterUrl, season) {
+    return remember(context, posterUrl, season, detailsUrl) {
         ImageRequest.Builder(context)
             .data(TmdbImageInterceptor.smallPosterUrl(posterUrl))
             .size(300)
             .precision(coil.size.Precision.INEXACT)
             .setParameter(LOSTFILM_SCHEDULE_SEASON, season ?: 0)
+            .artworkDetailsUrl(detailsUrl)
             .allowRgb565(false)
             .crossfade(true)
             .build()

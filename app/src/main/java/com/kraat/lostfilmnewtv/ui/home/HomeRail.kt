@@ -58,7 +58,6 @@ import com.kraat.lostfilmnewtv.ui.theme.HomePanelBorder
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -67,7 +66,6 @@ private const val HOME_PAGING_SKELETON_COUNT = 4
 private const val POSTERS_AHEAD = 6
 private const val POSTERS_BEHIND = 2
 private const val POSTER_PREFETCH_CONCURRENCY = 2
-private const val POSTER_PREFETCH_DELAY_MS = 250L
 private val HOME_RAIL_CARD_SPACING = 9.dp
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
@@ -177,9 +175,8 @@ fun HomeRail(
             for (poster in pending) {
                 inWindow.getOrPut(poster) {
                     launch {
-                        delay(POSTER_PREFETCH_DELAY_MS)
                         permits.withPermit {
-                            imageLoader.execute(requestForPoster(poster.url, poster.preferSeriesPortrait))
+                            imageLoader.execute(requestForPoster(poster))
                         }
                     }
                 }

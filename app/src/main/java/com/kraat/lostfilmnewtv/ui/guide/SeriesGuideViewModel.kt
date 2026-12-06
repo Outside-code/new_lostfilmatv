@@ -8,6 +8,7 @@ import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.preferKnownArtwork
+import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.playback.CardPlaybackPrefetch
 import com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer
 import com.kraat.lostfilmnewtv.playback.season.SeasonLoginRequired
@@ -109,6 +110,7 @@ class SeriesGuideViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 title = preview.titleRu,
+                seriesUrl = it.seriesUrl.ifBlank { preview.detailsUrl },
                 posterUrl = preview.posterUrl,
                 tmdbRating = preview.tmdbRating,
             )
@@ -143,7 +145,11 @@ class SeriesGuideViewModel @Inject constructor(
                                 selectedEpisodeDetailsUrl = guide.selectedEpisodeDetailsUrl,
                             )
                             listed.copy(
-                                posterUrl = guide.posterUrl.preferKnownArtwork(previous.posterUrl),
+                                posterUrl = if (isLostFilmCatalogPreview(guide.posterUrl) && !previous.posterUrl.isNullOrBlank()) {
+                                    previous.posterUrl
+                                } else {
+                                    guide.posterUrl.preferKnownArtwork(previous.posterUrl)
+                                },
                                 tmdbRating = guide.tmdbRating ?: previous.tmdbRating,
                             )
                         }

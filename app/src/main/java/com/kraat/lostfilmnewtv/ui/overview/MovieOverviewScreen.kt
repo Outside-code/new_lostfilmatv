@@ -295,6 +295,7 @@ private fun MovieOverviewContent(details: ReleaseDetails?) {
                     DetailPosterImage(
                         url = safeDetails.posterUrl,
                         isMovie = true,
+                        detailsUrl = safeDetails.detailsUrl,
                         widthPx = posterWidthPx,
                         heightPx = posterHeightPx,
                         contentDescription = safeDetails.titleRu,

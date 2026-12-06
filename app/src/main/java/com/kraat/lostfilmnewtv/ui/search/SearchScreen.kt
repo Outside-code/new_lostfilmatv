@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.request.ImageRequest
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
@@ -348,10 +350,12 @@ private fun SearchResultCard(
                     item.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it)
                 }
                 if (!posterUrl.isNullOrBlank()) {
-                    val request = remember(context, posterUrl, posterWidthPx, posterHeightPx) {
+                    val request = remember(context, item.targetUrl, item.kind, posterUrl, posterWidthPx, posterHeightPx) {
                         ImageRequest.Builder(context)
                             .data(posterUrl)
                             .size(posterWidthPx, posterHeightPx)
+                            .setParameter(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES)
+                            .artworkDetailsUrl(item.targetUrl)
                             .build()
                     }
                     PosterImage(

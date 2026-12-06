@@ -46,6 +46,8 @@ import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
+import com.kraat.lostfilmnewtv.data.poster.catalogArtworkUrl
 import com.kraat.lostfilmnewtv.ui.theme.FocusBackground
 import com.kraat.lostfilmnewtv.ui.theme.FocusBorder
 import com.kraat.lostfilmnewtv.ui.theme.BadgeSurface
@@ -75,7 +77,7 @@ fun PosterCard(
     val requestForPoster = rememberPosterRequestFactory()
     val source = item.posterSource()
     val posterRequest = remember(source, requestForPoster) {
-        source?.let { requestForPoster(it.url, it.preferSeriesPortrait) }
+        source?.let(requestForPoster)
     }
     val carouselMotion = if (carouselSelected != null) {
         // Scale around the center without changing the slots used by D-pad focus search.
@@ -223,15 +225,19 @@ private fun PosterBadges(
     }
 }
 
-internal data class PosterSource(val url: String, val preferSeriesPortrait: Boolean)
+internal data class PosterSource(val url: String, val preferSeriesPortrait: Boolean, val detailsUrl: String? = null)
 
 internal fun ReleaseSummary.posterSource(): PosterSource? {
     if (needsCatalogPortrait()) return null
-    return PosterSource(posterUrl, preferSeriesPortrait = kind == ReleaseKind.SERIES && availabilityLabel == null)
+    return PosterSource(
+        posterUrl,
+        preferSeriesPortrait = kind == ReleaseKind.SERIES,
+        detailsUrl = catalogArtworkUrl(detailsUrl, kind),
+    )
 }
 
 @Composable
-internal fun rememberPosterRequestFactory(): (String, Boolean) -> ImageRequest {
+internal fun rememberPosterRequestFactory(): (PosterSource) -> ImageRequest {
     val context = LocalContext.current
     val density = LocalDensity.current
     val targetWidthPx = with(density) { (POSTER_CARD_WIDTH.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
@@ -241,12 +247,13 @@ internal fun rememberPosterRequestFactory(): (String, Boolean) -> ImageRequest {
     val displayWidthPx = maxOf(windowWidthPx, outputWidthPx)
 
     return remember(context, targetWidthPx, targetHeightPx, displayWidthPx) {
-        { posterUrl: String, preferSeriesPortrait: Boolean ->
+        { poster: PosterSource ->
             ImageRequest.Builder(context)
-                .data(TmdbImageInterceptor.thumbnailUrl(posterUrl, targetWidthPx, displayWidthPx))
+                .data(TmdbImageInterceptor.thumbnailUrl(poster.url, targetWidthPx, displayWidthPx))
                 .size(targetWidthPx, targetHeightPx)
                 .setParameter(LOSTFILM_COMPACT_ARTWORK, displayWidthPx <= 1920)
-                .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
+                .setParameter(LOSTFILM_SERIES_PORTRAIT, poster.preferSeriesPortrait)
+                .artworkDetailsUrl(poster.detailsUrl)
                 .build()
         }
     }

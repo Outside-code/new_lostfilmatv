@@ -20,6 +20,7 @@ import com.kraat.lostfilmnewtv.playback.scheduleLocalMaintenance
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LostFilmArtworkInterceptor
+import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 
 @HiltAndroidApp
 class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFactory {
@@ -32,6 +33,8 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
     lateinit var okHttpClient: dagger.Lazy<OkHttpClient>
     @Inject
     lateinit var database: dagger.Lazy<LostFilmDatabase>
+    @Inject
+    lateinit var catalogPosterIndex: dagger.Lazy<CatalogPosterIndex>
 
     override val workManagerConfiguration: Configuration
         get() = workerConfiguration
@@ -69,7 +72,7 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
                     .build()
             }
             .components {
-                add(LostFilmArtworkInterceptor())
+                add(LostFilmArtworkInterceptor(catalogPosterIndex = { catalogPosterIndex.get() }))
                 add(TmdbImageInterceptor())
             }
             .crossfade(false)

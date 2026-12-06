@@ -28,6 +28,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
@@ -110,12 +111,15 @@ internal fun DetailPosterImage(
     alpha: Float = 1f,
     preferSeriesPortrait: Boolean = false,
     isMovie: Boolean = false,
+    detailsUrl: String? = null,
 ) {
     val posterUrl = url.takeUnless { isMovie && isLostFilmCatalogPreview(it) }
     val context = LocalContext.current
     val catalogRequestFactory = rememberPosterRequestFactory()
-    val thumbnail = remember(posterUrl, catalogRequestFactory, preferSeriesPortrait) {
-        posterUrl?.takeIf(String::isNotBlank)?.let { catalogRequestFactory(it, preferSeriesPortrait) }
+    val thumbnail = remember(posterUrl, catalogRequestFactory, preferSeriesPortrait, detailsUrl) {
+        posterUrl?.takeIf(String::isNotBlank)?.let {
+            catalogRequestFactory(PosterSource(it, preferSeriesPortrait, detailsUrl))
+        }
     }
     val fullPoster = remember(context, posterUrl, widthPx, heightPx, thumbnail, preferSeriesPortrait) {
         posterUrl?.takeIf(String::isNotBlank)?.let { source ->
@@ -125,6 +129,7 @@ internal fun DetailPosterImage(
                 .data(imageUrl)
                 .size(widthPx, heightPx)
                 .setParameter(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait)
+                .artworkDetailsUrl(detailsUrl)
                 .build()
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +34,10 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
+import coil.request.ImageRequest
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
@@ -53,6 +58,7 @@ fun PlaybackHistoryScreen(
     entries: List<PlaybackHistoryEntry>,
     onOpenDetails: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     var lastOpenedKey by rememberSaveable { mutableStateOf<String?>(null) }
     val focusKey = entries.firstOrNull { it.key == lastOpenedKey }?.key ?: entries.firstOrNull()?.key
     val focusRequester = remember { FocusRequester() }
@@ -118,8 +124,17 @@ fun PlaybackHistoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
+                            val artwork = remember(context, entry.posterUrl, entry.detailsUrl) {
+                                entry.posterUrl.takeIf(String::isNotBlank)?.let { url ->
+                                    ImageRequest.Builder(context).data(url).size(300)
+                                        .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
+                                        .setParameter(LOSTFILM_SERIES_PORTRAIT, entry.key.startsWith("/series/"))
+                                        .artworkDetailsUrl(entry.detailsUrl)
+                                        .build()
+                                }
+                            }
                             PosterImage(
-                                model = entry.posterUrl,
+                                model = artwork,
                                 contentDescription = null,
                                 modifier = Modifier.size(48.dp, 64.dp).clip(RoundedCornerShape(6.dp)),
                             )

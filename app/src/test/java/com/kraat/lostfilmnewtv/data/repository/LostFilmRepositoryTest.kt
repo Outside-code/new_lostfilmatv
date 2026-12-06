@@ -1785,6 +1785,23 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun favoriteSeriesUseIndexedArtInTheFirstVisibleList() = runTest {
+        createRepository(
+            pageHandler = { error("Unexpected release page request") },
+            accountPageHandler = { favoriteSeriesAccountPageHtml().withoutNativeArtwork() },
+            isAuthenticated = true,
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"entries":{"/series/alpha":{"tmdbId":1,"posterPath":"/alpha.jpg","backdropPath":"/frame.jpg"}}}"""
+            },
+        )
+
+        val first = favoritesRepository.observeFavoriteSeries().first() as FavoriteSeriesResult.Success
+        assertEquals("https://image.tmdb.org/t/p/w780/alpha.jpg", first.items[0].posterUrl)
+        assertEquals("https://image.tmdb.org/t/p/w1280/frame.jpg", first.items[0].backdropUrl)
+        assertEquals("", first.items[1].posterUrl)
+    }
+
+    @Test
     fun loadFavoriteSeries_returnsUnavailable_withoutSession() = runTest {
         val repository = createRepository(
             pageHandler = { fixture("new-page-1.html") },
@@ -3084,6 +3101,7 @@ class LostFilmRepositoryTest {
             hasAuthenticatedSession = { isAuthenticated },
             clock = favoriteSeriesClock,
             favoriteSeriesCache = favoriteSeriesCache,
+            catalogPosterIndex = catalogPosterIndex,
             activeSessionKey = activeSessionKey,
         )
         return LostFilmRepositoryImpl(

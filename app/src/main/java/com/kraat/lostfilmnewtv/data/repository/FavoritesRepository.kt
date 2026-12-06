@@ -20,9 +20,12 @@ import com.kraat.lostfilmnewtv.data.parser.FavoriteSeriesRef
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmFavoriteSeriesParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmSeasonEpisodesParser
+import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import com.kraat.lostfilmnewtv.data.parser.toEntity
+import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import com.kraat.lostfilmnewtv.data.poster.TmdbEnrichmentService
+import com.kraat.lostfilmnewtv.data.poster.TmdbPosterEnricher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -69,6 +72,7 @@ class FavoritesRepositoryImpl(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val favoriteSeriesCache: FavoriteSeriesCache? = null,
     private val activeSessionKey: suspend () -> String? = { null },
+    private val catalogPosterIndex: CatalogPosterIndex? = null,
 ) : FavoritesRepository {
 
     private val favoriteSeriesParser = LostFilmFavoriteSeriesParser()
@@ -398,24 +402,27 @@ class FavoritesRepositoryImpl(
                 true
             }
 
-        if (cached != null) emit(FavoriteSeriesResult.Success(cached.items))
+        val savedCards = cached?.items?.withLocalSeriesArtwork()
+        if (savedCards != null) emit(FavoriteSeriesResult.Success(savedCards))
         var hasSnapshot = cached != null
         try {
             val now = clock()
             val isFresh = cached != null && cached.fetchedAt > 0 &&
                 now - cached.fetchedAt in 0 until FAVORITE_SERIES_CACHE_TTL_MS
             val items = if (cached != null && isFresh) {
-                cached.items
+                savedCards.orEmpty()
             } else {
-                val previous = cached?.items.orEmpty().associateBy { it.id }
+                val previous = savedCards.orEmpty().associateBy { it.id }
                 favoriteSeriesParser.parse(httpClient.fetchAccountPage(favoriteSeriesRoute))
                     .mapIndexed { index, series ->
-                        previous[series.seriesUrl]?.copy(
+                        val old = previous[series.seriesUrl]
+                        old?.copy(
                             titleRu = series.titleRu,
+                            posterUrl = old.posterUrl.ifBlank { series.posterUrl },
                             positionInPage = index,
                             fetchedAt = now,
                         ) ?: series.toFavoriteSeriesSummary(index, now)
-                    }
+                    }.withLocalSeriesArtwork()
             }
             val fetchedAt = if (cached != null && isFresh) cached.fetchedAt else now
             if (!isFresh) {
@@ -443,6 +450,15 @@ class FavoritesRepositoryImpl(
             if (!hasSnapshot) emit(FavoriteSeriesResult.Unavailable())
         }
     }
+
+    private suspend fun List<ReleaseSummary>.withLocalSeriesArtwork(): List<ReleaseSummary> =
+        withContext(Dispatchers.IO) {
+            map { item ->
+                val indexed = catalogPosterIndex?.entry(item.detailsUrl, null)?.artwork()
+                val artwork = TmdbPosterEnricher.enrichSummary(item, indexed)
+                artwork.copy(backdropUrl = artwork.backdropUrl ?: lostFilmBackdropUrl(artwork.posterUrl))
+            }
+        }
 
     private suspend fun updateFavoriteSeriesCache(detailsUrl: String, isFavorite: Boolean) {
         val seriesUrl = seriesRootUrlRegex().matchEntire(detailsUrl)?.groupValues?.get(1) ?: return

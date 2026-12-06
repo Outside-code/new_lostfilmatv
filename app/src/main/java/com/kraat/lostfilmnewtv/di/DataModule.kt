@@ -57,13 +57,6 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideCatalogPosterIndex(@ApplicationContext context: Context): CatalogPosterIndex =
-        CatalogPosterIndex {
-            context.assets.open(CatalogPosterIndex.FILE_NAME).bufferedReader().use { it.readText() }
-        }
-
-    @Provides
-    @Singleton
     fun provideCatalogTrailerIndex(@ApplicationContext context: Context): CatalogTrailerIndex =
         CatalogTrailerIndex {
             context.assets.open(CatalogTrailerIndex.FILE_NAME).bufferedReader().use { it.readText() }
@@ -95,6 +88,7 @@ object DataModule {
         tmdbEnrichmentService: TmdbEnrichmentService,
         sessionStore: EncryptedSessionStore,
         favoriteSeriesCache: FavoriteSeriesCache,
+        catalogPosterIndex: CatalogPosterIndex,
     ): FavoritesRepository = FavoritesRepositoryImpl(
         httpClient = httpClient,
         releaseDao = releaseDao,
@@ -104,6 +98,7 @@ object DataModule {
             session != null && !sessionStore.isExpired()
         },
         favoriteSeriesCache = favoriteSeriesCache,
+        catalogPosterIndex = catalogPosterIndex,
         activeSessionKey = {
             sessionStore.read()?.takeIf { !sessionStore.isExpired() }
                 ?.toCookieString()?.encodeUtf8()?.sha256()?.hex()

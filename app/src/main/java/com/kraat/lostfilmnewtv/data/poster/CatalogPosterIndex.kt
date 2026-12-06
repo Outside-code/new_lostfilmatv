@@ -1,11 +1,15 @@
 package com.kraat.lostfilmnewtv.data.poster
 
+import android.content.Context
 import android.util.Log
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor.Companion.TMDB_DIRECT_IMAGE_PREFIX
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -19,7 +23,13 @@ internal fun catalogArtworkUrl(detailsUrl: String, kind: ReleaseKind): String {
     return url.newBuilder().encodedPath(seriesPath).query(null).fragment(null).build().toString()
 }
 
+@Singleton
 class CatalogPosterIndex internal constructor(read: () -> String) {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this({
+        context.assets.open(FILE_NAME).bufferedReader().use { it.readText() }
+    })
+
     private val snapshot by lazy {
         try {
             Json.decodeFromString<Snapshot>(read())

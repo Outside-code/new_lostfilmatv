@@ -26,7 +26,7 @@ private val seasonThumbnail =
     Regex("""(/Static/Images/\d+/Posters/)(?:image|icon)(_s\d+\.jpg)""", RegexOption.IGNORE_CASE)
 
 private val seriesThumbnail =
-    Regex("""(/Static/Images/\d+/Posters/)(?:image|icon)\.jpg""", RegexOption.IGNORE_CASE)
+    Regex("""(/Static/Images/\d+/Posters/)(?:image|icon|poster)\.jpg""", RegexOption.IGNORE_CASE)
 
 internal fun lostFilmPortraitUrl(source: String, preferSeriesPortrait: Boolean, compact: Boolean): String? {
     val path = lostFilmArtworkUrl(source)?.toHttpUrlOrNull()?.encodedPath ?: return null

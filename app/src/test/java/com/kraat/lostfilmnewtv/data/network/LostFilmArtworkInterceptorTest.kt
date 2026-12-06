@@ -1,8 +1,8 @@
 package com.kraat.lostfilmnewtv.data.network
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import androidx.test.core.app.ApplicationProvider
 import coil.annotation.ExperimentalCoilApi
 import coil.decode.DataSource
@@ -14,6 +14,7 @@ import coil.request.ImageResult
 import coil.request.SuccessResult
 import coil.size.Size
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
+import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.test.runTest
 import okhttp3.Protocol
@@ -108,6 +109,40 @@ class LostFilmArtworkInterceptorTest {
         }
     }
 
+    @Test
+    fun seriesGuideUsesASeasonPortraitInsteadOfTheSeriesBanner() = runTest {
+        val banner = "${LostFilmBaseUrl.get()}/Static/Images/1107/Posters/poster.jpg"
+        val portrait = "${LostFilmBaseUrl.get()}/Static/Images/1107/Posters/shmoster_s1.jpg"
+        val request = ImageRequest.Builder(context).data(banner)
+            .setParameter(LOSTFILM_SERIES_PORTRAIT, true)
+            .build()
+        val chain = RecordingChain(request, handler = { success(it) })
+
+        assertEquals(portrait, LostFilmArtworkInterceptor().intercept(chain).request.data)
+        assertEquals(listOf(portrait), chain.urls)
+    }
+
+    @Test
+    fun landscapeReturnedAsASeasonPosterFallsBackToTheIndexedSeriesPortrait() = runTest {
+        val banner = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/poster.jpg"
+        val badPortrait = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/shmoster_s1.jpg"
+        val fallback = "https://image.tmdb.org/t/p/w500/widows.jpg"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Widows_Bay":{"tmdbId":123,"posterPath":"/widows.jpg"}}}"""
+        }
+        val request = ImageRequest.Builder(context).data(banner)
+            .setParameter(LOSTFILM_SERIES_PORTRAIT, true)
+            .artworkDetailsUrl("${LostFilmBaseUrl.get()}/series/Widows_Bay/season_1/episode_1")
+            .build()
+        val chain = RecordingChain(request, size = Size(260, 390), handler = {
+            if (it.data == badPortrait) success(it, width = 60, height = 40) else success(it)
+        })
+        val interceptor = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
+
+        assertEquals(fallback, interceptor.intercept(chain).request.data)
+        assertEquals(listOf(badPortrait, fallback), chain.urls)
+    }
+
     private fun recordingChain(handler: (ImageRequest) -> ImageResult): RecordingChain =
         RecordingChain(
             ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}$sourcePath")
@@ -130,8 +165,12 @@ class LostFilmArtworkInterceptorTest {
             ),
         )
 
-    private fun success(request: ImageRequest): SuccessResult =
-        SuccessResult(ColorDrawable(Color.BLUE), request, DataSource.NETWORK)
+    private fun success(request: ImageRequest, width: Int = 40, height: Int = 60): SuccessResult =
+        SuccessResult(
+            BitmapDrawable(context.resources, Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)),
+            request,
+            DataSource.NETWORK,
+        )
 
     @OptIn(ExperimentalCoilApi::class)
     private class RecordingChain(

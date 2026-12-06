@@ -920,6 +920,7 @@ private fun PosterCard(details: ReleaseDetails?) {
                 contentScale = ContentScale.Fit,
                 preferSeriesPortrait = details.kind == ReleaseKind.SERIES,
                 isMovie = details.kind == ReleaseKind.MOVIE,
+                detailsUrl = details.detailsUrl,
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.92f,
             )

@@ -169,7 +169,7 @@ private fun GuideLoadingState(state: SeriesGuideUiState) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         if (state.title.isNotBlank()) {
-            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList())
+            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList(), state.seriesUrl)
         } else Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -304,7 +304,7 @@ private fun GuideStatusLayout(state: SeriesGuideUiState, content: @Composable ()
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (state.title.isNotBlank()) {
-            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList())
+            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList(), state.seriesUrl)
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             content()
@@ -375,7 +375,7 @@ private fun GuideContent(
             .padding(start = 48.dp, top = 24.dp, end = 48.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        GuideHeroSection(title, posterUrl, actions.tmdbRating, seasons)
+        GuideHeroSection(title, posterUrl, actions.tmdbRating, seasons, actions.seriesUrl)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (resumeEpisodeLabel != null) {
@@ -492,6 +492,7 @@ private fun GuideHeroSection(
     posterUrl: String?,
     rating: String?,
     seasons: List<SeriesGuideSeason>,
+    seriesUrl: String,
 ) {
     val density = LocalDensity.current
     val posterWidthPx = with(density) { 104.dp.toPx().roundToInt().coerceAtLeast(1) }
@@ -520,6 +521,7 @@ private fun GuideHeroSection(
                 heightPx = posterHeightPx,
                 contentDescription = title,
                 preferSeriesPortrait = true,
+                detailsUrl = seriesUrl,
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.94f,
             )

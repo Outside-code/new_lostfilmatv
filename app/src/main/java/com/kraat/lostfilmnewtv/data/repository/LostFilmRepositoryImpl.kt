@@ -205,9 +205,10 @@ class LostFilmRepositoryImpl(
                 }
                 return@flow
             }
-            itemsToEnrich = fetchedPage.items.withIndexedArtwork()
             hasNextPage = fetchedPage.hasNextPage
             currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
+            // Paging cancels the previous collector; keep any portraits it did not finish.
+            itemsToEnrich = currentItems.filter { it.pageNumber == pageNumber || it.needsCatalogPortrait() }
             emit(PageState.Content(
                 pageNumber = pageNumber,
                 items = currentItems,

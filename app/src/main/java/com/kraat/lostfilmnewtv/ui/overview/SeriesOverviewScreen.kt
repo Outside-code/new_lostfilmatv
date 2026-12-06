@@ -380,7 +380,8 @@ private fun OverviewContent(
                         contentDescription = safeOverview.titleRu,
                         contentScale = ContentScale.Fit,
                         preferSeriesPortrait = true,
-                modifier = Modifier.fillMaxSize(),
+                        detailsUrl = safeOverview.seriesUrl,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 

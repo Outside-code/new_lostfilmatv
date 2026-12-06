@@ -26,6 +26,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -507,6 +508,7 @@ fun HomeScreen(
                                     onEndReached = onEndReached,
                                     nextPage = activeModeData.nextPage.takeIf { activeModeData.hasNextPage },
                                     pageWarmupDistance = when (state.selectedMode) {
+                                        HomeFeedMode.AllNew -> if (watchFilter == ReleaseWatchFilter.All) 8 else 0
                                         HomeFeedMode.Movies, HomeFeedMode.Series -> 8
                                         else -> 0
                                     },
@@ -785,7 +787,11 @@ private fun HomeBackdrop(item: ReleaseSummary?) {
             settledBackdropUrl = backdropUrl
         }
     }
-    TvBackdrop(settledBackdropUrl, crossfadeMillis = 150)
+    if (settledBackdropUrl == backdropUrl) {
+        key(backdropUrl) {
+            TvBackdrop(backdropUrl, crossfadeMillis = 150)
+        }
+    }
 }
 
 @Composable
