@@ -347,6 +347,28 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun observePage_replacesCachedLostFilmBannerWithIndexedTmdbFrame() = runTest {
+        val fetchedAt = NOW - 60_000
+        val movie = LostFilmListParser().parse(fixture("movies-rail.html"), 1, fetchedAt).first()
+        releaseDao.replacePage(
+            pageNumber = 1,
+            summaries = listOf(ReleaseSummaryEntity.fromModel(movie)),
+            metadata = PageCacheMetadataEntity(1, fetchedAt, 1, false),
+        )
+        val index = CatalogPosterIndex {
+            """{"entries":{"/movies/Hopeu":{"tmdbId":12,"posterPath":"/hope-portrait.jpg","backdropPath":"/hope-frame.jpg"}}}"""
+        }
+        val repository = createRepository(
+            pageHandler = { error("Fresh Room cache should prevent a LostFilm request") },
+            catalogPosterIndex = index,
+        )
+
+        val movieFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
+
+        assertEquals("https://image.tmdb.org/t/p/w1280/hope-frame.jpg", movieFromCache.backdropUrl)
+    }
+
+    @Test
     fun observePage_hitsNetwork_whenRoomCacheIsStale() = runTest {
         // Seed Room with cache fetched 15 minutes ago — outside 10-min TTL.
         seedPage(pageNumber = 1, fetchedAt = NOW - 15 * 60 * 1000L)

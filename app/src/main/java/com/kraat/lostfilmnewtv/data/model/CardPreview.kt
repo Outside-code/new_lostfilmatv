@@ -39,7 +39,7 @@ internal fun ReleaseDetails.withCardPreview(preview: ReleaseDetails?): ReleaseDe
     return copy(
         posterUrl = kind.portraitOverMoviePreview(posterUrl, preview.posterUrl)
             ?: posterUrl.preferKnownArtwork(preview.posterUrl).orEmpty(),
-        backdropUrl = backdropUrl.preferKnownArtwork(preview.backdropUrl),
+        backdropUrl = backdropUrl.preferBackdropArtwork(preview.backdropUrl),
         episodeOverviewRu = episodeOverviewRu?.takeIf(String::isNotBlank) ?: preview.episodeOverviewRu,
         episodeOverviewSource = episodeOverviewSource ?: preview.episodeOverviewSource,
         movieOverviewRu = movieOverviewRu?.takeIf(String::isNotBlank) ?: preview.movieOverviewRu,
@@ -58,6 +58,20 @@ internal fun String?.preferKnownArtwork(preview: String?): String? =
         else -> this
     }
 
+
+internal fun String?.hasTmdbArtwork(): Boolean =
+    !isNullOrBlank() && TmdbImageInterceptor.isTmdbArtworkUrl(this)
+
+private fun String?.backdropRank(): Int = when {
+    isNullOrBlank() -> 0
+    TmdbImageInterceptor.isTmdbArtworkUrl(this) -> 3 // large TMDB frame, rendered from /original/
+    lostFilmArtworkUrl(this) != null -> 2 // small LostFilm banner, only a fallback
+    else -> 1
+}
+
+/** Backdrops, unlike portraits, prefer the large TMDB frame over the small LostFilm banner. */
+internal fun String?.preferBackdropArtwork(other: String?): String? =
+    if (other.backdropRank() > backdropRank()) other else this
 
 internal fun ReleaseKind.portraitOverMoviePreview(first: String?, second: String?): String? {
     if (this != ReleaseKind.MOVIE || first.isNullOrBlank() || second.isNullOrBlank()) return null

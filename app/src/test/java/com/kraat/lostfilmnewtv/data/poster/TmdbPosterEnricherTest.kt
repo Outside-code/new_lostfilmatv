@@ -143,4 +143,76 @@ class TmdbPosterEnricherTest {
         assertEquals(details.backdropUrl, enriched.backdropUrl)
         assertEquals(details.episodeOverviewRu, enriched.episodeOverviewRu)
     }
+
+    private val lostFilmBanner = "$BASE_URL/Static/Images/1189/Posters/poster.jpg"
+    private val tmdbFrame = "https://image.tmdb.org/t/p/w1280/frame.jpg"
+
+    private fun episodeSummary(backdrop: String?) = ReleaseSummary(
+        id = "$BASE_URL/series/Test/season_1/episode_2/",
+        kind = ReleaseKind.SERIES,
+        titleRu = "Тест",
+        episodeTitleRu = null,
+        seasonNumber = 1,
+        episodeNumber = 2,
+        releaseDateRu = "16.03.2026",
+        posterUrl = "$BASE_URL/Static/Images/1189/Posters/image_s1.jpg",
+        detailsUrl = "$BASE_URL/series/Test/season_1/episode_2/",
+        pageNumber = 1,
+        positionInPage = 0,
+        fetchedAt = 1L,
+        backdropUrl = backdrop,
+    )
+
+    private fun episodeDetails(backdrop: String?) = ReleaseDetails(
+        detailsUrl = "$BASE_URL/series/Test/season_1/episode_2/",
+        kind = ReleaseKind.SERIES,
+        titleRu = "Тест",
+        seasonNumber = 1,
+        episodeNumber = 2,
+        releaseDateRu = "16.03.2026",
+        posterUrl = "$BASE_URL/Static/Images/1189/Posters/image_s1.jpg",
+        fetchedAt = 1L,
+        backdropUrl = backdrop,
+    )
+
+    @Test
+    fun enrichSummary_prefersTmdbFrameOverLostFilmBanner() {
+        val enriched = TmdbPosterEnricher.enrichSummary(
+            episodeSummary(lostFilmBanner),
+            TmdbImageUrls(posterUrl = "", backdropUrl = tmdbFrame),
+        )
+
+        assertEquals(tmdbFrame, enriched.backdropUrl)
+        assertEquals("Постер LostFilm не должен меняться", episodeSummary(null).posterUrl, enriched.posterUrl)
+    }
+
+    @Test
+    fun enrichSummary_keepsLostFilmBannerWhenTmdbHasNoFrame() {
+        val enriched = TmdbPosterEnricher.enrichSummary(
+            episodeSummary(lostFilmBanner),
+            TmdbImageUrls(posterUrl = "", backdropUrl = ""),
+        )
+
+        assertEquals(lostFilmBanner, enriched.backdropUrl)
+    }
+
+    @Test
+    fun enrichDetails_prefersTmdbFrameOverLostFilmBanner() {
+        val enriched = TmdbPosterEnricher.enrichDetails(
+            episodeDetails(lostFilmBanner),
+            TmdbImageUrls(posterUrl = "", backdropUrl = tmdbFrame),
+        )
+
+        assertEquals(tmdbFrame, enriched.backdropUrl)
+    }
+
+    @Test
+    fun withCardPreview_doesNotReplaceTmdbFrameWithThePreviewBanner() {
+        val merged = episodeDetails(tmdbFrame).withCardPreview(episodeDetails(lostFilmBanner))
+        val upgraded = episodeDetails(lostFilmBanner).withCardPreview(episodeDetails(tmdbFrame))
+
+        assertEquals(tmdbFrame, merged.backdropUrl)
+        assertEquals(tmdbFrame, upgraded.backdropUrl)
+        assertEquals(lostFilmBanner, episodeDetails(lostFilmBanner).withCardPreview(episodeDetails(null)).backdropUrl)
+    }
 }

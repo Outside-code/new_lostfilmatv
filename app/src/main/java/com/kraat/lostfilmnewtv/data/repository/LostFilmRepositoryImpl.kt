@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
+import com.kraat.lostfilmnewtv.data.model.hasTmdbArtwork
 import com.kraat.lostfilmnewtv.data.model.toCardPreview
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -248,16 +249,25 @@ class LostFilmRepositoryImpl(
 
     private suspend fun List<ReleaseSummary>.withIndexedMoviePosters(): List<ReleaseSummary> {
         val index = catalogPosterIndex ?: return this
-        if (none { it.needsMoviePoster() }) return this
+        if (none { it.needsIndexedArtwork() }) return this
         return withContext(Dispatchers.IO) {
             map { item ->
-                if (!item.needsMoviePoster()) item else TmdbPosterEnricher.enrichSummary(
+                if (!item.needsIndexedArtwork()) item else TmdbPosterEnricher.enrichSummary(
                     item,
-                    index.entry(item.detailsUrl, item.originalReleaseYear)?.artwork(),
+                    index.indexedArtwork(item.detailsUrl, item.kind, item.originalReleaseYear),
                 )
             }
         }
     }
+
+    // A LostFilm banner is only a fallback: the bundled index may hold a sharper TMDB frame.
+    private fun ReleaseSummary.needsIndexedArtwork(): Boolean =
+        needsMoviePoster() || !backdropUrl.hasTmdbArtwork()
+
+    private fun CatalogPosterIndex.indexedArtwork(detailsUrl: String, kind: ReleaseKind, year: Int?) =
+        // Episode and season URLs belong to the series entry; its year is not the episode year.
+        if (kind == ReleaseKind.SERIES) entry(detailsUrl.substringBefore("/season_"), null)?.artwork()
+        else entry(detailsUrl, year)?.artwork()
 
     private fun ReleaseSummary.needsMoviePoster(): Boolean =
         kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
@@ -416,7 +426,7 @@ class LostFilmRepositoryImpl(
                 refreshFavoriteMetadataIfNeeded(
                     refreshCachedTorrentLinksIfNeeded(cachedDetails.toModel()),
                 ),
-            )
+            ).withIndexedBackdrop()
             // Fully enriched cached details already include TMDB artwork and LostFilm overview, so avoid touching the resolver.
             // Movie details cached before year-aware TMDB matching can contain a wrong same-title poster.
             if (
@@ -530,9 +540,16 @@ class LostFilmRepositoryImpl(
         kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
     private fun ReleaseDetails.withIndexedMoviePoster(): ReleaseDetails {
-        if (!needsMoviePoster()) return this
-        val artwork = catalogPosterIndex?.entry(detailsUrl, originalReleaseYear)?.artwork() ?: return this
+        if (!needsMoviePoster()) return withIndexedBackdrop()
+        val artwork = catalogPosterIndex?.indexedArtwork(detailsUrl, kind, originalReleaseYear) ?: return this
         return TmdbPosterEnricher.enrichDetails(this, artwork)
+    }
+
+    private fun ReleaseDetails.withIndexedBackdrop(): ReleaseDetails {
+        if (backdropUrl.hasTmdbArtwork()) return this
+        val backdrop = catalogPosterIndex?.indexedArtwork(detailsUrl, kind, originalReleaseYear)
+            ?.backdropUrl?.takeIf(String::isNotBlank) ?: return this
+        return copy(backdropUrl = backdrop)
     }
 
     private suspend fun loadCardPage(normalizedDetailsUrl: String): DetailsResult {

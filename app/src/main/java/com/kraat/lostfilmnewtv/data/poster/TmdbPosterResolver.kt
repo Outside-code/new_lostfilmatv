@@ -101,7 +101,13 @@ class TmdbPosterResolverImpl(
                     TmdbImageUrls(it.posterUrl, it.backdropUrl, rating = it.rating)
                 }
                 val artwork = cached?.takeIf { it.posterUrl.isNotBlank() }
-                    ?: catalogPosterIndex?.entry(item.detailsUrl, item.originalReleaseYear)?.artwork()
+                    ?: catalogPosterIndex?.let { index ->
+                        if (item.kind == ReleaseKind.SERIES) {
+                            index.entry(item.detailsUrl.substringBefore("/season_"), null)
+                        } else {
+                            index.entry(item.detailsUrl, item.originalReleaseYear)
+                        }
+                    }?.artwork()
                     ?: cached
                 TmdbPosterEnricher.enrichSummary(item, artwork)
             }
