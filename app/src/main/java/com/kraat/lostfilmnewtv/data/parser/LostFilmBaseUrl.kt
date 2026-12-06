@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.data.parser
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
 /**
  * Runtime holder for the LostFilm base URL.
  *
@@ -13,7 +15,6 @@ object LostFilmBaseUrl {
     const val DOWNLOAD = "https://www.lostfilm.download"
     const val DEFAULT = TODAY
 
-    /** Mirrors offered in Settings → Server, in display order. */
     val MIRRORS: List<String> = listOf(TODAY, TV, DOWNLOAD)
 
     @Volatile
@@ -25,3 +26,9 @@ object LostFilmBaseUrl {
         current = value.trim().trimEnd('/').ifBlank { DEFAULT }
     }
 }
+
+private val lostFilmMirrorHosts = LostFilmBaseUrl.MIRRORS.mapTo(mutableSetOf()) {
+    it.toHttpUrl().host.removePrefix("www.")
+}
+
+internal fun String.isOfficialLostFilmHost(): Boolean = removePrefix("www.") in lostFilmMirrorHosts

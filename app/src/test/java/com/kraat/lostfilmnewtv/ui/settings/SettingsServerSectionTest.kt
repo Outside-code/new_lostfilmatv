@@ -60,7 +60,7 @@ class SettingsServerSectionTest {
     }
 
     @Test
-    fun serverSection_showsAllThreeMirrorChoices() {
+    fun serverSection_showsAllMirrorChoices() {
         setServerSection()
 
         composeRule.onNodeWithTag("settings-section-server").assertIsSelected()
@@ -111,10 +111,7 @@ class SettingsServerSectionTest {
             pressKey(Key.DirectionUp)
         }
         composeRule.onNodeWithTag("settings-mirror-lostfilm.tv").assertIsFocused()
-        composeRule.onRoot().performKeyInput {
-            pressKey(Key.DirectionDown)
-            pressKey(Key.DirectionLeft)
-        }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithTag("settings-section-server").assertIsFocused()
         assertEquals(
             listOf("https://www.lostfilm.today", "https://www.lostfilm.tv", "https://www.lostfilm.download"),

@@ -3,11 +3,6 @@ package com.kraat.lostfilmnewtv.data.parser
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Element
 
-internal fun String.isOfficialLostFilmHost(): Boolean {
-    val host = removePrefix("www.")
-    return host == "lostfilm.tv" || host == "lostfilm.today" || host == "lostfilm.download"
-}
-
 internal fun lostFilmArtworkUrl(raw: String?, baseUrl: String = BASE_URL): String? {
     val source = raw?.trim()?.takeIf(String::isNotEmpty) ?: return null
     val base = baseUrl.toHttpUrlOrNull() ?: return null
@@ -62,6 +57,9 @@ internal fun lostFilmSchedulePreviewUrls(source: String, seasonNumber: Int?): Li
 private val fullPortrait =
     Regex("""(/Static/Images/\d+/Posters/)shmoster(_s\d+\.jpg)""", RegexOption.IGNORE_CASE)
 
+private val catalogBackdropSource =
+    Regex("""(/Static/Images/\d+/Posters/)(?:image|icon|poster)(?:_s\d+)?\.jpg""", RegexOption.IGNORE_CASE)
+
 internal fun lostFilmPlaybackThumbnailUrl(source: String): String? {
     val path = lostFilmArtworkUrl(source)?.toHttpUrlOrNull()?.encodedPath ?: return null
     fullPortrait.matchEntire(path)?.let { match ->
@@ -72,9 +70,7 @@ internal fun lostFilmPlaybackThumbnailUrl(source: String): String? {
 
 internal fun lostFilmBackdropUrl(poster: String): String? {
     val path = lostFilmArtworkUrl(poster)?.toHttpUrlOrNull()?.encodedPath ?: return null
-    seasonThumbnail.matchEntire(path)?.let { match ->
-        return lostFilmArtworkUrl(match.groupValues[1] + "poster" + match.groupValues[2])
-    }
-    val match = seriesThumbnail.matchEntire(path) ?: return null
+    // The catalog thumbnail can be seasonal even when only the series-wide banner exists.
+    val match = catalogBackdropSource.matchEntire(path) ?: return null
     return lostFilmArtworkUrl(match.groupValues[1] + "poster.jpg")
 }

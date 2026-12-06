@@ -804,6 +804,43 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun loadDetails_upgradesCachedEpisodeBackdropFromTheSeriesIndex() = runTest {
+        val url = "$BASE_URL/series/9-1-1/season_9/episode_13/"
+        val poster = "$BASE_URL/Static/Images/362/Posters/image_s9.jpg"
+        releaseDao.upsertDetails(ReleaseDetailsEntity.fromModel(
+            ReleaseDetails(
+                detailsUrl = url,
+                kind = ReleaseKind.SERIES,
+                titleRu = "9-1-1",
+                seasonNumber = 9,
+                episodeNumber = 13,
+                releaseDateRu = "14.03.2026",
+                originalReleaseYear = 2026,
+                posterUrl = poster,
+                backdropUrl = "$BASE_URL/Static/Images/362/Posters/poster.jpg",
+                fetchedAt = NOW - 1_000L,
+                seriesStatusRu = "Идет 9 сезон",
+                episodeOverviewRu = "Описание эпизода.",
+            ),
+        ))
+        val requests = mutableListOf<String>()
+        val repository = createRepository(
+            pageHandler = { error("Unexpected catalog request") },
+            detailsHandler = { error("The details are cached") },
+            tmdbResolver = createCountingTmdbResolver(requests),
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"entries":{"/series/9-1-1":{"tmdbId":75219,"posterPath":"/cover.jpg","backdropPath":"/frame.jpg","year":2018}}}"""
+            },
+        )
+
+        val details = (repository.loadDetails(url) as DetailsResult.Success).details
+
+        assertEquals("https://image.tmdb.org/t/p/w1280/frame.jpg", details.backdropUrl)
+        assertEquals(poster, details.posterUrl)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
     fun loadDetails_refreshesFreshCachedSeriesEpisodeOverviewFromTmdb() = runTest {
         val detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
         val tmdbOverview = "Описание эпизода из TMDB."

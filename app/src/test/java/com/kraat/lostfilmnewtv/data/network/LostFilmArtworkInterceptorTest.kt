@@ -69,6 +69,24 @@ class LostFilmArtworkInterceptorTest {
     }
 
     @Test
+    fun missingPortraitCanAppearWithoutRestartingTheApp() = runTest {
+        val source = "${LostFilmBaseUrl.get()}$sourcePath"
+        val portrait = "${LostFilmBaseUrl.get()}$portraitPath"
+        var now = 0L
+        val interceptor = LostFilmArtworkInterceptor(nowMillis = { now })
+        val chain = recordingChain { request ->
+            if (request.data == portrait && now == 0L) httpError(request, 404) else success(request)
+        }
+
+        assertEquals(source, interceptor.intercept(chain).request.data)
+        now = 60_000L
+        assertEquals(source, interceptor.intercept(chain).request.data)
+        now = 5 * 60_000L
+        assertEquals(portrait, interceptor.intercept(chain).request.data)
+        assertEquals(listOf(portrait, source, source, portrait), chain.urls)
+    }
+
+    @Test
     fun changingMirrorTriesThePortraitEvenWhenItWasMissingOnTheOldMirror() = runTest {
         val originalHost = LostFilmBaseUrl.get()
         val oldPortrait = "${LostFilmBaseUrl.TODAY}$portraitPath"

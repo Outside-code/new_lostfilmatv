@@ -10,6 +10,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+private val seriesEpisodePath = Regex("""^(/series/[^/]+)/(?:season_\d+|additional)(?:/.*)?$""")
+
+internal fun catalogArtworkUrl(detailsUrl: String, kind: ReleaseKind): String {
+    if (kind != ReleaseKind.SERIES) return detailsUrl
+    val url = detailsUrl.toHttpUrlOrNull() ?: return detailsUrl
+    val seriesPath = seriesEpisodePath.matchEntire(url.encodedPath)?.groupValues?.get(1) ?: return detailsUrl
+    return url.newBuilder().encodedPath(seriesPath).query(null).fragment(null).build().toString()
+}
+
 class CatalogPosterIndex internal constructor(read: () -> String) {
     private val snapshot by lazy {
         try {
@@ -26,6 +35,12 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
             it.tmdbId > 0 && IMAGE_PATH.matches(it.posterPath) &&
                 (year == null || it.year == null || it.year == year)
         }
+    }
+
+    internal fun releaseEntry(detailsUrl: String, kind: ReleaseKind, year: Int?): Entry? {
+        val catalogUrl = catalogArtworkUrl(detailsUrl, kind)
+        // The episode's release year can differ from the series premiere year.
+        return entry(catalogUrl, year.takeIf { catalogUrl == detailsUrl })
     }
 
     internal fun firstPage(kind: ReleaseKind, now: Long): List<ReleaseSummary> {

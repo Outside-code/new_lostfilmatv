@@ -2,6 +2,8 @@ package com.kraat.lostfilmnewtv.data.repository
 
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
+import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
+import com.kraat.lostfilmnewtv.data.model.preferredBackdropUrl
 import com.kraat.lostfilmnewtv.data.db.PageCacheMetadataEntity
 import com.kraat.lostfilmnewtv.data.db.ReleaseDao
 import com.kraat.lostfilmnewtv.data.db.ReleaseDetailsEntity
@@ -60,7 +62,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
-import com.kraat.lostfilmnewtv.data.model.hasTmdbArtwork
 import com.kraat.lostfilmnewtv.data.model.toCardPreview
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -143,7 +144,7 @@ class LostFilmRepositoryImpl(
 
             // Only enrich the freshly fetched page; previous pages already keep their TMDB posters in Room.
             val enrichedItems = tmdbEnrichmentService.enrichSummaries(
-                items = fetchedPage.items.withIndexedMoviePosters(),
+                items = fetchedPage.items.withIndexedArtwork(),
                 persistToCache = true,
             )
             val pageItems = if (pageNumber > 1) {
@@ -172,7 +173,7 @@ class LostFilmRepositoryImpl(
     override fun observePage(pageNumber: Int): Flow<PageState> = flow {
         cleanupExpiredDataIfNeeded()
 
-        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
+        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
         val metadata = releaseDao.getPageMetadata(pageNumber)
         val cacheFresh = currentItems.isNotEmpty() && metadata != null &&
             currentItems.first().detailsUrl == resolveUrl(currentItems.first().detailsUrl) &&
@@ -189,7 +190,7 @@ class LostFilmRepositoryImpl(
         val itemsToEnrich: List<ReleaseSummary>
         val hasNextPage: Boolean
         if (cacheFresh) {
-            itemsToEnrich = currentItems.filter { it.needsMoviePoster() }
+            itemsToEnrich = currentItems.filter { it.needsCatalogPortrait() }
             hasNextPage = metadata?.hasNextPage ?: true
         } else {
             val fetchedPage = try {
@@ -204,9 +205,9 @@ class LostFilmRepositoryImpl(
                 }
                 return@flow
             }
-            itemsToEnrich = fetchedPage.items.withIndexedMoviePosters()
+            itemsToEnrich = fetchedPage.items.withIndexedArtwork()
             hasNextPage = fetchedPage.hasNextPage
-            currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
+            currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
             emit(PageState.Content(
                 pageNumber = pageNumber,
                 items = currentItems,
@@ -247,30 +248,15 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    private suspend fun List<ReleaseSummary>.withIndexedMoviePosters(): List<ReleaseSummary> {
+    private suspend fun List<ReleaseSummary>.withIndexedArtwork(): List<ReleaseSummary> {
         val index = catalogPosterIndex ?: return this
-        if (none { it.needsIndexedArtwork() }) return this
         return withContext(Dispatchers.IO) {
             map { item ->
-                if (!item.needsIndexedArtwork()) item else TmdbPosterEnricher.enrichSummary(
-                    item,
-                    index.indexedArtwork(item.detailsUrl, item.kind, item.originalReleaseYear),
-                )
+                val artwork = index.releaseEntry(item.detailsUrl, item.kind, item.originalReleaseYear)?.artwork()
+                TmdbPosterEnricher.enrichSummary(item, artwork)
             }
         }
     }
-
-    // A LostFilm banner is only a fallback: the bundled index may hold a sharper TMDB frame.
-    private fun ReleaseSummary.needsIndexedArtwork(): Boolean =
-        needsMoviePoster() || !backdropUrl.hasTmdbArtwork()
-
-    private fun CatalogPosterIndex.indexedArtwork(detailsUrl: String, kind: ReleaseKind, year: Int?) =
-        // Episode and season URLs belong to the series entry; its year is not the episode year.
-        if (kind == ReleaseKind.SERIES) entry(detailsUrl.substringBefore("/season_"), null)?.artwork()
-        else entry(detailsUrl, year)?.artwork()
-
-    private fun ReleaseSummary.needsMoviePoster(): Boolean =
-        kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
     override fun observeMovies(pageNumber: Int): Flow<PageState> =
         observeMovies(pageNumber, CatalogSort.Added)
@@ -426,7 +412,7 @@ class LostFilmRepositoryImpl(
                 refreshFavoriteMetadataIfNeeded(
                     refreshCachedTorrentLinksIfNeeded(cachedDetails.toModel()),
                 ),
-            ).withIndexedBackdrop()
+            ).withIndexedArtwork()
             // Fully enriched cached details already include TMDB artwork and LostFilm overview, so avoid touching the resolver.
             // Movie details cached before year-aware TMDB matching can contain a wrong same-title poster.
             if (
@@ -511,15 +497,15 @@ class LostFilmRepositoryImpl(
     }
 
     override suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails {
-        val withPortrait = details.withIndexedMoviePoster()
-        if (withPortrait != details) return withPortrait
-        if ((lostFilmArtworkUrl(details.posterUrl) != null && !details.needsMoviePoster() && details.hasDetailsOverview()) ||
-            (details.hasCompleteArtwork() && details.hasDetailsOverview() && details.hasDetailsHeroOverview())
+        val indexed = details.withIndexedArtwork()
+        if (details.needsMoviePoster() && !indexed.needsMoviePoster()) return indexed
+        if ((lostFilmArtworkUrl(indexed.posterUrl) != null && !indexed.needsMoviePoster() && indexed.hasDetailsOverview()) ||
+            (indexed.hasCompleteArtwork() && indexed.hasDetailsOverview() && indexed.hasDetailsHeroOverview())
         ) {
-            return details
+            return indexed
         }
         return TmdbPosterEnricher.enrichDetails(
-            details,
+            indexed,
             resolveCardArtwork(details.detailsUrl, details.titleRu, details.kind, details.originalReleaseYear),
         )
     }
@@ -539,17 +525,9 @@ class LostFilmRepositoryImpl(
     private fun ReleaseDetails.needsMoviePoster(): Boolean =
         kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
-    private fun ReleaseDetails.withIndexedMoviePoster(): ReleaseDetails {
-        if (!needsMoviePoster()) return withIndexedBackdrop()
-        val artwork = catalogPosterIndex?.indexedArtwork(detailsUrl, kind, originalReleaseYear) ?: return this
+    private fun ReleaseDetails.withIndexedArtwork(): ReleaseDetails {
+        val artwork = catalogPosterIndex?.releaseEntry(detailsUrl, kind, originalReleaseYear)?.artwork() ?: return this
         return TmdbPosterEnricher.enrichDetails(this, artwork)
-    }
-
-    private fun ReleaseDetails.withIndexedBackdrop(): ReleaseDetails {
-        if (backdropUrl.hasTmdbArtwork()) return this
-        val backdrop = catalogPosterIndex?.indexedArtwork(detailsUrl, kind, originalReleaseYear)
-            ?.backdropUrl?.takeIf(String::isNotBlank) ?: return this
-        return copy(backdropUrl = backdrop)
     }
 
     private suspend fun loadCardPage(normalizedDetailsUrl: String): DetailsResult {
@@ -558,14 +536,14 @@ class LostFilmRepositoryImpl(
 
         if (cachedDetails != null && now - cachedDetails.fetchedAt < RETENTION_WINDOW_MS) {
             return DetailsResult.Success(
-                details = enrichWithSummaryEpisodeTitle(cachedDetails.toModel().withIndexedMoviePoster()),
+                details = enrichWithSummaryEpisodeTitle(cachedDetails.toModel().withIndexedArtwork()),
                 isStale = now - cachedDetails.fetchedAt > FRESH_WINDOW_MS,
             )
         }
 
         return try {
             val html = httpClient.fetchDetails(normalizedDetailsUrl)
-            val parsed = enrichWithSummaryEpisodeTitle(parseDetails(html, normalizedDetailsUrl, now).withIndexedMoviePoster())
+            val parsed = enrichWithSummaryEpisodeTitle(parseDetails(html, normalizedDetailsUrl, now).withIndexedArtwork())
             releaseDao.upsertDetails(parsed.toEntity())
             DetailsResult.Success(
                 details = parsed,
@@ -625,7 +603,7 @@ class LostFilmRepositoryImpl(
             val artwork = if (playback.needsMoviePoster() || lostFilmArtworkUrl(playback.posterUrl) == null) {
                 resolveCardArtwork(playback.detailsUrl, playback.titleRu, playback.kind, playback.originalReleaseYear)
             } else {
-                catalogPosterIndex?.entry(playback.detailsUrl, playback.originalReleaseYear)?.artwork()
+                catalogPosterIndex?.releaseEntry(playback.detailsUrl, playback.kind, playback.originalReleaseYear)?.artwork()
             }
             TmdbPosterEnricher.enrichDetails(favorite.await(), artwork)
         }
@@ -731,7 +709,7 @@ class LostFilmRepositoryImpl(
         val artwork = resolveCardArtwork(resolveUrl(detailsUrl), overview.titleRu, ReleaseKind.SERIES) ?: return@flow
         val enriched = overview.copy(
             posterUrl = lostFilmArtworkUrl(overview.posterUrl) ?: artwork.posterUrl.takeIf(String::isNotBlank) ?: overview.posterUrl,
-            backdropUrl = artwork.backdropUrl.takeIf(String::isNotBlank) ?: overview.backdropUrl,
+            backdropUrl = preferredBackdropUrl(overview.backdropUrl, artwork.backdropUrl),
             tmdbRating = artwork.rating ?: overview.tmdbRating,
             descriptionRu = overview.descriptionRu ?: artwork.seriesOverviewRu?.takeIf(String::isNotBlank),
         )
@@ -1037,7 +1015,7 @@ class LostFilmRepositoryImpl(
         val cachedMetadata = releaseDao.getPageMetadata(pageNumber)
 
         if (cachedMetadata != null && now - cachedMetadata.fetchedAt < RETENTION_WINDOW_MS) {
-            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedMoviePosters()
+            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
             return PageState.Content(
                 pageNumber = pageNumber,
                 items = cachedItems.enrichUnlessSkipped(enrich),
@@ -1052,7 +1030,7 @@ class LostFilmRepositoryImpl(
         }
 
         if (pageNumber > 1) {
-            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedMoviePosters()
+            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedArtwork()
             if (previousItems.isNotEmpty()) {
                 return PageState.Content(
                     pageNumber = pageNumber - 1,

@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.SeriesOverview
-import com.kraat.lostfilmnewtv.data.model.preferBackdropArtwork
+import com.kraat.lostfilmnewtv.data.model.preferredBackdropUrl
 import com.kraat.lostfilmnewtv.data.model.preferKnownArtwork
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.SeriesOverviewResult
@@ -76,7 +76,7 @@ class SeriesOverviewViewModel @Inject constructor(
                         val overview = result.overview
                         SeriesOverviewUiState(overview = overview.copy(
                             posterUrl = overview.posterUrl.preferKnownArtwork(previous.overview?.posterUrl),
-                            backdropUrl = overview.backdropUrl.preferBackdropArtwork(previous.overview?.backdropUrl),
+                            backdropUrl = preferredBackdropUrl(overview.backdropUrl, previous.overview?.backdropUrl),
                             tmdbRating = overview.tmdbRating ?: previous.overview?.tmdbRating,
                         ))
                     }

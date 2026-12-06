@@ -63,11 +63,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 private const val HOME_PAGING_SKELETON_COUNT = 4
-private const val CATALOG_POSTERS_AHEAD = 6
-private const val CATALOG_POSTERS_BEHIND = 3
-private const val CATALOG_POSTER_PREFETCH_CONCURRENCY = 3
-// Background warmup starts only once the window has rested, so the visible cards get the connections first.
-private const val CATALOG_POSTER_PREFETCH_SETTLE_MS = 250L
+private const val POSTERS_AHEAD = 6
+private const val POSTERS_BEHIND = 2
+private const val POSTER_PREFETCH_CONCURRENCY = 2
+private const val POSTER_PREFETCH_DELAY_MS = 250L
 private val HOME_RAIL_CARD_SPACING = 9.dp
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
@@ -133,22 +132,26 @@ fun HomeRail(
         requestNextPage()
     }
 
-    LaunchedEffect(railId, pageWarmupDistance, imageLoader, requestForPoster) {
-        if (pageWarmupDistance == 0) return@LaunchedEffect
+    LaunchedEffect(railId, imageLoader, requestForPoster) {
         val inWindow = mutableMapOf<PosterSource, Job>()
-        val permits = Semaphore(CATALOG_POSTER_PREFETCH_CONCURRENCY)
+        val permits = Semaphore(POSTER_PREFETCH_CONCURRENCY)
         snapshotFlow {
+            if (focusedCardKey == null) return@snapshotFlow null
             val current = currentItems
             val visible = listState.layoutInfo.visibleItemsInfo.filter { it.index in current.indices }
             val first = visible.firstOrNull()?.index ?: return@snapshotFlow null
             val last = visible.last().index
-            val ahead = current.subList(last + 1, (last + 1 + CATALOG_POSTERS_AHEAD).coerceAtMost(current.size))
-            val behind = current.subList((first - CATALOG_POSTERS_BEHIND).coerceAtLeast(0), first).asReversed()
+            val ahead = current.subList(last + 1, (last + 1 + POSTERS_AHEAD).coerceAtMost(current.size))
+            val behind = current.subList((first - POSTERS_BEHIND).coerceAtLeast(0), first).asReversed()
             val pending = (ahead + behind).mapNotNull { it.posterSource() }.distinct()
             val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource() }
             pending to keep
         }.collect { window ->
-            if (window == null) return@collect
+            if (window == null) {
+                inWindow.values.forEach { it.cancel() }
+                inWindow.clear()
+                return@collect
+            }
             val (pending, keep) = window
             inWindow.entries.removeAll { (poster, job) ->
                 if (poster in keep) false else {
@@ -159,7 +162,7 @@ fun HomeRail(
             for (poster in pending) {
                 inWindow.getOrPut(poster) {
                     launch {
-                        delay(CATALOG_POSTER_PREFETCH_SETTLE_MS)
+                        delay(POSTER_PREFETCH_DELAY_MS)
                         permits.withPermit {
                             imageLoader.execute(requestForPoster(poster.url, poster.preferSeriesPortrait))
                         }

@@ -42,7 +42,7 @@ import androidx.tv.material3.Border
 import coil.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
+import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
@@ -226,7 +226,7 @@ private fun PosterBadges(
 internal data class PosterSource(val url: String, val preferSeriesPortrait: Boolean)
 
 internal fun ReleaseSummary.posterSource(): PosterSource? {
-    if (posterUrl.isBlank() || (kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(posterUrl))) return null
+    if (needsCatalogPortrait()) return null
     return PosterSource(posterUrl, preferSeriesPortrait = kind == ReleaseKind.SERIES && availabilityLabel == null)
 }
 

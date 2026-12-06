@@ -45,6 +45,8 @@ import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import com.kraat.lostfilmnewtv.updates.UpdateCheckMode
 
+private val serverMirrorTargets = LostFilmBaseUrl.MIRRORS.map { SettingsFocusTarget.LostFilmMirror(it) }
+
 @Composable
 fun SettingsScreen(
     currentSection: SettingsSection = SettingsSection.PLAYBACK,
@@ -135,7 +137,7 @@ fun SettingsScreen(
             put(SettingsFocusTarget.TorrServeSave.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeCheck.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeReset.toTag(), FocusRequester())
-            LostFilmBaseUrl.MIRRORS.forEach { put(SettingsFocusTarget.LostFilmMirror(it).toTag(), FocusRequester()) }
+            serverMirrorTargets.forEach { put(it.toTag(), FocusRequester()) }
             put(SettingsFocusTarget.CheckForUpdates.toTag(), FocusRequester())
             put(SettingsFocusTarget.InstallUpdate.toTag(), FocusRequester())
             put(SettingsFocusTarget.AccountAuth.toTag(), FocusRequester())
@@ -593,9 +595,8 @@ fun SettingsScreen(
                                 ) {
                                     SettingsOverviewValue(text = lostFilmHostStatusText ?: "Сейчас: ${lostFilmHost.ifBlank { "по умолчанию" }}")
                                 }
-                                val mirrors = LostFilmBaseUrl.MIRRORS
-                                mirrors.forEachIndexed { index, url ->
-                                    val target = SettingsFocusTarget.LostFilmMirror(url)
+                                serverMirrorTargets.forEachIndexed { index, target ->
+                                    val url = target.url
                                     SettingsRowButton(
                                         title = url.substringAfter("www."),
                                         value = if (lostFilmHost == url) "Выбрано" else "Выбрать",
@@ -609,11 +610,11 @@ fun SettingsScreen(
                                             .focusRequester(contentRequesters.getValue(target.toTag()))
                                             .focusProperties {
                                                 left = railRequesters.getValue(SettingsSection.SERVER)
-                                                mirrors.getOrNull(index + 1)?.let { next ->
-                                                    down = contentRequesters.getValue(SettingsFocusTarget.LostFilmMirror(next).toTag())
+                                                serverMirrorTargets.getOrNull(index - 1)?.let {
+                                                    up = contentRequesters.getValue(it.toTag())
                                                 }
-                                                mirrors.getOrNull(index - 1)?.let { prev ->
-                                                    up = contentRequesters.getValue(SettingsFocusTarget.LostFilmMirror(prev).toTag())
+                                                serverMirrorTargets.getOrNull(index + 1)?.let {
+                                                    down = contentRequesters.getValue(it.toTag())
                                                 }
                                             },
                                     )

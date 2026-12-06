@@ -6,10 +6,12 @@ import org.junit.Test
 
 class LostFilmArtworkTest {
     @Test
-    fun artworkFromEitherMirrorIsLoadedOnSelectedMirror() {
+    fun artworkFromKnownMirrorsIsLoadedOnSelectedMirror() {
         val path = "/Static/Images/123/Posters/image_s2.jpg"
         assertEquals("https://www.lostfilm.tv$path", lostFilmArtworkUrl("https://www.lostfilm.today$path", LostFilmBaseUrl.TV))
         assertEquals("https://www.lostfilm.today$path", lostFilmArtworkUrl("https://www.lostfilm.tv$path", LostFilmBaseUrl.TODAY))
+        assertEquals("https://www.lostfilm.download$path", lostFilmArtworkUrl("https://www.lostfilm.today$path", LostFilmBaseUrl.DOWNLOAD))
+        assertEquals("https://www.lostfilm.tv$path", lostFilmArtworkUrl("https://lostfilm.download$path", LostFilmBaseUrl.TV))
         assertNull(lostFilmArtworkUrl("https://other.example$path", LostFilmBaseUrl.TV))
     }
 
@@ -43,7 +45,7 @@ class LostFilmArtworkTest {
     fun previewKeepsTheOriginalImageAsFallbackAndUsesAFullSizeBackdrop() {
         val source = "/Static/Images/123/Posters/image_s2.jpg"
         assertEquals("$BASE_URL/Static/Images/123/Posters/t_shmoster_s2.jpg", lostFilmPortraitUrl(source, false, true))
-        assertEquals("$BASE_URL/Static/Images/123/Posters/poster_s2.jpg", lostFilmBackdropUrl(source))
+        assertEquals("$BASE_URL/Static/Images/123/Posters/poster.jpg", lostFilmBackdropUrl(source))
         assertNull(lostFilmPortraitUrl("/Static/Images/123/Posters/image.jpg", false, true))
     }
 
@@ -67,6 +69,9 @@ class LostFilmArtworkTest {
         try {
             LostFilmBaseUrl.set(LostFilmBaseUrl.TV)
             assertEquals("https://www.lostfilm.tv/series/Test/seasons?x=1", resolveUrl("https://www.lostfilm.today/series/Test/seasons?x=1"))
+            assertEquals("https://www.lostfilm.tv/series/Test/seasons?x=1", resolveUrl("https://lostfilm.download/series/Test/seasons?x=1"))
+            LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD)
+            assertEquals("https://www.lostfilm.download/series/Test/seasons?x=1", resolveUrl("https://www.lostfilm.tv/series/Test/seasons?x=1"))
             assertEquals("https://n.tracktor.site/path", resolveUrl("https://n.tracktor.site/path"))
         } finally {
             LostFilmBaseUrl.set(saved)

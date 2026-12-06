@@ -103,6 +103,37 @@ class TmdbPosterResolverTest {
     }
 
     @Test
+    fun restoreCatalogArtwork_usesShowIndexForEpisodesAndChecksYearForSeriesCards() = runTest {
+        val root = "https://www.lostfilm.download/series/Sample"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Sample":{"tmdbId":12,"posterPath":"/poster.jpg","backdropPath":"/frame.jpg","year":2024}}}"""
+        }
+        val resolver = TmdbPosterResolverImpl(null, FakeTmdbPosterDao(), catalogPosterIndex = index)
+        val catalogCard = ReleaseSummary(
+            id = "$root/",
+            kind = ReleaseKind.SERIES,
+            titleRu = "Сериал",
+            episodeTitleRu = null,
+            seasonNumber = null,
+            episodeNumber = null,
+            releaseDateRu = "",
+            posterUrl = "",
+            detailsUrl = "$root/",
+            pageNumber = 1,
+            positionInPage = 0,
+            fetchedAt = 0,
+            originalReleaseYear = 2026,
+        )
+        val ordinaryEpisode = catalogCard.copy(detailsUrl = "$root/season_2/episode_1/", seasonNumber = 2, episodeNumber = 1)
+        val bonusEpisode = catalogCard.copy(detailsUrl = "$root/additional/episode_1/", episodeNumber = 1)
+
+        val restored = resolver.restoreCatalogArtwork(listOf(catalogCard, ordinaryEpisode, bonusEpisode))
+
+        val frame = "https://image.tmdb.org/t/p/w1280/frame.jpg"
+        assertEquals(listOf(null, frame, frame), restored.map { it.backdropUrl })
+    }
+
+    @Test
     fun bundledCatalogArtworkIsAvailableBeforeEnrichmentAndReusesTmdbIdForDescriptions() = runTest {
         val movieUrl = "https://mirror.example/movies/Sample/"
         val client = object : TmdbPosterClient(OkHttpClient(), "fake") {
