@@ -140,6 +140,35 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun seriesCatalogUsesVerticalOverrideInSavedAndFreshCards() = runTest {
+        val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
+        cache.clear()
+        val json = """{"data":[{"title":"Бухта вдов","link":"/series/Widows_Bay","has_image":true,"img":"/Static/Images/1133/Posters/image.jpg"}]}"""
+        val firstVisit = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = { json },
+            catalogPageCache = cache,
+        )
+        firstVisit.observeSeriesCatalog(1).toList()
+        val oldCard = requireNotNull(cache.read(ReleaseKind.SERIES, BASE_URL, NOW)).items.single()
+        assertTrue(oldCard.posterUrl.endsWith("/Posters/image.jpg"))
+
+        val portrait = "https://is1-ssl.mzstatic.com/image/thumb/widows/400x710nr-60.jpg"
+        val reopened = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = { json },
+            catalogPageCache = cache,
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"entries":{"/series/Widows_Bay":{"tmdbId":1,"posterPath":"/poster.jpg","alternatePortraitUrl":"$portrait"}}}"""
+            },
+        )
+        val pages = reopened.observeSeriesCatalog(1).toList().filterIsInstance<PageState.Content>()
+        assertTrue(pages.first().isStale)
+        assertFalse(pages.last().isStale)
+        assertTrue(pages.all { it.items.single().posterUrl == portrait })
+    }
+
+    @Test
     fun catalogCacheSeparatesMirrorsAndExpiresAndDoesNotRestoreClearedRequests() = runTest {
         val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
         cache.clear()

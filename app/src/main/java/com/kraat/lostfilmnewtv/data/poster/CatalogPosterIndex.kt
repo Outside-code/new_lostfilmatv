@@ -114,8 +114,10 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
     ) {
         fun alternatePortrait(): String? = alternatePortraitUrl?.takeIf(String::isOfficialAppleTvArtwork)
 
+        fun tmdbPosterUrl() = "${TMDB_DIRECT_IMAGE_PREFIX}w780$posterPath"
+
         fun artwork() = TmdbImageUrls(
-            posterUrl = "${TMDB_DIRECT_IMAGE_PREFIX}w780$posterPath",
+            posterUrl = alternatePortrait() ?: tmdbPosterUrl(),
             backdropUrl = backdropPath?.takeIf(IMAGE_PATH::matches)
                 ?.let { "${TMDB_DIRECT_IMAGE_PREFIX}w1280$it" }.orEmpty(),
             rating = rating,

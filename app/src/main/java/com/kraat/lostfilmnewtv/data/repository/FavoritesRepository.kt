@@ -454,12 +454,9 @@ class FavoritesRepositoryImpl(
     private suspend fun List<ReleaseSummary>.withLocalSeriesArtwork(): List<ReleaseSummary> =
         withContext(Dispatchers.IO) {
             map { item ->
-                val indexed = catalogPosterIndex?.entry(item.detailsUrl, null)
-                val artwork = TmdbPosterEnricher.enrichSummary(item, indexed?.artwork())
-                artwork.copy(
-                    posterUrl = indexed?.alternatePortrait() ?: artwork.posterUrl,
-                    backdropUrl = artwork.backdropUrl ?: lostFilmBackdropUrl(artwork.posterUrl),
-                )
+                val artwork = catalogPosterIndex?.entry(item.detailsUrl, null)?.artwork()
+                val enriched = TmdbPosterEnricher.enrichSummary(item, artwork)
+                enriched.copy(backdropUrl = enriched.backdropUrl ?: lostFilmBackdropUrl(item.posterUrl))
             }
         }
 

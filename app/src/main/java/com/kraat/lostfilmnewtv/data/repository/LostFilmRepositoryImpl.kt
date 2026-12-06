@@ -264,11 +264,12 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    private suspend fun List<ReleaseSummary>.withIndexedArtwork(): List<ReleaseSummary> {
+    private suspend fun List<ReleaseSummary>.withIndexedArtwork(onlyOverrides: Boolean = false): List<ReleaseSummary> {
         val index = catalogPosterIndex ?: return this
         return withContext(Dispatchers.IO) {
             map { item ->
-                val artwork = index.releaseEntry(item.detailsUrl, item.kind, item.originalReleaseYear)?.artwork()
+                val entry = index.releaseEntry(item.detailsUrl, item.kind, item.originalReleaseYear)
+                val artwork = entry?.takeIf { !onlyOverrides || it.alternatePortrait() != null }?.artwork()
                 TmdbPosterEnricher.enrichSummary(item, artwork)
             }
         }
@@ -307,7 +308,7 @@ class LostFilmRepositoryImpl(
                     ?: catalogPosterIndex?.firstPage(kind, now).orEmpty()
             }
             if (snapshot.isNotEmpty()) {
-                emit(PageState.Content(pageNumber, snapshot, hasNextPage = false, isStale = true))
+                emit(PageState.Content(pageNumber, snapshot.withIndexedArtwork(onlyOverrides = true), hasNextPage = false, isStale = true))
             }
         }
 
@@ -317,13 +318,14 @@ class LostFilmRepositoryImpl(
             return@flow
         }
 
+        val indexedItems = page.items.withIndexedArtwork(onlyOverrides = true)
         var items = try {
-            tmdbResolver.restoreCatalogArtwork(page.items)
+            tmdbResolver.restoreCatalogArtwork(indexedItems)
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
             Log.w(TAG, "Unable to read cached catalog artwork", exception)
-            page.items
+            indexedItems
         }
         emit(page.copy(items = items))
         val fetchedAt = page.items.firstOrNull()?.fetchedAt ?: clock()

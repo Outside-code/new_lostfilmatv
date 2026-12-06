@@ -17,6 +17,7 @@ import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import com.kraat.lostfilmnewtv.data.poster.catalogArtworkUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val LOSTFILM_SERIES_PORTRAIT = "lostfilm-series-portrait"
 internal const val LOSTFILM_COMPACT_ARTWORK = "lostfilm-compact-artwork"
@@ -24,6 +25,7 @@ internal const val LOSTFILM_SCHEDULE_SEASON = "lostfilm-schedule-season"
 private const val ARTWORK_DETAILS_URL = "artwork-details-url"
 private const val MAX_REMEMBERED_MISSES = 512
 private const val PORTRAIT_RETRY_MS = 5 * 60_000L
+private const val ALTERNATE_PORTRAIT_TIMEOUT_MS = 2_500L
 
 internal class LostFilmArtworkInterceptor(
     private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
@@ -35,8 +37,24 @@ internal class LostFilmArtworkInterceptor(
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        val source = (request.data as? String)?.let { lostFilmArtworkUrl(it) } ?: return chain.proceed(request)
+        val detailsUrl = request.parameters.value<String>(ARTWORK_DETAILS_URL)
+        val indexed = detailsUrl?.let {
+            withContext(Dispatchers.IO) {
+                catalogPosterIndex()?.entry(catalogArtworkUrl(it, ReleaseKind.SERIES), null)
+            }
+        }
+        val source = (request.data as? String)?.let { lostFilmArtworkUrl(it) }
         val scheduleSeason = request.parameters.value<Int>(LOSTFILM_SCHEDULE_SEASON)
+        val compact = request.parameters.value<Boolean>(LOSTFILM_COMPACT_ARTWORK) == true
+        indexed?.alternatePortrait()?.let { alternate ->
+            val portrait = withTimeoutOrNull(ALTERNATE_PORTRAIT_TIMEOUT_MS) {
+                chain.proceed(request.newBuilder().data(alternate).build())
+            }
+            if (portrait?.isPortrait() == true) return portrait
+            val fallback = chain.indexedPortrait(indexed, compact || scheduleSeason != null)
+            if (fallback.isPortrait() || request.data == alternate) return fallback
+        }
+        if (source == null) return chain.proceed(request)
         if (scheduleSeason != null) {
             for (preview in lostFilmSchedulePreviewUrls(source, scheduleSeason.takeIf { it > 0 })) {
                 val result = chain.proceed(request.newBuilder().data(preview).build())
@@ -44,7 +62,6 @@ internal class LostFilmArtworkInterceptor(
             }
         }
         val preferSeries = request.parameters.value<Boolean>(LOSTFILM_SERIES_PORTRAIT) == true
-        val compact = request.parameters.value<Boolean>(LOSTFILM_COMPACT_ARTWORK) == true
         val portrait = lostFilmPortraitUrl(source, preferSeriesPortrait = preferSeries, compact = compact)
         if (portrait != null && nowMillis() >= (missingPortraits.get(portrait) ?: 0L)) {
             val result = chain.proceed(request.newBuilder().data(portrait).build())
@@ -54,24 +71,22 @@ internal class LostFilmArtworkInterceptor(
                 missingPortraits.put(portrait, nowMillis() + PORTRAIT_RETRY_MS)
             }
         }
-        val detailsUrl = request.parameters.value<String>(ARTWORK_DETAILS_URL)
         if (detailsUrl != null) {
             val original = if (portrait == null) chain.proceed(request.newBuilder().data(source).build()) else null
             if (original?.isPortrait(allowSquare = scheduleSeason != null) == true) return original
-            val indexed = withContext(Dispatchers.IO) {
-                catalogPosterIndex()?.entry(catalogArtworkUrl(detailsUrl, ReleaseKind.SERIES), null)?.artwork()
-            }
-            if (indexed != null) {
-                val width = (chain.size.width as? Dimension.Pixels)?.px ?: 0
-                val fallback = TmdbImageInterceptor.thumbnailUrl(
-                    indexed.posterUrl, width, if (compact || scheduleSeason != null) 1920 else 3840,
-                )
-                val result = chain.proceed(request.newBuilder().data(fallback).build())
+            if (indexed != null && indexed.alternatePortrait() == null) {
+                val result = chain.indexedPortrait(indexed, compact || scheduleSeason != null)
                 if (result.isPortrait()) return result
             }
             if (original != null) return original
         }
         return chain.proceed(if (source == request.data) request else request.newBuilder().data(source).build())
+    }
+
+    private suspend fun Interceptor.Chain.indexedPortrait(entry: CatalogPosterIndex.Entry, compact: Boolean): ImageResult {
+        val width = (size.width as? Dimension.Pixels)?.px ?: 0
+        val url = TmdbImageInterceptor.thumbnailUrl(entry.tmdbPosterUrl(), width, if (compact) 1920 else 3840)
+        return proceed(request.newBuilder().data(url).build())
     }
 }
 

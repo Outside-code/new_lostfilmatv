@@ -143,6 +143,41 @@ class LostFilmArtworkInterceptorTest {
         assertEquals(listOf(badPortrait, fallback), chain.urls)
     }
 
+    @Test
+    fun alternatePortraitWorksForSeriesCardsEpisodeLinksAndCachedTmdbArt() = runTest {
+        val alternate = "https://is1-ssl.mzstatic.com/image/thumb/widows/400x710nr-60.jpg"
+        val fallback = "https://image.tmdb.org/t/p/w342/widows.jpg"
+        val banner = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/poster.jpg"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Widows_Bay":{"tmdbId":123,"posterPath":"/widows.jpg","alternatePortraitUrl":"$alternate"}}}"""
+        }
+        val interceptor = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
+        val seriesUrl = "${LostFilmBaseUrl.get()}/series/Widows_Bay"
+        val variants = listOf(
+            seriesUrl to banner,
+            "$seriesUrl/season_1/episode_2/" to fallback,
+            "$seriesUrl/" to alternate,
+        )
+        for ((detailsUrl, posterUrl) in variants) {
+            val request = ImageRequest.Builder(context).data(posterUrl)
+                .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
+                .artworkDetailsUrl(detailsUrl).build()
+            val chain = RecordingChain(request, size = Size(260, 390), handler = { success(it) })
+            assertEquals(alternate, interceptor.intercept(chain).request.data)
+            assertEquals(listOf(alternate), chain.urls)
+
+            val unavailableAlternate = RecordingChain(request, size = Size(260, 390), handler = {
+                if (it.data == alternate) httpError(it, 503) else success(it)
+            })
+            assertEquals(fallback, interceptor.intercept(unavailableAlternate).request.data)
+            assertEquals(listOf(alternate, fallback), unavailableAlternate.urls)
+        }
+        val background = ImageRequest.Builder(context).data(banner).build()
+        val chain = RecordingChain(background, handler = { success(it) })
+        assertEquals(banner, interceptor.intercept(chain).request.data)
+        assertEquals(listOf(banner), chain.urls)
+    }
+
     private fun recordingChain(handler: (ImageRequest) -> ImageResult): RecordingChain =
         RecordingChain(
             ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}$sourcePath")

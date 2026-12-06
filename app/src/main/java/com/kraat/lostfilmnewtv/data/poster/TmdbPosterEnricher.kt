@@ -64,7 +64,9 @@ object TmdbPosterEnricher {
     }
 
     private fun posterUrl(kind: ReleaseKind, source: String, candidate: String): String =
-        kind.portraitOverMoviePreview(source, candidate)
+        candidate.takeIf(String::isOfficialAppleTvArtwork)
+            ?: source.takeIf(String::isOfficialAppleTvArtwork)
+            ?: kind.portraitOverMoviePreview(source, candidate)
             ?: lostFilmArtworkUrl(source)
             ?: candidate.takeIf(String::isNotBlank)
             ?: source
