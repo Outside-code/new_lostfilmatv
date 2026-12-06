@@ -372,7 +372,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onLostFilmMirrorSelected(url: String) {
-        if (url == LostFilmBaseUrl.TODAY || url == LostFilmBaseUrl.TV) applyLostFilmHost(url)
+        if (url in LostFilmBaseUrl.MIRRORS) applyLostFilmHost(url)
     }
 
     private fun applyLostFilmHost(normalized: String) {

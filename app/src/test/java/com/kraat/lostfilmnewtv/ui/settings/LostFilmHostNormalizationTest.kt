@@ -56,6 +56,16 @@ class LostFilmHostNormalizationTest {
     }
 
     @Test
+    fun mirrorsListHasThreeOfficialHostsAndDefaultFirst() {
+        assertEquals(
+            listOf("https://www.lostfilm.today", "https://www.lostfilm.tv", "https://www.lostfilm.download"),
+            LostFilmBaseUrl.MIRRORS,
+        )
+        assertEquals(LostFilmBaseUrl.DEFAULT, LostFilmBaseUrl.MIRRORS.first())
+        assertEquals("https://www.lostfilm.download", normalizeLostFilmHost("https://www.lostfilm.download/"))
+    }
+
+    @Test
     fun holderNormalizesAndFallsBackToDefault() {
         try {
             LostFilmBaseUrl.set("https://mirror.example.com/")

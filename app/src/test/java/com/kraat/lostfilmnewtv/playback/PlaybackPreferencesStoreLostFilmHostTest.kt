@@ -19,6 +19,14 @@ class PlaybackPreferencesStoreLostFilmHostTest {
     }
 
     @Test
+    fun downloadMirrorSurvivesStoreRecreation() {
+        val name = "test_lostfilm_host_prefs_restart"
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        PlaybackPreferencesStore(context, name).writeLostFilmBaseUrl("https://www.lostfilm.download")
+        assertEquals("https://www.lostfilm.download", PlaybackPreferencesStore(context, name).readLostFilmBaseUrl())
+    }
+
+    @Test
     fun persistsWrittenValueAndResets() {
         val store = PlaybackPreferencesStore(
             ApplicationProvider.getApplicationContext(),
