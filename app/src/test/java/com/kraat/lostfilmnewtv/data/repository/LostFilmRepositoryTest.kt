@@ -1802,6 +1802,38 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun favoriteSeriesReplacesWideLostFilmArtworkOnFreshAndCachedCards() = runTest {
+        val cache = FavoriteSeriesCache(ApplicationProvider.getApplicationContext())
+        val session = "widows-bay-artwork"
+        val widePoster = "https://www.lostfilm.today/Static/Images/1133/Posters/shmoster_s1.jpg"
+        val portrait = "https://is1-ssl.mzstatic.com/image/thumb/widows-bay/400x710nr-60.jpg"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Widows_Bay":{"tmdbId":1,"posterPath":"/poster.jpg","rating":"8.1","alternatePortraitUrl":"$portrait"}}}"""
+        }
+        val html = favoriteSeriesAccountPageHtml()
+            .replace("/series/alpha", "/series/Widows_Bay")
+            .replace("/Static/Images/1/Posters/icon.jpg", widePoster)
+        createRepository(
+            pageHandler = { error("Unexpected release page request") },
+            accountPageHandler = { html },
+            isAuthenticated = true,
+            catalogPosterIndex = index,
+            favoriteSeriesCache = cache,
+            activeSessionKey = { session },
+        )
+
+        val fresh = favoritesRepository.observeFavoriteSeries().first() as FavoriteSeriesResult.Success
+        assertEquals(portrait, fresh.items.first().posterUrl)
+        assertEquals("8.1", fresh.items.first().tmdbRating)
+        val snapshot = requireNotNull(cache.read(session))
+        cache.write(snapshot.copy(items = listOf(fresh.items.first().copy(posterUrl = widePoster))))
+
+        val cached = favoritesRepository.observeFavoriteSeries().first() as FavoriteSeriesResult.Success
+        assertEquals(portrait, cached.items.single().posterUrl)
+        assertEquals("8.1", cached.items.single().tmdbRating)
+    }
+
+    @Test
     fun loadFavoriteSeries_returnsUnavailable_withoutSession() = runTest {
         val repository = createRepository(
             pageHandler = { fixture("new-page-1.html") },
@@ -2763,6 +2795,65 @@ class LostFilmRepositoryTest {
         // Room cache should have been cleared.
         assertTrue(releaseDao.getFavoriteReleasesCache().isEmpty())
         assertTrue(releaseDao.getFavoriteReleaseCacheMetadata() == null)
+    }
+
+    @Test
+    fun observeNextPageShowsCardsWhileWatchingMarksAreStillLoading() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val marksStarted = CompletableDeferred<Unit>()
+        val freshPage = CompletableDeferred<PageState.Content>()
+        val detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
+        val repository = createRepository(
+            pageHandler = { fixture("new-page-1.html") },
+            watchedEpisodeMarksHandler = { serialId ->
+                marksStarted.complete(Unit)
+                gate.await()
+                if (serialId == "362") """["362009013"]""" else "[]"
+            },
+            isAuthenticated = true,
+        )
+
+        val emissions = mutableListOf<PageState.Content>()
+        val job = launch(Dispatchers.Default) {
+            repository.observePage(2).collect { state ->
+                if (state is PageState.Content) {
+                    emissions += state
+                    freshPage.complete(state)
+                }
+            }
+        }
+        val first = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(5_000) {
+                marksStarted.await()
+                freshPage.await()
+            }
+        }
+        try {
+            assertFalse(requireNotNull(first).items.single { it.detailsUrl == detailsUrl }.isWatched)
+        } finally {
+            gate.complete(Unit)
+        }
+        job.joinWithin5s()
+        assertTrue(emissions.last().items.single { it.detailsUrl == detailsUrl }.isWatched)
+        assertTrue(releaseDao.getSummary(detailsUrl)?.isWatched == true)
+    }
+
+    @Test
+    fun observeNextPageFinishesMarksInterruptedByPaging() = runTest {
+        val detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
+        val repository = createRepository(
+            pageHandler = { page -> fixture("new-page-$page.html") },
+            watchedEpisodeMarksHandler = { serialId ->
+                if (serialId == "362") """["362009013"]""" else "[]"
+            },
+            isAuthenticated = true,
+        )
+
+        val pageOne = repository.observePage(1).first() as PageState.Content
+        assertFalse(pageOne.items.single { it.detailsUrl == detailsUrl }.isWatched)
+        val pageTwo = repository.observePage(2).toList().filterIsInstance<PageState.Content>().last()
+        assertTrue(pageTwo.items.any { it.pageNumber == 2 })
+        assertTrue(pageTwo.items.single { it.detailsUrl == detailsUrl }.isWatched)
     }
 
     @Test

@@ -138,9 +138,10 @@ fun HomeRail(
     LaunchedEffect(railId, items.size, pageWarmupDistance, nextPage) {
         if (items.isEmpty() || pageWarmupDistance == 0 || nextPage == null) return@LaunchedEffect
         val preloadFromIndex = (items.lastIndex - pageWarmupDistance).coerceAtLeast(0)
+        val warmFirstPageFromMenu = railId == HOME_RAIL_ALL_NEW && nextPage == 2
         snapshotFlow {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            focusedCardKey != null && lastVisible >= preloadFromIndex
+            (focusedCardKey != null || warmFirstPageFromMenu) && lastVisible >= preloadFromIndex
         }.first { it }
         requestNextPage()
     }

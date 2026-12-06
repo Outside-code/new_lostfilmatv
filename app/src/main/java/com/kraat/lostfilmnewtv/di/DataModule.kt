@@ -138,6 +138,10 @@ object DataModule {
         scheduleCache = scheduleCache,
         catalogPageCache = catalogPageCache,
         catalogTrailerIndex = catalogTrailerIndex,
+        feedSessionKey = {
+            sessionStore.read()?.takeIf { !sessionStore.isExpired() }
+                ?.toCookieString()?.encodeUtf8()?.sha256()?.hex()
+        },
         hasAuthenticatedSession = {
             val session = sessionStore.read()
             session != null && !sessionStore.isExpired()

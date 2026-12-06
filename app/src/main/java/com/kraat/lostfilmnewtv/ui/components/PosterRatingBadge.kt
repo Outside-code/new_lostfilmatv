@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
+import com.kraat.lostfilmnewtv.data.poster.isOfficialAppleTvArtwork
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundDeep
 import com.kraat.lostfilmnewtv.ui.theme.HomeAccentGoldGlow
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
@@ -31,7 +32,8 @@ internal fun tmdbPosterRating(rating: String?, posterUrl: String): String? =
     rating?.trim()?.takeIf {
         val number = it.toDoubleOrNull()
         number != null && number > 0.0 && number <= 10.0 &&
-            (TmdbImageInterceptor.isTmdbArtworkUrl(posterUrl) || lostFilmArtworkUrl(posterUrl) != null)
+            (TmdbImageInterceptor.isTmdbArtworkUrl(posterUrl) ||
+                lostFilmArtworkUrl(posterUrl) != null || posterUrl.isOfficialAppleTvArtwork())
     }
 
 @Composable

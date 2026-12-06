@@ -56,6 +56,17 @@ interface ReleaseDao {
     @Query("UPDATE release_summaries SET isWatched = :isWatched WHERE detailsUrl = :detailsUrl")
     suspend fun updateSummaryWatched(detailsUrl: String, isWatched: Boolean)
 
+    @Query(
+        """UPDATE release_summaries SET isWatched = :isWatched
+            WHERE detailsUrl = :detailsUrl AND fetchedAt = :fetchedAt AND isWatched = :previousWatched""",
+    )
+    suspend fun reconcileSummaryWatched(
+        detailsUrl: String,
+        fetchedAt: Long,
+        previousWatched: Boolean,
+        isWatched: Boolean,
+    ): Int
+
     @Upsert
     suspend fun upsertSummaries(summaries: List<ReleaseSummaryEntity>)
 

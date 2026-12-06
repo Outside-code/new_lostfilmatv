@@ -16,6 +16,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val seriesEpisodePath = Regex("""^(/series/[^/]+)/(?:season_\d+|additional)(?:/.*)?$""")
 
+internal fun String.isOfficialAppleTvArtwork(): Boolean = toHttpUrlOrNull()?.let {
+    it.isHttps && it.host == "is1-ssl.mzstatic.com" && it.encodedPath.startsWith("/image/thumb/")
+} == true
+
 internal fun catalogArtworkUrl(detailsUrl: String, kind: ReleaseKind): String {
     if (kind != ReleaseKind.SERIES) return detailsUrl
     val url = detailsUrl.toHttpUrlOrNull() ?: return detailsUrl
@@ -106,7 +110,10 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
         val backdropPath: String? = null,
         val rating: String? = null,
         val year: Int? = null,
+        val alternatePortraitUrl: String? = null,
     ) {
+        fun alternatePortrait(): String? = alternatePortraitUrl?.takeIf(String::isOfficialAppleTvArtwork)
+
         fun artwork() = TmdbImageUrls(
             posterUrl = "${TMDB_DIRECT_IMAGE_PREFIX}w780$posterPath",
             backdropUrl = backdropPath?.takeIf(IMAGE_PATH::matches)
