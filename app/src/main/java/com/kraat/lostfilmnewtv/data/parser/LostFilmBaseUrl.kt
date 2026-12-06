@@ -10,7 +10,11 @@ package com.kraat.lostfilmnewtv.data.parser
 object LostFilmBaseUrl {
     const val TODAY = "https://www.lostfilm.today"
     const val TV = "https://www.lostfilm.tv"
+    const val DOWNLOAD = "https://www.lostfilm.download"
     const val DEFAULT = TODAY
+
+    /** Mirrors offered in Settings → Server, in display order. */
+    val MIRRORS: List<String> = listOf(TODAY, TV, DOWNLOAD)
 
     @Volatile
     private var current: String = DEFAULT

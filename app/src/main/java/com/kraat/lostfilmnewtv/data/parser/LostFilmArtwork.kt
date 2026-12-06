@@ -5,7 +5,7 @@ import org.jsoup.nodes.Element
 
 internal fun String.isOfficialLostFilmHost(): Boolean {
     val host = removePrefix("www.")
-    return host == "lostfilm.tv" || host == "lostfilm.today"
+    return host == "lostfilm.tv" || host == "lostfilm.today" || host == "lostfilm.download"
 }
 
 internal fun lostFilmArtworkUrl(raw: String?, baseUrl: String = BASE_URL): String? {
