@@ -1,0 +1,136 @@
+package com.kraat.lostfilmnewtv.data.network
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import androidx.test.core.app.ApplicationProvider
+import coil.annotation.ExperimentalCoilApi
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.network.HttpException
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.ImageResult
+import coil.request.SuccessResult
+import coil.size.Size
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.test.runTest
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class LostFilmArtworkInterceptorTest {
+    private val sourcePath = "/Static/Images/123/Posters/image_s2.jpg"
+    private val portraitPath = "/Static/Images/123/Posters/t_shmoster_s2.jpg"
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun missingPortraitFallsBackAndIsNotRequestedAgain() = runTest {
+        val source = "${LostFilmBaseUrl.get()}$sourcePath"
+        val portrait = "${LostFilmBaseUrl.get()}$portraitPath"
+        for (code in listOf(404, 410)) {
+            val interceptor = LostFilmArtworkInterceptor()
+            val chain = recordingChain { request ->
+                if (request.data == portrait) httpError(request, code) else success(request)
+            }
+
+            assertEquals(source, interceptor.intercept(chain).request.data)
+            assertEquals(source, interceptor.intercept(chain).request.data)
+            assertEquals(listOf(portrait, source, source), chain.urls)
+        }
+    }
+
+    @Test
+    fun transientPortraitFailureStaysRetryable() = runTest {
+        val source = "${LostFilmBaseUrl.get()}$sourcePath"
+        val portrait = "${LostFilmBaseUrl.get()}$portraitPath"
+        val transientErrors: List<(ImageRequest) -> ErrorResult> = listOf(
+            { httpError(it, 503) },
+            { ErrorResult(null, it, SocketTimeoutException("Test timeout")) },
+        )
+        for (failure in transientErrors) {
+            val interceptor = LostFilmArtworkInterceptor()
+            var portraitAttempts = 0
+            val chain = recordingChain { request ->
+                if (request.data == portrait && ++portraitAttempts == 1) failure(request)
+                else success(request)
+            }
+
+            assertEquals(source, interceptor.intercept(chain).request.data)
+            assertEquals(portrait, interceptor.intercept(chain).request.data)
+            assertEquals(listOf(portrait, source, portrait), chain.urls)
+        }
+    }
+
+    @Test
+    fun changingMirrorTriesThePortraitEvenWhenItWasMissingOnTheOldMirror() = runTest {
+        val originalHost = LostFilmBaseUrl.get()
+        val oldPortrait = "${LostFilmBaseUrl.TODAY}$portraitPath"
+        val oldSource = "${LostFilmBaseUrl.TODAY}$sourcePath"
+        val newPortrait = "${LostFilmBaseUrl.DOWNLOAD}$portraitPath"
+        val interceptor = LostFilmArtworkInterceptor()
+        val chain = recordingChain { request ->
+            if (request.data == oldPortrait) httpError(request, 404) else success(request)
+        }
+
+        try {
+            LostFilmBaseUrl.set(LostFilmBaseUrl.TODAY)
+            assertEquals(oldSource, interceptor.intercept(chain).request.data)
+            LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD)
+            assertEquals(newPortrait, interceptor.intercept(chain).request.data)
+            assertEquals(listOf(oldPortrait, oldSource, newPortrait), chain.urls)
+        } finally {
+            LostFilmBaseUrl.set(originalHost)
+        }
+    }
+
+    private fun recordingChain(handler: (ImageRequest) -> ImageResult): RecordingChain =
+        RecordingChain(
+            ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}$sourcePath")
+                .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
+                .build(),
+            handler = handler,
+        )
+
+    private fun httpError(request: ImageRequest, code: Int): ErrorResult =
+        ErrorResult(
+            null,
+            request,
+            HttpException(
+                Response.Builder()
+                    .request(Request.Builder().url(request.data.toString()).build())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("Test HTTP failure")
+                    .build(),
+            ),
+        )
+
+    private fun success(request: ImageRequest): SuccessResult =
+        SuccessResult(ColorDrawable(Color.BLUE), request, DataSource.NETWORK)
+
+    @OptIn(ExperimentalCoilApi::class)
+    private class RecordingChain(
+        override val request: ImageRequest,
+        override val size: Size = Size.ORIGINAL,
+        val urls: MutableList<String> = mutableListOf(),
+        private val handler: (ImageRequest) -> ImageResult,
+    ) : Interceptor.Chain {
+        override suspend fun proceed(request: ImageRequest): ImageResult {
+            urls += request.data.toString()
+            return handler(request)
+        }
+
+        override fun withRequest(request: ImageRequest): Interceptor.Chain =
+            RecordingChain(request, size, urls, handler)
+
+        override fun withSize(size: Size): Interceptor.Chain =
+            RecordingChain(request, size, urls, handler)
+    }
+}

@@ -7,6 +7,7 @@ import com.kraat.lostfilmnewtv.data.model.FavoriteToggleNetworkResult
 import com.kraat.lostfilmnewtv.data.model.LostFilmCookie
 import com.kraat.lostfilmnewtv.data.model.LostFilmSession
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
@@ -80,6 +81,36 @@ class AuthenticatedLostFilmHttpClientTest {
 
         val request = requireNotNull(capturedRequest)
         assertEquals("https://www.lostfilm.today/schedule/my_0/type_0", request.url.toString())
+    }
+
+    @Test
+    fun selectedDownloadMirrorServesTheCatalogAndOldDetailsLinks() = runTest {
+        val savedHost = LostFilmBaseUrl.get()
+        val requests = mutableListOf<Request>()
+        val client = AuthenticatedLostFilmHttpClient(
+            sessionStore = FakeSessionStore(
+                LostFilmSession(cookies = listOf(LostFilmCookie("lf_session", "test-session", ".lostfilm.today"))),
+            ),
+            okHttpClient = recordingClient { request ->
+                requests += request
+                "ok"
+            },
+        )
+
+        try {
+            LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD)
+            client.fetchDetails("https://www.lostfilm.tv/series/Sample/")
+            client.fetchSeriesCatalogPage()
+
+            assertEquals(
+                listOf("https://www.lostfilm.download/series/Sample/", "https://www.lostfilm.download/ajaxik.php"),
+                requests.map { it.url.toString() },
+            )
+            assertTrue(requests.all { it.header("Cookie") == "lf_session=test-session" })
+            assertEquals("https://www.lostfilm.download/series/", requests[1].header("Referer"))
+        } finally {
+            LostFilmBaseUrl.set(savedHost)
+        }
     }
 
     @Test
