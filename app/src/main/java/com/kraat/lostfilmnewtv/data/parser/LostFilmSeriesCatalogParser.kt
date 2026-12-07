@@ -3,10 +3,11 @@ package com.kraat.lostfilmnewtv.data.parser
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
@@ -102,8 +103,9 @@ class LostFilmSeriesCatalogParser {
     }
 }
 
+// У JsonNull свойство content равно строке "null": пустое значение должно оставаться пустым.
 private fun Map<String, kotlinx.serialization.json.JsonElement>.stringValue(key: String): String =
-    this[key]?.jsonPrimitive?.content.orEmpty()
+    (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content.orEmpty()
 
 private fun Map<String, kotlinx.serialization.json.JsonElement>.booleanValue(key: String): Boolean =
-    this[key]?.jsonPrimitive?.booleanOrNull ?: false
+    (this[key] as? JsonPrimitive)?.booleanOrNull ?: false

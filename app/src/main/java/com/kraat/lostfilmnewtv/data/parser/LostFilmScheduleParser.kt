@@ -101,7 +101,8 @@ class LostFilmScheduleParser {
             val day = dateMatch.groupValues[2].toIntOrNull() ?: return@forEach
             val month = dateMatch.groupValues[3].toIntOrNull() ?: return@forEach
             val year = dateMatch.groupValues[4].toIntOrNull() ?: return@forEach
-            val date = LocalDate.of(year, month, day)
+            // Некорректная дата на странице (например, 31.02) пропускает строку, а не всё расписание.
+            val date = runCatching { LocalDate.of(year, month, day) }.getOrNull() ?: return@forEach
             val dateLabel = dateMatch.value.normalizeText()
 
             val targetUrl = listOfNotNull(
@@ -183,7 +184,7 @@ class LostFilmScheduleParser {
         val day = match.groupValues[2].toIntOrNull() ?: return@map null
         val month = match.groupValues[3].toIntOrNull() ?: return@map null
         val year = activeMonth?.yearFor(month) ?: return@map null
-        val date = LocalDate.of(year, month, day)
+        val date = runCatching { LocalDate.of(year, month, day) }.getOrNull() ?: return@map null
         val isToday = header.hasClass("today") || text.contains("Сегодня", ignoreCase = true)
         dayBuilders.getOrPut(date) {
             ScheduleDayBuilder(

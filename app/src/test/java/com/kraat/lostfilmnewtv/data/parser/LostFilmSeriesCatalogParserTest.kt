@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv.data.parser
 
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -60,6 +61,20 @@ class LostFilmSeriesCatalogParserTest {
         assertEquals("2026", item.releaseDateRu)
         assertEquals(2, item.pageNumber)
         assertEquals(43L, item.fetchedAt)
+    }
+
+    @Test
+    fun searchJsonNullFieldsStayEmpty() {
+        val json = """
+            {"data":[
+              {"title":"Без оригинала","title_orig":null,"link":"/series/No_Orig","img":null}
+            ]}
+        """.trimIndent()
+
+        val item = LostFilmSeriesCatalogParser().parseSearchJson(json, pageNumber = 1).single()
+
+        assertEquals(null, item.episodeTitleRu)
+        assertFalse(item.posterUrl.contains("null"))
     }
 
     @Test

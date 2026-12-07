@@ -25,6 +25,30 @@ class LostFilmScheduleParserTest {
     }
 
     @Test
+    fun parse_skipsRowsWithImpossibleDatesInsteadOfFailingWholeSchedule() {
+        val html = """
+            <html><body><table class="schedule-list">
+              <tr><th>Позже</th></tr>
+              <tr>
+                <td class="alpha" onclick="goTo('/series/Bad_Date/')"><div class="title-block"><span class="ru">Плохая дата</span></div></td>
+                <td class="beta"></td><td class="gamma"></td>
+                <td class="delta">Пн, 31.02.2026</td>
+              </tr>
+              <tr>
+                <td class="alpha" onclick="goTo('/series/Good_Date/')"><div class="title-block"><span class="ru">Хорошая дата</span></div></td>
+                <td class="beta"></td><td class="gamma"></td>
+                <td class="delta">Вт, 03.03.2026</td>
+              </tr>
+            </table></body></html>
+        """.trimIndent()
+
+        val schedule = parser.parse(html)
+
+        assertEquals(1, schedule.days.size)
+        assertEquals("Хорошая дата", schedule.days.single().items.single().title)
+    }
+
+    @Test
     fun parse_marksTodayAndKeepsAdditionalEpisodes() {
         val today = parser.parse(fixture("schedule.html")).days.single { it.isToday }
 
