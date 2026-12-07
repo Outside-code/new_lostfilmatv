@@ -44,7 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
@@ -55,6 +55,7 @@ private const val FAVORITE_RELEASES_MAX_SEASONS_PER_SERIES = 1
 private const val FAVORITE_RELEASES_CACHE_TTL_MS = 2 * 60 * 1000L
 private const val FAVORITE_SERIES_CACHE_TTL_MS = 2 * 60 * 1000L
 private const val FAVORITE_RELEASES_ROOM_FRESH_MS = 15 * 60 * 1000L
+private val LOSTFILM_ZONE: ZoneId = ZoneId.of("Europe/Moscow")
 
 interface FavoritesRepository {
     fun observeFavoriteReleases(pageNumber: Int = 1): Flow<FavoriteReleasesResult>
@@ -113,6 +114,8 @@ class FavoritesRepositoryImpl(
     private data class AllFavoriteReleasesFetch(
         val allItems: List<ReleaseSummary>,
         val favoriteSeriesCount: Int,
+        // false, если часть сериалов не загрузилась: такой список нельзя считать свежим.
+        val isComplete: Boolean = true,
     )
 
     override fun observeFavoriteReleases(pageNumber: Int): Flow<FavoriteReleasesResult> = channelFlow {
@@ -129,6 +132,7 @@ class FavoritesRepositoryImpl(
                 cached != null &&
                 (clock() - cached.fetchedAt) < FAVORITE_RELEASES_CACHE_TTL_MS
 
+            var fetchIsComplete = true
             val (allItems, favoriteSeriesCount) = if (canReuseInMemoryCache) {
                 cached.allItems to cached.favoriteSeriesCount
             } else {
@@ -177,11 +181,13 @@ class FavoritesRepositoryImpl(
                     return@channelFlow
                 }
                 val now = clock()
+                fetchIsComplete = fetched.isComplete
                 favoriteReleasesCacheMutex.withLock {
                     favoriteReleasesCache = FavoriteReleasesCache(
                         allItems = fetched.allItems,
                         favoriteSeriesCount = fetched.favoriteSeriesCount,
-                        fetchedAt = now,
+                        // Неполный список помечаем устаревшим, чтобы он не жил в кэше как свежий.
+                        fetchedAt = if (fetched.isComplete) now else 0L,
                     )
                 }
                 fetched.allItems to fetched.favoriteSeriesCount
@@ -196,7 +202,11 @@ class FavoritesRepositoryImpl(
             val enrichedItems = tmdbEnrichmentService.enrichSummaries(items)
                 .mapIndexed { index, item -> item.copy(positionInPage = pageOffset + index) }
 
-            persistFavoriteReleasesToRoom(allItems = allItems, favoriteSeriesCount = favoriteSeriesCount)
+            persistFavoriteReleasesToRoom(
+                allItems = allItems,
+                favoriteSeriesCount = favoriteSeriesCount,
+                isComplete = fetchIsComplete,
+            )
 
             send(FavoriteReleasesResult.Success(
                 items = enrichedItems,
@@ -346,7 +356,11 @@ class FavoritesRepositoryImpl(
             return null
         }
 
-        return AllFavoriteReleasesFetch(allItems = allItems, favoriteSeriesCount = favoriteSeries.size)
+        return AllFavoriteReleasesFetch(
+            allItems = allItems,
+            favoriteSeriesCount = favoriteSeries.size,
+            isComplete = seriesResults.all { it.loaded },
+        )
     }
 
     private suspend fun invalidateFavoriteReleasesCache() {
@@ -362,8 +376,11 @@ class FavoritesRepositoryImpl(
     private suspend fun persistFavoriteReleasesToRoom(
         allItems: List<ReleaseSummary>,
         favoriteSeriesCount: Int,
+        isComplete: Boolean = true,
     ) {
-        val now = clock()
+        // fetchedAt = 0 делает кэш устаревшим: список всё равно покажется сразу,
+        // но при следующем открытии будет загружен заново.
+        val now = if (isComplete) clock() else 0L
         val cacheEntities = allItems.mapIndexed { index, item ->
             FavoriteReleaseCacheEntity.fromModel(item, positionInList = index)
         }
@@ -527,7 +544,7 @@ class FavoritesRepositoryImpl(
 
     private fun List<ReleaseSummary>.hasRecentRelease(): Boolean {
         val fourteenDaysAgo = Instant.ofEpochMilli(clock())
-            .atZone(ZoneOffset.UTC)
+            .atZone(LOSTFILM_ZONE)
             .toLocalDate()
             .minusDays(14)
         return any { item ->
@@ -615,7 +632,7 @@ class FavoritesRepositoryImpl(
 
     private fun currentFavoriteReleaseDate(): LocalDate {
         return Instant.ofEpochMilli(clock())
-            .atZone(ZoneOffset.UTC)
+            .atZone(LOSTFILM_ZONE)
             .toLocalDate()
     }
 
