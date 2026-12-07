@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.auth.AuthCompletionResult
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.model.PairingStatus
+import com.kraat.lostfilmnewtv.data.network.AuthBridgeHttpException
 import com.kraat.lostfilmnewtv.tvchannel.AndroidChannelLogger
 import com.kraat.lostfilmnewtv.tvchannel.ChannelLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -82,8 +84,24 @@ class AuthViewModel @Inject constructor(
 
     private suspend fun startPollingLoop() {
         var waitedWithoutProgress = 0L
+        var consecutivePollFailures = 0
         while (true) {
-            val pairing = authRepository.pollPairingStatus()
+            // Одна неудачная проверка статуса (таймаут, обрыв сети) не должна сбрасывать вход:
+            // код уже мог быть отсканирован. Повторяем и сдаёмся после нескольких неудач подряд.
+            val polled = try {
+                authRepository.pollPairingStatus().also { consecutivePollFailures = 0 }
+            } catch (e: IOException) {
+                // Ответы вроде 410 (код истёк) повторять бессмысленно.
+                if (e is AuthBridgeHttpException && !e.isRetryable()) throw e
+                consecutivePollFailures += 1
+                if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) throw e
+                logger.w(TAG, "Pairing status poll failed, retrying")
+                val retryDelayMillis = MIN_POLL_INTERVAL_SECONDS * 1000L
+                waitedWithoutProgress += retryDelayMillis
+                delay(retryDelayMillis)
+                continue
+            }
+            val pairing = polled
                 ?: run {
                     _uiState.value = AuthUiState.RecoverableError("Не удалось завершить вход. Получите новый код.")
                     return
@@ -186,6 +204,7 @@ class AuthViewModel @Inject constructor(
 
     private companion object {
         const val MIN_POLL_INTERVAL_SECONDS = 2
+        const val MAX_CONSECUTIVE_POLL_FAILURES = 3
         const val POLLING_DEADLINE_MINUTES = 10
         const val POLLING_DEADLINE_MILLIS = POLLING_DEADLINE_MINUTES * 60L * 1000L
         const val TAG = "AuthViewModel"

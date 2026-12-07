@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
@@ -68,6 +69,44 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertEquals(AuthUiState.Authenticated, viewModel.uiState.value)
+    }
+
+    @Test
+    fun transientPollNetworkErrors_doNotAbortPairing() = runTest(dispatcher) {
+        val repository = FakeAuthRepository(
+            startPairingResult = pairing(status = PairingStatus.PENDING),
+            pollResults = ArrayDeque(listOf(pairing(status = PairingStatus.CONFIRMED))),
+            pollIoFailures = 2,
+        )
+        val viewModel = AuthViewModel(
+            authRepository = repository,
+            ioDispatcher = dispatcher,
+            logger = NoOpChannelLogger(),
+        )
+
+        viewModel.startAuth()
+        advanceUntilIdle()
+
+        assertEquals(AuthUiState.Authenticated, viewModel.uiState.value)
+    }
+
+    @Test
+    fun repeatedPollNetworkErrors_exposeRecoveryState() = runTest(dispatcher) {
+        val repository = FakeAuthRepository(
+            startPairingResult = pairing(status = PairingStatus.PENDING),
+            pollResults = ArrayDeque(listOf(pairing(status = PairingStatus.CONFIRMED))),
+            pollIoFailures = 3,
+        )
+        val viewModel = AuthViewModel(
+            authRepository = repository,
+            ioDispatcher = dispatcher,
+            logger = NoOpChannelLogger(),
+        )
+
+        viewModel.startAuth()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value is AuthUiState.RecoverableError)
     }
 
     @Test
@@ -197,6 +236,7 @@ class AuthViewModelTest {
         private val pollBehavior: FakePollBehavior = FakePollBehavior.Queue,
         private val pollResults: ArrayDeque<PairingSession> = ArrayDeque(),
         private val completionResult: CompletableDeferred<AuthCompletionResult> = CompletableDeferred(AuthCompletionResult.Authenticated),
+        private var pollIoFailures: Int = 0,
     ) : AuthRepositoryContract {
         private val authStateFlow = MutableStateFlow(authState)
         var authState: AuthState
@@ -213,6 +253,10 @@ class AuthViewModelTest {
         override suspend fun startPairing(): PairingSession = startPairingResult
 
         override suspend fun pollPairingStatus(): PairingSession? {
+            if (pollIoFailures > 0) {
+                pollIoFailures -= 1
+                throw IOException("network is down")
+            }
             return when (pollBehavior) {
                 FakePollBehavior.Suspend -> {
                     awaitCancellation()
