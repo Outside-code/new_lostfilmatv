@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -14,8 +15,9 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
+import com.kraat.lostfilmnewtv.ui.components.BackdropImage
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -53,6 +55,31 @@ class PosterImageTest {
         assertEquals(Color.Black, centerPixel("cached"))
         assertEquals(Color.Black, centerPixel("square"))
         assertEquals(Color.Blue, centerPixel("schedule"))
+    }
+
+    @Test
+    fun backdropKeepsTheLastImageUntilAnotherSucceeds() {
+        val loaded = AtomicInteger()
+        val failed = AtomicInteger()
+        val request = mutableStateOf(imageRequest(160, 90, Color.Green, loaded))
+        composeRule.setContent {
+            BackdropImage(request.value, Modifier.size(150.dp, 85.dp).testTag("backdrop"))
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) { loaded.get() == 1 }
+        assertEquals(Color.Green, centerPixel("backdrop"))
+
+        composeRule.runOnIdle {
+            request.value = ImageRequest.Builder(composeRule.activity)
+                .data("file:///nonexistent-backdrop.jpg")
+                .listener(onError = { _, _ -> failed.incrementAndGet() })
+                .build()
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) { failed.get() == 1 }
+        assertEquals(Color.Green, centerPixel("backdrop"))
+
+        composeRule.runOnIdle { request.value = imageRequest(160, 90, Color.Blue, loaded) }
+        composeRule.waitUntil(timeoutMillis = 10_000) { loaded.get() == 2 }
+        assertEquals(Color.Blue, centerPixel("backdrop"))
     }
 
     private fun imageRequest(width: Int, height: Int, color: Color, loaded: AtomicInteger): ImageRequest {

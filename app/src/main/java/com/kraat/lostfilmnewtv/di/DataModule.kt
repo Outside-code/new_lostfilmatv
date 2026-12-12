@@ -6,7 +6,7 @@ import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
 import com.kraat.lostfilmnewtv.data.db.ReleaseDao
 import com.kraat.lostfilmnewtv.data.db.TmdbPosterDao
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeClient
+import com.kraat.lostfilmnewtv.data.network.LostFilmLoginClient
 import com.kraat.lostfilmnewtv.data.network.LostFilmSessionVerifier
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
@@ -45,10 +45,10 @@ object DataModule {
     @Provides
     @Singleton
     fun provideAuthRepository(
-        authBridgeClient: AuthBridgeClient,
+        okHttpClient: OkHttpClient,
         sessionStore: EncryptedSessionStore,
         sessionVerifier: LostFilmSessionVerifier,
-    ): AuthRepositoryContract = AuthRepository(authBridgeClient, sessionStore, sessionVerifier)
+    ): AuthRepositoryContract = AuthRepository(LostFilmLoginClient(okHttpClient), sessionStore, sessionVerifier)
 
     @Provides
     @Singleton
@@ -99,6 +99,7 @@ object DataModule {
         },
         favoriteSeriesCache = favoriteSeriesCache,
         catalogPosterIndex = catalogPosterIndex,
+        accountChanges = sessionStore.changes(),
         activeSessionKey = {
             sessionStore.read()?.takeIf { !sessionStore.isExpired() }
                 ?.toCookieString()?.encodeUtf8()?.sha256()?.hex()
@@ -119,6 +120,7 @@ object DataModule {
         catalogPosterIndex: CatalogPosterIndex,
         scheduleCache: ScheduleCache,
         catalogPageCache: CatalogPageCache,
+        playbackPreferencesStore: com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore,
         catalogTrailerIndex: CatalogTrailerIndex,
     ): LostFilmRepository = LostFilmRepositoryImpl(
         httpClient = httpClient,
@@ -138,6 +140,7 @@ object DataModule {
         scheduleCache = scheduleCache,
         catalogPageCache = catalogPageCache,
         catalogTrailerIndex = catalogTrailerIndex,
+        feedPreferences = playbackPreferencesStore,
         feedSessionKey = {
             sessionStore.read()?.takeIf { !sessionStore.isExpired() }
                 ?.toCookieString()?.encodeUtf8()?.sha256()?.hex()

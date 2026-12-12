@@ -3,10 +3,19 @@ package com.kraat.lostfilmnewtv
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
+import coil3.ImageLoader
+import android.content.Context
+import coil3.SingletonImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.disk.directory
+import coil3.network.CacheStrategy
+import coil3.network.NetworkFetcher
+import coil3.network.NetworkRequest
+import coil3.network.NetworkResponse
+import coil3.network.okhttp.asNetworkClient
+import coil3.request.Options
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +32,7 @@ import com.kraat.lostfilmnewtv.data.network.LostFilmArtworkInterceptor
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 
 @HiltAndroidApp
-class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFactory {
+class LostFilmApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     @Inject
     lateinit var workerConfiguration: Configuration
@@ -42,7 +51,10 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
     override fun onCreate() {
         super.onCreate()
         // Apply the user-configured LostFilm host before any networking can happen.
-        LostFilmBaseUrl.set(playbackPreferencesStore.readLostFilmBaseUrl())
+        LostFilmBaseUrl.set(
+            playbackPreferencesStore.readLostFilmBaseUrl(),
+            playbackPreferencesStore.readAutomaticLostFilmMirror(),
+        )
         // Фоновый предпрогрев тяжелых синглтонов
         CoroutineScope(Dispatchers.IO).launch {
             okHttpClient.get()
@@ -51,18 +63,12 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
         }
     }
 
-    override fun newImageLoader(): ImageLoader {
-        return ImageLoader.Builder(this)
-            .okHttpClient {
-                okHttpClient.get().newBuilder()
-                    .connectTimeout(5, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS)
-                    .callTimeout(25, TimeUnit.SECONDS)
-                    .build()
-            }
+    @OptIn(ExperimentalCoilApi::class)
+    override fun newImageLoader(context: Context): ImageLoader {
+        return ImageLoader.Builder(context)
             .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                MemoryCache.Builder()
+                    .maxSizeBytes(32 * 1024 * 1024)
                     .build()
             }
             .diskCache {
@@ -72,10 +78,44 @@ class LostFilmApplication : Application(), Configuration.Provider, ImageLoaderFa
                     .build()
             }
             .components {
+                val imageClient by lazy {
+                    okHttpClient.get().newBuilder()
+                        .connectTimeout(5, TimeUnit.SECONDS)
+                        .readTimeout(15, TimeUnit.SECONDS)
+                        .callTimeout(25, TimeUnit.SECONDS)
+                        .build()
+                }
+                add(NetworkFetcher.Factory(
+                    networkClient = { imageClient.asNetworkClient() },
+                    cacheStrategy = { CacheSuccessfulArtwork },
+                ))
                 add(LostFilmArtworkInterceptor(catalogPosterIndex = { catalogPosterIndex.get() }))
                 add(TmdbImageInterceptor())
             }
-            .crossfade(false)
             .build()
     }
+}
+
+
+// LostFilm can publish a missing portrait later. Only successful image responses
+// should survive on disk between attempts.
+@OptIn(ExperimentalCoilApi::class)
+private object CacheSuccessfulArtwork : CacheStrategy by CacheStrategy.DEFAULT {
+    override suspend fun read(
+        cacheResponse: NetworkResponse,
+        networkRequest: NetworkRequest,
+        options: Options,
+    ): CacheStrategy.ReadResult =
+        if (cacheResponse.code in 200..299) CacheStrategy.DEFAULT.read(cacheResponse, networkRequest, options)
+        else CacheStrategy.ReadResult(networkRequest)
+
+    override suspend fun write(
+        cacheResponse: NetworkResponse?,
+        networkRequest: NetworkRequest,
+        networkResponse: NetworkResponse,
+        options: Options,
+    ): CacheStrategy.WriteResult =
+        if (networkResponse.code in 200..299) {
+            CacheStrategy.DEFAULT.write(cacheResponse, networkRequest, networkResponse, options)
+        } else CacheStrategy.WriteResult.DISABLED
 }

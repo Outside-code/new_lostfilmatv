@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.details
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,7 @@ import com.kraat.lostfilmnewtv.navigation.AppDestination
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
@@ -42,7 +45,6 @@ class DetailsViewModel @Inject constructor(
     private var loadRequestToken = 0
     private var loadJob: Job? = null
     private var watchedStateJob: Job? = null
-    private var watchedMutationCount = 0
     private var hasValidSession = isAuthenticated
 
     fun onStart(initialPreview: ReleaseDetails? = null) {
@@ -81,8 +83,23 @@ class DetailsViewModel @Inject constructor(
 
     fun onRetry() = loadDetails()
 
-    suspend fun markEpisodeWatched(detailsUrl: String, playEpisodeId: String): Boolean =
-        repository.setEpisodeWatched(detailsUrl, playEpisodeId, targetWatched = true) == true
+    suspend fun markEpisodeWatched(detailsUrl: String, playEpisodeId: String): Boolean = withContext(ioDispatcher) {
+        val marked = try {
+            repository.setEpisodeWatched(detailsUrl, playEpisodeId, targetWatched = true) == true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not mark the episode as watched", error)
+            false
+        }
+        if (marked && _uiState.value.details?.detailsUrl == detailsUrl) {
+            watchedStateJob?.cancel()
+            _uiState.update { state ->
+                state.copy(isWatched = true, isWatchedStateLoading = false).withWatchedPresentation()
+            }
+        }
+        marked
+    }
 
     fun onWatchedClick() {
         val currentState = _uiState.value
@@ -101,11 +118,15 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             val targetWatched = !currentWatched
             watchedStateJob?.cancel()
-            val effectiveWatched = repository.setEpisodeWatched(
-                detailsUrl = currentDetails.detailsUrl,
-                playEpisodeId = playEpisodeId,
-                targetWatched = targetWatched,
-            )
+            val effectiveWatched = try {
+                repository.setEpisodeWatched(currentDetails.detailsUrl, playEpisodeId, targetWatched)
+            } catch (error: CancellationException) {
+                _uiState.update { it.copy(isWatchedMutationInFlight = false).withWatchedPresentation() }
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not update the watched status", error)
+                null
+            }
             _uiState.update { state ->
                 when {
                     effectiveWatched == null -> {
@@ -116,7 +137,6 @@ class DetailsViewModel @Inject constructor(
                     }
 
                     else -> {
-                        watchedMutationCount++
                         state.copy(
                             isWatched = effectiveWatched,
                             isWatchedMutationInFlight = false,
@@ -143,7 +163,16 @@ class DetailsViewModel @Inject constructor(
 
         viewModelScope.launch(ioDispatcher) {
             val targetFavorite = !currentFavorite
-            when (val result = favoritesRepository.setFavorite(currentDetails.detailsUrl, targetFavorite)) {
+            val result = try {
+                favoritesRepository.setFavorite(currentDetails.detailsUrl, targetFavorite)
+            } catch (error: CancellationException) {
+                _uiState.update { it.copy(isFavoriteMutationInFlight = false).withFavoritePresentation() }
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not update favorites", error)
+                FavoriteMutationResult.Error("Не удалось обновить избранное")
+            }
+            when (result) {
                 FavoriteMutationResult.Updated -> _uiState.update { state ->
                     state.copy(
                         details = state.details?.copy(isFavorite = targetFavorite),
@@ -183,62 +212,69 @@ class DetailsViewModel @Inject constructor(
                 isCheckingPlayback = hasValidSession,
                 playbackCheckFailed = false,
                 errorMessage = null,
-                isWatched = null,
                 isWatchedStateLoading = false,
-                isWatchedMutationInFlight = false,
-                watchedStatusMessage = null,
             ).withWatchedPresentation()
         }
 
         loadJob = viewModelScope.launch(ioDispatcher) {
-            if (_uiState.value.details == null) {
-                val preview = repository.restoreCardPreview(detailsUrl)
-                if (loadRequestToken != requestToken) return@launch
-                if (preview != null) _uiState.update { it.copy(details = preview) }
-            }
-            when (val result = repository.loadDetailsPreview(detailsUrl)) {
-                is DetailsResult.Success -> {
+            try {
+                if (_uiState.value.details == null) {
+                    val preview = repository.restoreCardPreview(detailsUrl)
                     if (loadRequestToken != requestToken) return@launch
-                    _uiState.update {
-                        DetailsUiState(
-                            details = result.details.withCardPreview(it.details),
-                            isLoading = false,
-                            isCheckingPlayback = hasValidSession && result.details.torrentLinks.isEmpty(),
-                            errorMessage = null,
-                        ).withFavoritePresentation().withWatchedPresentation()
-                    }
-                    var watchedEpisodeId: String? = null
-                    repository.observeDetailsExtras(result.details).collect { refreshed ->
-                        if (loadRequestToken != requestToken) return@collect
-                        _uiState.update { state ->
-                            when (refreshed) {
-                                is DetailsResult.Success -> state.copy(
-                                    details = refreshed.details.withCardPreview(state.details),
-                                    isCheckingPlayback = false,
-                                ).withFavoritePresentation().withWatchedPresentation()
-                                is DetailsResult.Error -> state.copy(
-                                    isCheckingPlayback = false,
-                                    playbackCheckFailed = true,
-                                )
+                    if (preview != null) _uiState.update { it.copy(details = preview) }
+                }
+                when (val result = repository.loadDetailsPreview(detailsUrl)) {
+                    is DetailsResult.Success -> {
+                        if (loadRequestToken != requestToken) return@launch
+                        _uiState.update {
+                            it.copy(
+                                details = result.details.withCardPreview(it.details),
+                                isLoading = false,
+                                isCheckingPlayback = hasValidSession && result.details.torrentLinks.isEmpty(),
+                                errorMessage = null,
+                            ).withFavoritePresentation().withWatchedPresentation()
+                        }
+                        var watchedEpisodeId: String? = null
+                        repository.observeDetailsExtras(result.details).collect { refreshed ->
+                            if (loadRequestToken != requestToken) return@collect
+                            _uiState.update { state ->
+                                when (refreshed) {
+                                    is DetailsResult.Success -> state.copy(
+                                        details = refreshed.details.withCardPreview(state.details),
+                                        isCheckingPlayback = false,
+                                    ).withFavoritePresentation().withWatchedPresentation()
+                                    is DetailsResult.Error -> state.copy(
+                                        isCheckingPlayback = false,
+                                        playbackCheckFailed = true,
+                                    )
+                                }
+                            }
+                            val episodeId = (refreshed as? DetailsResult.Success)?.details?.playEpisodeId
+                                ?: result.details.playEpisodeId
+                            if (episodeId != null && episodeId != watchedEpisodeId) {
+                                watchedEpisodeId = episodeId
+                                refreshWatchedState(requestToken, result.details.detailsUrl, episodeId)
                             }
                         }
-                        val episodeId = (refreshed as? DetailsResult.Success)?.details?.playEpisodeId
-                            ?: result.details.playEpisodeId
-                        if (episodeId != null && episodeId != watchedEpisodeId) {
-                            watchedEpisodeId = episodeId
-                            refreshWatchedState(requestToken, result.details.detailsUrl, episodeId)
+                    }
+                    is DetailsResult.Error -> {
+                        if (loadRequestToken != requestToken) return@launch
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isCheckingPlayback = false,
+                                errorMessage = result.message,
+                            ).withFavoritePresentation().withWatchedPresentation()
                         }
                     }
                 }
-                is DetailsResult.Error -> {
-                    if (loadRequestToken != requestToken) return@launch
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isCheckingPlayback = false,
-                            errorMessage = result.message,
-                        ).withFavoritePresentation().withWatchedPresentation()
-                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not load release details", error)
+                if (loadRequestToken == requestToken) _uiState.update {
+                    it.copy(isLoading = false, isCheckingPlayback = false,
+                        errorMessage = "Не удалось загрузить сведения")
                 }
             }
         }
@@ -260,14 +296,21 @@ class DetailsViewModel @Inject constructor(
 
         _uiState.update { it.copy(isWatchedStateLoading = true).withWatchedPresentation() }
         watchedStateJob?.cancel()
-        val mutationCountAtStart = watchedMutationCount
+        val versionOnRequest = _uiState.value.watchedContentVersion
         watchedStateJob = viewModelScope.launch(ioDispatcher) {
-            val watchedState = repository.loadWatchedState(detailsUrl)
+            val watchedState = try {
+                repository.loadWatchedState(detailsUrl)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not load the watched status", error)
+                null
+            }
             if (loadRequestToken != requestToken) return@launch
-            if (watchedMutationCount != mutationCountAtStart) return@launch
-            _uiState.update {
-                it.copy(
-                    isWatched = watchedState,
+            _uiState.update { state ->
+                val canApply = !state.isWatchedMutationInFlight && state.watchedContentVersion == versionOnRequest
+                state.copy(
+                    isWatched = if (canApply) watchedState ?: state.isWatched else state.isWatched,
                     isWatchedStateLoading = false,
                 ).withWatchedPresentation()
             }

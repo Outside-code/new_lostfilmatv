@@ -32,6 +32,14 @@ class LostFilmSeasonEpisodesParserTest {
     }
 
     @Test
+    fun parseWatchedEpisodeIds_distinguishesEmptyMarksFromUnexpectedResponses() {
+        assertEquals(emptySet<String>(), parser.parseWatchedEpisodeIds("""{"data":[]}"""))
+        assertEquals(null, parser.parseWatchedEpisodeIds("<html>Login</html>"))
+        assertEquals(null, parser.parseWatchedEpisodeIds("""{"error":"temporary"}"""))
+        assertEquals(null, parser.parseWatchedEpisodeIds("""["123","error"]"""))
+    }
+
+    @Test
     fun parseWatchedEpisodeIdsFromPage_extractsCheckedGuideEntries() {
         val html = """
             <html>

@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import com.kraat.lostfilmnewtv.ui.components.rememberRussianDescription
+import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
@@ -260,7 +261,7 @@ private fun MovieOverviewContent(details: ReleaseDetails?) {
 
     LaunchedEffect(safeDetails.detailsUrl) {
         withFrameNanos { }
-        heroRequester.requestFocus()
+        requestFocusWhenReady(heroRequester)
     }
 
     LazyColumn(
@@ -294,7 +295,6 @@ private fun MovieOverviewContent(details: ReleaseDetails?) {
                 ) {
                     DetailPosterImage(
                         url = safeDetails.posterUrl,
-                        isMovie = true,
                         detailsUrl = safeDetails.detailsUrl,
                         widthPx = posterWidthPx,
                         heightPx = posterHeightPx,
@@ -441,6 +441,7 @@ private fun String.splitByWords(maxChars: Int): List<String> {
     return parts
 }
 
+@Composable
 private fun movieOverviewBackgroundBrush(): Brush {
     return Brush.verticalGradient(
         0f to DetailsBackgroundTop,

@@ -21,6 +21,7 @@ data class SettingsUiState(
     val torrServeUsername: String = "",
     val torrServePassword: String = "",
     val lostFilmHost: String = "",
+    val automaticMirror: Boolean = false,
     val lostFilmHostStatusText: String? = null,
     val torrServeStatusText: String? = null,
     val isCheckingTorrServe: Boolean = false,

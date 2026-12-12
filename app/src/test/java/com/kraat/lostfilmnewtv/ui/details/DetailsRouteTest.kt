@@ -418,7 +418,7 @@ class DetailsRouteTest {
         composeRule.waitForNodeWithTag(torrServeButtonTag(routeRowId(detailsUrl, 0)))
         composeRule.onNodeWithTag(torrServeButtonTag(routeRowId(detailsUrl, 0)))
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) { channelSyncCalls.get() == 1 }
 
         assertEquals(listOf(detailsUrl to "362009013"), repository.markedEpisodes)
         assertEquals(listOf(detailsUrl), watchedDetailsUrls)

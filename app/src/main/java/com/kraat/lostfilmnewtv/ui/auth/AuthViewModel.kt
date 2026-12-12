@@ -2,10 +2,10 @@ package com.kraat.lostfilmnewtv.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kraat.lostfilmnewtv.data.auth.AuthCompletionResult
+import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
-import com.kraat.lostfilmnewtv.data.model.PairingStatus
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeHttpException
+import com.kraat.lostfilmnewtv.data.auth.PasswordLoginResult
+import com.kraat.lostfilmnewtv.data.auth.PhoneLoginServer
 import com.kraat.lostfilmnewtv.tvchannel.AndroidChannelLogger
 import com.kraat.lostfilmnewtv.tvchannel.ChannelLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,12 +15,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -33,6 +32,9 @@ class AuthViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
     private var authJob: Job? = null
+    private var lastMode = Mode.LAN
+
+    private enum class Mode { LAN, CREDENTIALS }
 
     init {
         observeAuthState()
@@ -43,7 +45,8 @@ class AuthViewModel @Inject constructor(
             authRepository.observeAuthState().collect { authState ->
                 when {
                     authState.isAuthenticated -> _uiState.value = AuthUiState.Authenticated
-                    _uiState.value is AuthUiState.Authenticated || _uiState.value is AuthUiState.Idle -> {
+                    _uiState.value is AuthUiState.Authenticated ||
+                        _uiState.value is AuthUiState.Idle -> {
                         _uiState.value = AuthUiState.Idle
                     }
                 }
@@ -51,126 +54,143 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun startAuth() {
+    /** Вход логином и паролем прямо в приложении (без телефона и сервера). */
+    fun startCredentialsLogin() {
+        lastMode = Mode.CREDENTIALS
         authJob?.cancel()
         authJob = viewModelScope.launch(ioDispatcher) {
-            _uiState.value = AuthUiState.CreatingCode
-            try {
-                val pairing = authRepository.startPairing()
-                _uiState.value = pairing.toWaitingState()
-                try {
-                    startPollingLoop()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    _uiState.value = AuthUiState.RecoverableError("Не удалось завершить вход. Получите новый код.")
+            authRepository.stopPhoneLogin()
+            authRepository.beginPasswordLogin()
+            _uiState.value = AuthUiState.EnterCredentials()
+        }
+    }
+
+    fun submitCredentials(email: String, password: String, captcha: String?) {
+        val current = _uiState.value as? AuthUiState.EnterCredentials ?: return
+        if (current.submitting) return
+        if (email.isBlank() || password.isEmpty()) {
+            _uiState.value = current.copy(messageRes = R.string.auth_error_enter_credentials)
+            return
+        }
+        authJob?.cancel()
+        authJob = viewModelScope.launch(ioDispatcher) {
+            _uiState.value = current.copy(submitting = true, messageRes = null)
+            _uiState.value = try {
+                when (
+                    authRepository.loginWithPassword(
+                        email.trim(),
+                        password,
+                        captcha?.trim()?.ifBlank {
+                            null
+                        },
+                    )
+                ) {
+                    PasswordLoginResult.Authenticated -> AuthUiState.Authenticated
+                    PasswordLoginResult.NeedCaptcha -> AuthUiState.EnterCredentials(
+                        captchaImage = loadCaptchaOrNull(),
+                        messageRes = R.string.auth_error_enter_captcha,
+                    )
+                    PasswordLoginResult.WrongCaptcha -> AuthUiState.EnterCredentials(
+                        captchaImage = loadCaptchaOrNull(),
+                        messageRes = R.string.auth_error_invalid_captcha,
+                    )
+                    PasswordLoginResult.InvalidCredentials -> AuthUiState.EnterCredentials(
+                        captchaImage = if (current.captchaImage !=
+                            null
+                        ) {
+                            loadCaptchaOrNull()
+                        } else {
+                            null
+                        },
+                        messageRes = R.string.auth_error_invalid_credentials,
+                    )
+                    PasswordLoginResult.VerificationFailed ->
+                        current.copy(
+                            submitting = false,
+                            messageRes = R.string.auth_error_verification_failed,
+                        )
+                    PasswordLoginResult.NetworkError ->
+                        current.copy(
+                            submitting = false,
+                            messageRes = R.string.auth_error_network,
+                        )
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                // Технические детали уходят в лог: «read timed out» в интерфейсе
-                // пользователю ничего не объясняет и не подсказывает, что делать.
-                logger.e(TAG, "Cannot start pairing session", e)
-                _uiState.value = AuthUiState.RecoverableError(
-                    "Не удалось начать вход. Проверьте подключение к интернету и попробуйте ещё раз.",
-                )
-            } finally {
-                if (authJob == currentCoroutineContext()[Job]) {
-                    authJob = null
-                }
-            }
-        }
-    }
-
-    private suspend fun startPollingLoop() {
-        var waitedWithoutProgress = 0L
-        var consecutivePollFailures = 0
-        while (true) {
-            // Одна неудачная проверка статуса (таймаут, обрыв сети) не должна сбрасывать вход:
-            // код уже мог быть отсканирован. Повторяем и сдаёмся после нескольких неудач подряд.
-            val polled = try {
-                authRepository.pollPairingStatus().also { consecutivePollFailures = 0 }
             } catch (e: IOException) {
-                // Ответы вроде 410 (код истёк) повторять бессмысленно.
-                if (e is AuthBridgeHttpException && !e.isRetryable()) throw e
-                consecutivePollFailures += 1
-                if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) throw e
-                logger.w(TAG, "Pairing status poll failed, retrying")
-                val retryDelayMillis = MIN_POLL_INTERVAL_SECONDS * 1000L
-                waitedWithoutProgress += retryDelayMillis
-                delay(retryDelayMillis)
-                continue
+                logger.e(TAG, "Password login failed", e)
+                current.copy(submitting = false, messageRes = R.string.auth_error_generic)
+            } catch (e: RuntimeException) {
+                logger.e(TAG, "Password login failed", e)
+                current.copy(submitting = false, messageRes = R.string.auth_error_generic)
             }
-            val pairing = polled
-                ?: run {
-                    _uiState.value = AuthUiState.RecoverableError("Не удалось завершить вход. Получите новый код.")
-                    return
-                }
-
-            val awaitingConfirmation =
-                pairing.status == PairingStatus.PENDING || pairing.status == PairingStatus.IN_PROGRESS
-
-            // Бесконечный опрос выглядел у пользователя как вечная загрузка.
-            // Отсчитываем время только пока подтверждения нет: смена статуса на
-            // IN_PROGRESS означает, что пользователь что-то сделал, и отсчёт
-            // начинается заново. Счёт идёт по интервалу опроса, а не по
-            // системным часам, чтобы вести себя предсказуемо в тестах.
-            if (awaitingConfirmation) {
-                val pollIntervalMillis =
-                    pairing.pollInterval.coerceAtLeast(MIN_POLL_INTERVAL_SECONDS) * 1000L
-                if (waitedWithoutProgress >= POLLING_DEADLINE_MILLIS) {
-                    logger.w(TAG, "Pairing not confirmed within the deadline")
-                    _uiState.value = AuthUiState.RecoverableError(
-                        "Не удалось подтвердить вход за $POLLING_DEADLINE_MINUTES " +
-                            "${minutesWord(POLLING_DEADLINE_MINUTES)}. Проверьте подключение к " +
-                            "интернету и попробуйте ещё раз.",
-                    )
-                    return
-                }
-                waitedWithoutProgress += pollIntervalMillis
-            } else {
-                waitedWithoutProgress = 0L
-            }
-
-            when (pairing.status) {
-                PairingStatus.PENDING -> _uiState.value = AuthUiState.WaitingForPhoneOpen(pairing)
-                PairingStatus.IN_PROGRESS -> _uiState.value = AuthUiState.WaitingForPhoneLogin(pairing)
-                PairingStatus.CONFIRMED -> {
-                    _uiState.value = AuthUiState.VerifyingSession(pairing)
-                    _uiState.value = when (val result = authRepository.claimAndPersistSession()) {
-                        AuthCompletionResult.Authenticated -> AuthUiState.Authenticated
-                        AuthCompletionResult.Expired -> AuthUiState.Expired("Код входа истек. Получите новый код.")
-                        AuthCompletionResult.NetworkError -> AuthUiState.RecoverableError("Проблема с сетью. Получите новый код.")
-                        AuthCompletionResult.VerificationFailed -> AuthUiState.RecoverableError("Не удалось подтвердить вход. Получите новый код.")
-                        is AuthCompletionResult.RecoverableFailure -> AuthUiState.RecoverableError(
-                            result.hint ?: "Не удалось завершить вход. Получите новый код.",
-                        )
-                    }
-                    return
-                }
-                PairingStatus.EXPIRED -> {
-                    _uiState.value = AuthUiState.Expired("Код входа истек. Получите новый код.")
-                    return
-                }
-                PairingStatus.FAILED -> {
-                    _uiState.value = AuthUiState.RecoverableError(
-                        pairing.failureReason?.toUserMessage() ?: "Не удалось завершить вход. Получите новый код.",
-                    )
-                    return
-                }
-            }
-
-            delay(pairing.pollInterval.coerceAtLeast(MIN_POLL_INTERVAL_SECONDS) * 1000L)
         }
     }
 
-    fun retryAuth() { startAuth() }
+    fun refreshCaptcha() {
+        val current = _uiState.value as? AuthUiState.EnterCredentials ?: return
+        viewModelScope.launch(ioDispatcher) {
+            val image = loadCaptchaOrNull() ?: return@launch
+            _uiState.compareAndSet(current, current.copy(captchaImage = image))
+        }
+    }
+
+    private suspend fun loadCaptchaOrNull(): ByteArray? = try {
+        authRepository.loadCaptcha()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    /** Вход с телефона по домашней сети: ТВ показывает QR с локальным адресом, сервер не нужен. */
+    fun startPhoneLoginLan() {
+        lastMode = Mode.LAN
+        authJob?.cancel()
+        authJob = viewModelScope.launch(ioDispatcher) {
+            _uiState.value = AuthUiState.CreatingCode
+            val result = try {
+                val url = authRepository.startPhoneLogin()
+                AuthUiState.WaitingForPhoneLan(url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                logger.e(TAG, "Cannot start LAN login", e)
+                AuthUiState.RecoverableError(
+                    R.string.auth_error_no_lan,
+                )
+            } catch (e: RuntimeException) {
+                logger.e(TAG, "Cannot start LAN login", e)
+                AuthUiState.RecoverableError(R.string.auth_error_phone_login_failed)
+            }
+            if (!_uiState.compareAndSet(AuthUiState.CreatingCode, result)) return@launch
+            val waiting = result as? AuthUiState.WaitingForPhoneLan ?: return@launch
+            delay(PhoneLoginServer.LOGIN_TTL_MS)
+            _uiState.compareAndSet(
+                waiting,
+                AuthUiState.Expired(R.string.auth_link_expired),
+            )
+        }
+    }
+
+    fun retryAuth() {
+        when (lastMode) {
+            Mode.LAN -> startPhoneLoginLan()
+            Mode.CREDENTIALS -> startCredentialsLogin()
+        }
+    }
+
+    fun leaveAuthScreen() {
+        if (_uiState.value != AuthUiState.Authenticated) cancelAuth()
+    }
 
     fun cancelAuth() {
         authJob?.cancel()
         authJob = null
         viewModelScope.launch(ioDispatcher) {
-            authRepository.cancelPairing()
+            authRepository.stopPhoneLogin()
             _uiState.value = AuthUiState.Idle
         }
     }
@@ -178,35 +198,13 @@ class AuthViewModel @Inject constructor(
     fun logout() {
         authJob?.cancel()
         viewModelScope.launch(ioDispatcher) {
+            authRepository.stopPhoneLogin()
             authRepository.logout()
             _uiState.value = AuthUiState.Idle
         }
     }
 
-    private fun com.kraat.lostfilmnewtv.data.model.PairingSession.toWaitingState(): AuthUiState =
-        when (status) {
-            PairingStatus.IN_PROGRESS -> AuthUiState.WaitingForPhoneLogin(this)
-            else -> AuthUiState.WaitingForPhoneOpen(this)
-        }
-
-    private fun String.toUserMessage(): String = when (this) {
-        "lease_expired" -> "Код входа истек. Получите новый код."
-        "session_invalid" -> "Не удалось подтвердить вход. Получите новый код."
-        "cancelled" -> "Вход отменен."
-        else -> "Не удалось завершить вход. Получите новый код."
-    }
-
-    private fun minutesWord(minutes: Int): String = when {
-        minutes % 10 == 1 && minutes % 100 != 11 -> "минуту"
-        minutes % 10 in 2..4 && minutes % 100 !in 12..14 -> "минуты"
-        else -> "минут"
-    }
-
     private companion object {
-        const val MIN_POLL_INTERVAL_SECONDS = 2
-        const val MAX_CONSECUTIVE_POLL_FAILURES = 3
-        const val POLLING_DEADLINE_MINUTES = 10
-        const val POLLING_DEADLINE_MILLIS = POLLING_DEADLINE_MINUTES * 60L * 1000L
         const val TAG = "AuthViewModel"
     }
 }

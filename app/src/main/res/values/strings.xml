@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LostFilm.TV</string>
+    <string name="action_sign_in">Войти</string>
+    <string name="auth_title">Вход в LostFilm</string>
+    <string name="auth_creating_connection">Создание соединения...</string>
+    <string name="auth_signed_in">Вы вошли в аккаунт!</string>
+    <string name="auth_sign_out">Выйти</string>
+    <string name="auth_phone_title">Вход с телефона</string>
+    <string name="auth_phone_instructions">1. Подключите телефон к той же Wi-Fi сети, что и ТВ\n2. Отсканируйте QR и войдите в LostFilm\n3. Вернитесь к ТВ, экран обновится сам</string>
+    <string name="auth_link_valid_10_minutes">Ссылка действует 10 минут</string>
+    <string name="auth_refresh_qr">Обновить QR-код</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="auth_enter_credentials_on_tv">Ввести логин и пароль на ТВ</string>
+    <string name="auth_password_label">Пароль</string>
+    <string name="auth_captcha_label">Код с картинки</string>
+    <string name="auth_refresh_captcha">Обновить картинку</string>
+    <string name="auth_signing_in">Входим...</string>
+    <string name="auth_by_phone_wifi">Войти с телефона (по Wi-Fi)</string>
+    <string name="auth_error_enter_credentials">Введите e-mail и пароль</string>
+    <string name="auth_error_enter_captcha">Введите код с картинки</string>
+    <string name="auth_error_invalid_captcha">Неверный код с картинки</string>
+    <string name="auth_error_invalid_credentials">Неверный e-mail или пароль</string>
+    <string name="auth_error_verification_failed">Не удалось подтвердить вход</string>
+    <string name="auth_error_network">Проблема с сетью. Попробуйте ещё раз</string>
+    <string name="auth_error_generic">Не удалось войти. Попробуйте ещё раз</string>
+    <string name="auth_error_no_lan">Телевизор не подключён к локальной сети. Проверьте Wi-Fi или Ethernet и попробуйте снова.</string>
+    <string name="auth_error_phone_login_failed">Не удалось запустить вход с телефона.</string>
+    <string name="auth_link_expired">Ссылка устарела. Получите новый QR-код.</string>
 </resources>

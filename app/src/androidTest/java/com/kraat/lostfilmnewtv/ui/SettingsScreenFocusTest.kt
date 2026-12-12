@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,6 +14,7 @@ import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.settings.SettingsScreen
 import com.kraat.lostfilmnewtv.ui.settings.SettingsSection
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
 import com.kraat.lostfilmnewtv.updates.UpdateCheckMode
 import org.junit.Assert.assertEquals
@@ -23,6 +25,54 @@ import org.junit.Test
 class SettingsScreenFocusTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun changingAppearanceKeepsTheSettingsOptionFocused() {
+        val appearance = mutableStateOf(LostFilmAppearance.CLASSIC)
+        composeRule.setContent {
+            LostFilmTheme(appearance.value, { appearance.value = it }) {
+                SettingsScreen(
+                    currentSection = SettingsSection.HOME_SCREEN,
+                    selectedQuality = PlaybackQualityPreference.Q1080,
+                    onQualitySelected = {},
+                    selectedUpdateMode = UpdateCheckMode.MANUAL,
+                    selectedChannelMode = AndroidTvChannelMode.ALL_NEW,
+                    installedVersionText = "1.3.35",
+                    latestVersionText = null,
+                    statusText = null,
+                    isCheckingForUpdates = false,
+                    installUrl = null,
+                    onUpdateModeSelected = {},
+                    onChannelModeSelected = {},
+                    onCheckForUpdatesClick = {},
+                    onInstallUpdateClick = {},
+                )
+            }
+        }
+
+        val labels = composeRule.onNodeWithTag("settings-home-menu-labels-toggle")
+        labels.performSemanticsAction(SemanticsActions.RequestFocus)
+        labels.assertIsFocused().performKeyInput {
+            keyDown(Key.DirectionDown)
+            keyUp(Key.DirectionDown)
+        }
+        val choices = listOf(
+            "settings-appearance-classic" to LostFilmAppearance.CLASSIC,
+            "settings-appearance-neon_night" to LostFilmAppearance.NEON_NIGHT,
+            "settings-appearance-red_label" to LostFilmAppearance.RED_LABEL,
+        )
+        choices.forEachIndexed { index, (tag, value) ->
+            val option = composeRule.onNodeWithTag(tag)
+            option.assertIsFocused().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.runOnIdle { assertEquals(value, appearance.value) }
+            option.assertIsFocused().performKeyInput {
+                val direction = if (index == choices.lastIndex) Key.DirectionLeft else Key.DirectionDown
+                keyDown(direction)
+                keyUp(direction)
+            }
+        }
+        composeRule.onNodeWithTag("settings-section-home-screen").assertIsFocused()
+    }
 
     @Test
     fun initialFocus_landsOnQualityRailItem_andMovesBetweenZones() {

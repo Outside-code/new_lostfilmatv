@@ -58,12 +58,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.ui.components.PosterImage
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
-import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import com.kraat.lostfilmnewtv.ui.theme.DetailsAccentGold
@@ -346,31 +346,22 @@ private fun SearchResultCard(
                     .background(DetailsSurfaceSoft, RoundedCornerShape(16.dp))
                     .border(1.dp, DetailsBorderDefault, RoundedCornerShape(16.dp)),
             ) {
-                val posterUrl = item.posterUrl.takeUnless {
-                    item.kind == ReleaseKind.MOVIE && isLostFilmCatalogPreview(it)
+                val posterUrl = item.posterUrl?.takeIf(String::isNotBlank) ?: item.targetUrl
+                val request = remember(context, item.targetUrl, item.kind, posterUrl, posterWidthPx, posterHeightPx) {
+                    ImageRequest.Builder(context)
+                        .data(posterUrl)
+                        .size(posterWidthPx, posterHeightPx)
+                        .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
+                        .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES) }
+                        .artworkDetailsUrl(item.targetUrl)
+                        .build()
                 }
-                if (!posterUrl.isNullOrBlank()) {
-                    val request = remember(context, item.targetUrl, item.kind, posterUrl, posterWidthPx, posterHeightPx) {
-                        ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .size(posterWidthPx, posterHeightPx)
-                            .setParameter(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES)
-                            .artworkDetailsUrl(item.targetUrl)
-                            .build()
-                    }
-                    PosterImage(
-                        model = request,
-                        contentDescription = item.titleRu,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    PosterImage(
-                        model = null,
-                        contentDescription = item.titleRu,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                PosterImage(
+                    model = request,
+                    contentDescription = item.titleRu,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             Column(
@@ -445,6 +436,7 @@ private fun ColumnScope.SearchCenteredStatePanel(
     }
 }
 
+@Composable
 private fun searchBackgroundBrush(): Brush = Brush.verticalGradient(
     0f to DetailsBackgroundTop,
     0.32f to DetailsBackgroundMid,

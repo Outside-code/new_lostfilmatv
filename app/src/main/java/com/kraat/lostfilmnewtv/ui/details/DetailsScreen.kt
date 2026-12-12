@@ -1,5 +1,9 @@
 package com.kraat.lostfilmnewtv.ui.details
 
+import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
+import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
+import com.kraat.lostfilmnewtv.ui.theme.titleFont
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.Spring
@@ -27,6 +31,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import com.kraat.lostfilmnewtv.ui.components.rememberRussianDescription
+import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +69,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
-import com.kraat.lostfilmnewtv.ui.components.PosterRatingBadge
-import com.kraat.lostfilmnewtv.ui.components.tmdbPosterRating
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.TmdbEpisodeOverviewSource
@@ -344,6 +348,14 @@ private fun ContentState(
     onOpenTorrServe: (String, String) -> Unit,
 ) {
     val details = state.details
+    val message = state.favoriteStatusMessage ?: state.watchedStatusMessage
+    var visibleMessage by remember(message) { mutableStateOf(message) }
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(3_500)
+            visibleMessage = null
+        }
+    }
     val stageUi = buildDetailsStageUi(
         state = state,
         isAuthenticated = isAuthenticated,
@@ -353,7 +365,7 @@ private fun ContentState(
         isTorrServeBusy = isTorrServeBusy,
         preferredPlaybackQuality = preferredPlaybackQuality,
         torrServeMessageText = torrServeMessage?.takeIf { it.rowId == playbackRow?.rowId }?.text,
-    )
+    ).let { it.copy(playbackStatus = it.playbackStatus ?: visibleMessage) }
 
     Box(
         modifier = Modifier
@@ -444,7 +456,7 @@ private fun HeroStage(
             val watchIsReady = stageUi.primaryAction.actionType == DetailsStageActionType.OPEN_TORRSERVE &&
                 stageUi.primaryAction.enabled
             val firstReady = watchIsReady && !watchWasReady && !actionsUsedWithRemote
-            if (!actionsHaveFocus || firstReady) requester.requestFocus()
+            if (!actionsHaveFocus || firstReady) requestFocusWhenReady(requester)
             if (watchIsReady) watchWasReady = true
         }
     }
@@ -471,11 +483,12 @@ private fun HeroStage(
             ) {
                 Text(
                     text = stageUi.title.ifBlank { "Details" },
+                    fontFamily = titleFont,
                     color = TextPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 32.sp,
-                    maxLines = 1,
+                    maxLines = if (LocalAppearance.current.value == LostFilmAppearance.CLASSIC) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (stageUi.heroEpisodeTitle.isNotBlank()) {
@@ -919,7 +932,6 @@ private fun PosterCard(details: ReleaseDetails?) {
                 contentDescription = details.titleRu,
                 contentScale = ContentScale.Fit,
                 preferSeriesPortrait = details.kind == ReleaseKind.SERIES,
-                isMovie = details.kind == ReleaseKind.MOVIE,
                 detailsUrl = details.detailsUrl,
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.92f,
@@ -936,12 +948,6 @@ private fun PosterCard(details: ReleaseDetails?) {
                     ),
                 ),
         )
-        if (details != null) {
-            tmdbPosterRating(details.tmdbRating, details.posterUrl)?.let { rating ->
-                val extraInset = if (details.kind == ReleaseKind.SERIES) 4.dp else 0.dp
-                PosterRatingBadge(rating, Modifier.align(Alignment.TopEnd).padding(top = extraInset, end = extraInset))
-            }
-        }
     }
 }
 
@@ -967,9 +973,12 @@ private fun StageButton(
         label = "buttonScale",
     )
 
+    val palette = LocalLostFilmPalette.current
+    val classic = LocalAppearance.current.value == LostFilmAppearance.CLASSIC
+    val shape = RoundedCornerShape(if (isPrimary && classic) 12.dp else palette.buttonRadius)
     val background = when {
         !enabled -> DetailsSurfaceSoft.copy(alpha = 0.6f)
-        isPrimary -> DetailsAccentGold
+        isPrimary -> palette.primaryButton
         isHighlighted && isFocused -> DetailsSurfaceFocused
         isHighlighted -> SelectionSurface
         isFocused -> DetailsSurfaceFocused
@@ -978,17 +987,17 @@ private fun StageButton(
     }
     val border = when {
         isFocused -> FocusBorder
-        isPrimary -> DetailsAccentGold
+        isPrimary -> palette.primaryButton
         isHighlighted -> DetailsAccentGold
         else -> DetailsBorderDefault
     }
     val textColor = when {
-        isPrimary -> Color(0xFF0D1930)
+        isPrimary -> if (classic) Color(0xFF0D1930) else Color(0xFF080B10)
         isHighlighted -> DetailsAccentGold
         else -> TextPrimary
     }
     val subtitleColor = when {
-        isPrimary -> Color(0xFF243B63)
+        isPrimary -> if (classic) Color(0xFF243B63) else Color(0xFF080B10)
         isHighlighted -> DetailsAccentGoldFocus
         else -> DetailsTextMuted
     }
@@ -997,7 +1006,7 @@ private fun StageButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(if (isPrimary) 12.dp else 10.dp),
+        shape = shape,
         contentPadding = PaddingValues(
             horizontal = if (isPrimary) 16.dp else 12.dp,
             vertical = 0.dp,
@@ -1012,7 +1021,7 @@ private fun StageButton(
                 scaleX = scale
                 scaleY = 1f
             }
-            .border(if (isFocused) 2.dp else 1.dp, border, RoundedCornerShape(if (isPrimary) 12.dp else 10.dp))
+            .border(if (isFocused) 2.dp else 1.dp, border, shape)
             .onFocusChanged { isFocused = it.isFocused },
     ) {
         Row(
@@ -1203,6 +1212,7 @@ private fun MoreIcon(tint: Color, modifier: Modifier) {
     }
 }
 
+@Composable
 private fun detailsBackgroundBrush(): Brush {
     return Brush.verticalGradient(
         0f to DetailsBackgroundTop,

@@ -10,15 +10,17 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
-val authBridgeBaseUrl = providers.gradleProperty("authBridgeBaseUrl")
-    .orElse(providers.environmentVariable("AUTH_BRIDGE_BASE_URL"))
-    .orElse("https://lost.hagenka.online")
+val descriptionTranslationBaseUrl = providers.gradleProperty("descriptionTranslationBaseUrl")
+    .orElse(providers.environmentVariable("DESCRIPTION_TRANSLATION_BASE_URL"))
+    .orElse("")
     .get().trim().trimEnd('/')
-val authBridgeUri = URI(authBridgeBaseUrl)
-require(authBridgeUri.scheme == "https" && !authBridgeUri.host.isNullOrBlank() &&
-    authBridgeUri.rawUserInfo == null && authBridgeUri.rawQuery == null &&
-    authBridgeUri.rawFragment == null && authBridgeUri.rawPath.orEmpty().isEmpty()) {
-    "authBridgeBaseUrl must be an HTTPS origin, for example https://auth.example.com"
+if (descriptionTranslationBaseUrl.isNotEmpty()) {
+    val origin = URI(descriptionTranslationBaseUrl)
+    require(origin.scheme == "https" && !origin.host.isNullOrBlank() &&
+        origin.rawUserInfo == null && origin.rawQuery == null &&
+        origin.rawFragment == null && origin.rawPath.orEmpty().isEmpty()) {
+        "descriptionTranslationBaseUrl must be an HTTPS origin"
+    }
 }
 
 val releaseVersionCodeProvider = providers.gradleProperty("releaseVersionCode").orElse("1")
@@ -53,7 +55,7 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
 
 android {
     namespace = "com.kraat.lostfilmnewtv"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.outside.lostfilmnewtv"
@@ -61,7 +63,7 @@ android {
         targetSdk = 35
         versionCode = releaseVersionCodeProvider.get().toInt()
         versionName = releaseVersionNameProvider.get()
-        buildConfigField("String", "AUTH_BRIDGE_BASE_URL", "\"$authBridgeBaseUrl\"")
+        buildConfigField("String", "DESCRIPTION_TRANSLATION_BASE_URL", "\"$descriptionTranslationBaseUrl\"")
         testInstrumentationRunner = "com.kraat.lostfilmnewtv.HiltTestRunner"
     }
 
@@ -120,6 +122,10 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", layout.projectDirectory.dir("schemas").asFile.path)
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -140,6 +146,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.jsoup)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     implementation(libs.androidx.security.crypto)
     implementation(libs.kotlinx.serialization.json)

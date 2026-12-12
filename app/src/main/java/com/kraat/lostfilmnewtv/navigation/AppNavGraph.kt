@@ -188,13 +188,6 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
 
             LaunchedEffect(Unit) { homeViewModel.onStart() }
             LaunchedEffect(isAuthenticated) { homeViewModel.prefetchSelectedCard(isAuthenticated) }
-            var previousAuthState by remember { mutableStateOf(isAuthenticated) }
-            LaunchedEffect(isAuthenticated) {
-                if (isAuthenticated != previousAuthState) {
-                    previousAuthState = isAuthenticated
-                    homeViewModel.onFavoriteContentInvalidated()
-                }
-            }
 
             LaunchedEffect(watchedDetailsUrl, watchedChangedState) {
                 val url = watchedDetailsUrl
@@ -217,6 +210,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
 
             HomeScreen(
                 state = state,
+                filterPreferences = appGraphEntryPoint.playbackPreferencesStore(),
                 focusStateFlow = homeViewModel.focusState,
                 onItemFocused = homeViewModel::onItemFocused,
                 onModeSelected = homeViewModel::onModeSelected,
@@ -464,6 +458,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         // ── Schedule ─────────────────────────────────────────────────────────
         composable(AppDestination.Schedule.route) {
             ScheduleRoute(
+                isAuthenticated = isAuthenticated,
                 onOpenItem = { item ->
                     when (item.kind) {
                         com.kraat.lostfilmnewtv.data.model.ReleaseKind.SERIES -> {

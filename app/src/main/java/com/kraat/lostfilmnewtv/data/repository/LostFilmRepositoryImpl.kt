@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.data.repository
 
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
+import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
 import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
 import com.kraat.lostfilmnewtv.data.model.preferredBackdropUrl
@@ -53,8 +54,8 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -92,7 +93,6 @@ private const val MOVIES_PAGE_SIZE = 20
 private const val SERIES_CATALOG_PAGE_SIZE = 20
 private const val CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000L
 private const val YEAR_AWARE_TMDB_MATCHING_MIN_FETCHED_AT_MS = 1777852800000L // 2026-05-04
-private val paginatorRegex = Regex("""/new/page_(\d+)""")
 private fun seriesFavoritePageRegex() = Regex("""${Regex.escape(BASE_URL)}/series/([^/]+)/season_\d+/episode_\d+/?""")
 private fun seriesRootUrlRegex() = Regex("""${Regex.escape(BASE_URL)}/series/([^/]+)(?:/.*)?/?""")
 private val searchWhitespaceRegex = Regex("""\s+""")
@@ -138,16 +138,30 @@ class LostFilmRepositoryImpl(
     private val catalogTrailerIndex: CatalogTrailerIndex? = null,
     private val catalogPageCache: CatalogPageCache? = null,
     private val feedSessionKey: suspend () -> String? = { null },
+    private val feedPreferences: PlaybackPreferencesStore? = null,
 ) : LostFilmRepository {
     private val cleanupMutex = Mutex()
+    private val watchedOwnerMutex = Mutex()
     private val cardPageRequests = CardRequestLocks()
     private val cardPlaybackRequests = CardRequestLocks()
     private var lastCleanupAt = 0L
     // Кеш (isWatched, ajaxSessionToken) после последнего loadWatchedState — позволяет
     // setEpisodeWatched не делать повторный fetchDetails ради получения токена.
-    private val watchedPageCache = ConcurrentHashMap<String, Pair<Boolean?, String?>>()
+    private data class WatchedPageKey(val url: String, val sessionKey: String?)
+    private val watchedPageCache = LruCache<WatchedPageKey, Pair<Boolean?, String?>>(64)
     private val pendingFeedWatch = LruCache<Int, FeedWatchBatch>(16)
     private val watchedMarksSlots = Semaphore(WATCHED_MARKS_LOAD_CONCURRENCY)
+
+    private suspend fun ensureWatchedOwner() {
+        val preferences = feedPreferences ?: return
+        watchedOwnerMutex.withLock {
+            val owner = feedSessionKey() ?: "guest"
+            if (preferences.readFeedWatchedOwner() == owner) return@withLock
+            releaseDao.clearSummaryWatched()
+            watchedPageCache.evictAll()
+            preferences.writeFeedWatchedOwner(owner)
+        }
+    }
 
     /**
      * Блокирующий вариант загрузки страницы: ждёт и сеть, и разбор, и полное
@@ -157,6 +171,7 @@ class LostFilmRepositoryImpl(
      * Лента использует [observePage].
      */
     override suspend fun loadPage(pageNumber: Int): PageState {
+        ensureWatchedOwner()
         cleanupExpiredDataIfNeeded()
 
         return try {
@@ -164,8 +179,9 @@ class LostFilmRepositoryImpl(
 
             // Only enrich the freshly fetched page; previous pages already keep their TMDB posters in Room.
             val enrichedItems = tmdbEnrichmentService.enrichSummaries(
-                items = fetchedPage.items.withIndexedArtwork(),
+                items = fetchedPage.items.withIndexedArtwork(preferLostFilm = true),
                 persistToCache = true,
+                preferLostFilm = true,
             )
             val pageItems = if (pageNumber > 1) {
                 releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
@@ -191,9 +207,11 @@ class LostFilmRepositoryImpl(
     }
 
     override fun observePage(pageNumber: Int): Flow<PageState> = flow {
+        ensureWatchedOwner()
         cleanupExpiredDataIfNeeded()
 
-        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
+        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+            .withIndexedArtwork(preferLostFilm = true)
         val metadata = releaseDao.getPageMetadata(pageNumber)
         val cacheFresh = currentItems.isNotEmpty() && metadata != null &&
             currentItems.first().detailsUrl == resolveUrl(currentItems.first().detailsUrl) &&
@@ -226,7 +244,10 @@ class LostFilmRepositoryImpl(
                 return@flow
             }
             hasNextPage = fetchedPage.hasNextPage
-            currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
+            currentItems = if (pageNumber == 1) fetchedPage.items else {
+                releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+            }
+            currentItems = currentItems.withIndexedArtwork(preferLostFilm = true)
             // Paging cancels the previous collector; keep any portraits it did not finish.
             itemsToEnrich = currentItems.filter { it.pageNumber == pageNumber || it.needsCatalogPortrait() }
             emit(PageState.Content(
@@ -264,13 +285,16 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    private suspend fun List<ReleaseSummary>.withIndexedArtwork(onlyOverrides: Boolean = false): List<ReleaseSummary> {
+    private suspend fun List<ReleaseSummary>.withIndexedArtwork(
+        onlyOverrides: Boolean = false,
+        preferLostFilm: Boolean = false,
+    ): List<ReleaseSummary> {
         val index = catalogPosterIndex ?: return this
         return withContext(Dispatchers.IO) {
             map { item ->
                 val entry = index.releaseEntry(item.detailsUrl, item.kind, item.originalReleaseYear)
                 val artwork = entry?.takeIf { !onlyOverrides || it.alternatePortrait() != null }?.artwork()
-                TmdbPosterEnricher.enrichSummary(item, artwork)
+                TmdbPosterEnricher.enrichSummary(item, artwork, preferLostFilm)
             }
         }
     }
@@ -907,11 +931,14 @@ class LostFilmRepositoryImpl(
         }
 
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
+        ensureWatchedOwner()
+        val pageKey = WatchedPageKey(normalizedDetailsUrl, feedSessionKey())
         return try {
             val detailsHtml = httpClient.fetchDetails(normalizedDetailsUrl)
             val watchedState = detailsParser.parseWatchedState(detailsHtml)
             val ajaxToken = detailsParser.parseAjaxSessionToken(detailsHtml)
-            watchedPageCache[normalizedDetailsUrl] = watchedState to ajaxToken
+            if (!hasAuthenticatedSession() || feedSessionKey() != pageKey.sessionKey) return null
+            watchedPageCache.put(pageKey, watchedState to ajaxToken)
             watchedState?.let { isWatched ->
                 releaseDao.updateSummaryWatched(
                     detailsUrl = normalizedDetailsUrl,
@@ -936,8 +963,10 @@ class LostFilmRepositoryImpl(
         }
 
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
+        ensureWatchedOwner()
+        val pageKey = WatchedPageKey(normalizedDetailsUrl, feedSessionKey())
         return try {
-            val cached = watchedPageCache[normalizedDetailsUrl]
+            val cached = watchedPageCache.get(pageKey)
             val (currentWatched, ajaxSessionToken) = if (cached != null) {
                 cached
             } else {
@@ -946,7 +975,8 @@ class LostFilmRepositoryImpl(
                 val token = detailsParser.parseAjaxSessionToken(detailsHtml)
                 Log.d(TAG, "setEpisodeWatched: page fetch ws=$ws hasToken=${token != null} target=$targetWatched")
                 val fresh = ws to token
-                watchedPageCache[normalizedDetailsUrl] = fresh
+                if (!hasAuthenticatedSession() || feedSessionKey() != pageKey.sessionKey) return null
+                watchedPageCache.put(pageKey, fresh)
                 fresh
             }
             Log.d(TAG, "setEpisodeWatched: currentWatched=$currentWatched target=$targetWatched")
@@ -958,6 +988,7 @@ class LostFilmRepositoryImpl(
                 Log.d(TAG, "setEpisodeWatched: already at target=$targetWatched, no-op")
                 return currentWatched
             }
+            if (!hasAuthenticatedSession() || feedSessionKey() != pageKey.sessionKey) return null
             val requestSucceeded = httpClient.setEpisodeWatched(
                 detailsUrl = normalizedDetailsUrl,
                 playEpisodeId = playEpisodeId,
@@ -972,7 +1003,8 @@ class LostFilmRepositoryImpl(
                 val refreshedWatched = detailsParser.parseWatchedState(refreshedDetailsHtml)
                 val refreshedToken = detailsParser.parseAjaxSessionToken(refreshedDetailsHtml)
                 Log.d(TAG, "setEpisodeWatched: fallback page refreshedWatched=$refreshedWatched")
-                watchedPageCache[normalizedDetailsUrl] = refreshedWatched to refreshedToken
+                if (!hasAuthenticatedSession() || feedSessionKey() != pageKey.sessionKey) return null
+                watchedPageCache.put(pageKey, refreshedWatched to refreshedToken)
                 if (refreshedWatched == targetWatched) {
                     refreshedWatched
                 } else {
@@ -981,7 +1013,8 @@ class LostFilmRepositoryImpl(
             }
             Log.d(TAG, "setEpisodeWatched: effectiveWatched=$effectiveWatched")
             if (effectiveWatched != null) {
-                watchedPageCache[normalizedDetailsUrl] = effectiveWatched to ajaxSessionToken
+                if (!hasAuthenticatedSession() || feedSessionKey() != pageKey.sessionKey) return null
+                watchedPageCache.put(pageKey, effectiveWatched to ajaxSessionToken)
                 releaseDao.updateSummaryWatched(
                     detailsUrl = normalizedDetailsUrl,
                     isWatched = effectiveWatched,
@@ -996,39 +1029,40 @@ class LostFilmRepositoryImpl(
     }
 
 
-    private suspend fun fetchAndPersistPage(pageNumber: Int, deferWatched: Boolean = false): FetchedPage {
+    private suspend fun fetchAndPersistPage(
+        pageNumber: Int,
+        deferWatched: Boolean = false,
+    ): FetchedPage = coroutineScope {
         val fetchedAt = clock()
-        val hasAuthenticatedSession = hasAuthenticatedSession()
         val server = BASE_URL
-        val sessionKey = if (hasAuthenticatedSession && deferWatched) feedSessionKey() else null
-        val html = anonymousHttpClient.fetchNewPage(pageNumber)
-        val parsedItems = withContext(Dispatchers.Default) {
-            listParser.parse(
-                html = html,
-                pageNumber = pageNumber,
-                fetchedAt = fetchedAt,
-            )
+        val htmlRequest = async(start = CoroutineStart.UNDISPATCHED) {
+            anonymousHttpClient.fetchNewPage(pageNumber)
         }
-        val markers = if (hasAuthenticatedSession) {
-            withContext(Dispatchers.Default) { listParser.parseWatchMarkers(html) }
-        } else emptyList()
-        val itemsToPersist = if (deferWatched) preserveWatchedState(pageNumber, parsedItems)
-        else mergeWatchedState(pageNumber, parsedItems, markers)
-        val pageHasNext = hasNextPage(html, pageNumber, parsedItems.isNotEmpty())
-        releaseDao.replacePage(
+        val hasAuthenticatedSession = hasAuthenticatedSession()
+        val sessionKey = if (hasAuthenticatedSession && deferWatched) feedSessionKey() else null
+        val html = htmlRequest.await()
+        val page = withContext(Dispatchers.Default) {
+            listParser.parseNewReleasesPage(html, pageNumber, fetchedAt, hasAuthenticatedSession)
+        }
+        if (page.items.isEmpty() && (pageNumber == 1 || !page.hasReleaseList)) {
+            throw IOException("Не удалось прочитать список новых релизов")
+        }
+        val itemsToPersist = if (deferWatched) preserveWatchedState(pageNumber, page.items)
+            else mergeWatchedState(pageNumber, page.items, page.watchMarkers)
+        val saved = releaseDao.replacePage(
             pageNumber = pageNumber,
             summaries = itemsToPersist.toSummaryEntities(),
             metadata = PageCacheMetadataEntity(
                 pageNumber = pageNumber,
                 fetchedAt = fetchedAt,
-                itemCount = parsedItems.size,
-                hasNextPage = pageHasNext,
+                itemCount = page.items.size,
+                hasNextPage = page.hasNextPage,
             ),
         )
-        if (deferWatched && markers.isNotEmpty()) {
-            pendingFeedWatch.put(pageNumber, FeedWatchBatch(server, pageNumber, fetchedAt, markers, sessionKey))
+        if (deferWatched && page.watchMarkers.isNotEmpty()) {
+            pendingFeedWatch.put(pageNumber, FeedWatchBatch(server, pageNumber, fetchedAt, page.watchMarkers, sessionKey))
         }
-        return FetchedPage(items = itemsToPersist, hasNextPage = pageHasNext)
+        FetchedPage(items = saved.toSummaryModels(), hasNextPage = page.hasNextPage)
     }
 
     private suspend fun synchronizePendingFeedWatch(
@@ -1072,7 +1106,7 @@ class LostFilmRepositoryImpl(
         val cachedMetadata = releaseDao.getPageMetadata(pageNumber)
 
         if (cachedMetadata != null && now - cachedMetadata.fetchedAt < RETENTION_WINDOW_MS) {
-            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork()
+            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork(preferLostFilm = true)
             return PageState.Content(
                 pageNumber = pageNumber,
                 items = cachedItems.enrichUnlessSkipped(enrich),
@@ -1087,7 +1121,7 @@ class LostFilmRepositoryImpl(
         }
 
         if (pageNumber > 1) {
-            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedArtwork()
+            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedArtwork(preferLostFilm = true)
             if (previousItems.isNotEmpty()) {
                 return PageState.Content(
                     pageNumber = pageNumber - 1,
@@ -1107,7 +1141,7 @@ class LostFilmRepositoryImpl(
 
     private suspend fun List<ReleaseSummary>.enrichUnlessSkipped(enrich: Boolean): List<ReleaseSummary> =
         if (enrich) {
-            tmdbEnrichmentService.enrichSummaries(items = this, persistToCache = true)
+            tmdbEnrichmentService.enrichSummaries(items = this, persistToCache = true, preferLostFilm = true)
         } else {
             this
         }
@@ -1393,23 +1427,6 @@ class LostFilmRepositoryImpl(
             releaseDao.upsertDetails(enriched.toEntity())
         }
         return enriched
-    }
-
-    private fun hasNextPage(
-        html: String,
-        pageNumber: Int,
-        hasParsedItems: Boolean,
-    ): Boolean {
-        if (!hasParsedItems) {
-            return false
-        }
-
-        val highestPageNumber = Jsoup.parse(html)
-            .select("a[href*=/new/page_]")
-            .mapNotNull { paginatorRegex.find(it.attr("href"))?.groupValues?.get(1)?.toIntOrNull() }
-            .maxOrNull()
-
-        return highestPageNumber?.let { pageNumber < it } ?: true
     }
 
     private suspend fun expandGenericTorrentLinks(details: ReleaseDetails): ReleaseDetails? {

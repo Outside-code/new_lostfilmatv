@@ -21,6 +21,11 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -73,13 +78,25 @@ class SeasonPlaybackCoordinator @Inject constructor(
         val baseUrl = preferences.readTorrServeBaseUrl().trimEnd('/')
         val headers = preferences.torrServeHeaders()
         val quality = preferences.readDefaultQuality()
-        val items = episodes.mapIndexed { index, episode ->
-            progress("Готовим серию ${index + 1} из ${episodes.size}")
-            val details = loadPlayableDetails(episode)
-            val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
-                ?: throw IOException("${quality.storageValue}p для серии ${episode.episodeNumber} недоступно. Выберите качество в настройках.")
-            prepareItem(details, torrent, title, poster, baseUrl, headers, episode.episodeId)
+        val slots = Semaphore(3)
+        val items = coroutineScope {
+            episodes.mapIndexed { index, episode ->
+                async {
+                    slots.withPermit {
+                        progress("Готовим серию ${index + 1} из ${episodes.size}")
+                        try {
+                            val details = loadPlayableDetails(episode)
+                            val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
+                                ?: return@withPermit null
+                            prepareItem(details, torrent, title, poster, baseUrl, headers, episode.episodeId)
+                        } catch (_: IOException) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
+        if (items.isEmpty()) throw IOException("Не удалось подготовить доступные серии в ${quality.storageValue}p")
         SeasonPlaylist(items, posterUrl = poster, seriesTitle = title)
     }
 

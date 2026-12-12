@@ -1,8 +1,11 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
+import com.kraat.lostfilmnewtv.ui.theme.titleFont
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import androidx.activity.compose.BackHandler
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -16,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -25,6 +30,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -42,8 +49,11 @@ import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
 import com.kraat.lostfilmnewtv.playback.WatchedMarkingMode
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
+import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import com.kraat.lostfilmnewtv.updates.UpdateCheckMode
+import kotlinx.coroutines.launch
 
 private val serverMirrorTargets = LostFilmBaseUrl.MIRRORS.map { SettingsFocusTarget.LostFilmMirror(it) }
 
@@ -76,6 +86,9 @@ fun SettingsScreen(
     onResetTorrServeClick: () -> Unit = {},
     onCheckTorrServeClick: () -> Unit = {},
     lostFilmHost: String = "",
+    activeLostFilmHost: String = lostFilmHost,
+    automaticMirror: Boolean = false,
+    onAutomaticMirrorChanged: (Boolean) -> Unit = {},
     lostFilmHostStatusText: String? = null,
     onLostFilmMirrorSelected: (String) -> Unit = {},
     isAuthenticated: Boolean = false,
@@ -105,8 +118,9 @@ fun SettingsScreen(
     cacheStatusText: String? = null,
     onClearCache: () -> Unit = {},
 ) {
-    // Секции разработчика удалены вместе с Prowlarr и Диагностикой (f0ccbacd),
-    // так что фильтровать больше нечего: список всегда полный.
+    val appearance = LocalAppearance.current
+    val appearanceScrollScope = rememberCoroutineScope()
+    val appearanceTargets = remember { LostFilmAppearance.entries.map { SettingsFocusTarget.Appearance(it) } }
     val visibleSections = SettingsSection.entries
     var selectedSectionName by rememberSaveable { mutableStateOf(currentSection.name) }
     LaunchedEffect(currentSection, visibleSections) {
@@ -125,6 +139,7 @@ fun SettingsScreen(
     val torrServePasswordRequester = remember { FocusRequester() }
     val contentRequesters = remember {
         buildMap {
+            appearanceTargets.forEach { put(it.toTag(), FocusRequester()) }
             qualityOptions.forEach { put(it.buttonTag(), FocusRequester()) }
             updateModes.forEach { put(it.buttonTag(), FocusRequester()) }
             channelModes.forEach { put(it.buttonTag(), FocusRequester()) }
@@ -137,6 +152,7 @@ fun SettingsScreen(
             put(SettingsFocusTarget.TorrServeSave.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeCheck.toTag(), FocusRequester())
             put(SettingsFocusTarget.TorrServeReset.toTag(), FocusRequester())
+            put(SettingsFocusTarget.AutomaticMirror.toTag(), FocusRequester())
             serverMirrorTargets.forEach { put(it.toTag(), FocusRequester()) }
             put(SettingsFocusTarget.CheckForUpdates.toTag(), FocusRequester())
             put(SettingsFocusTarget.InstallUpdate.toTag(), FocusRequester())
@@ -199,7 +215,7 @@ fun SettingsScreen(
         else -> torrServeBaseUrl.ifBlank { "По умолчанию" }
     }
     val serverSummary = lostFilmHostStatusText?.takeIf { it.isNotBlank() }
-        ?: lostFilmHost.ifBlank { "По умолчанию" }
+        ?: activeLostFilmHost.ifBlank { "По умолчанию" }
     val accountSummary = if (isAuthenticated) "Вход выполнен" else "Без входа"
     val aboutSummary = BuildConfig.VERSION_NAME
 
@@ -215,6 +231,7 @@ fun SettingsScreen(
     ) {
         Text(
             text = "Настройки",
+            fontFamily = titleFont,
             color = TextPrimary,
             fontSize = 34.sp,
             fontWeight = FontWeight.SemiBold,
@@ -444,9 +461,43 @@ fun SettingsScreen(
                                             .focusProperties {
                                                 left = railRequesters.getValue(SettingsSection.HOME_SCREEN)
                                                 up = contentRequesters.getValue(SettingsFocusTarget.HomeSeriesToggle.toTag())
-                                                down = FocusRequester.Default
+                                                down = contentRequesters.getValue(appearanceTargets.first().toTag())
                                             },
                                     )
+                                    appearanceTargets.forEachIndexed { index, target ->
+                                        val bringIntoView = remember { BringIntoViewRequester() }
+                                        val previous = appearanceTargets.getOrNull(index - 1)
+                                            ?: SettingsFocusTarget.HomeMenuLabelsToggle
+                                        val next = appearanceTargets.getOrNull(index + 1)
+                                        SettingsRowButton(
+                                            title = target.value.label,
+                                            description = if (index == 0) "Оформление приложения" else null,
+                                            value = if (appearance.value == target.value) "Выбрано" else "Выбрать",
+                                            isSelected = appearance.value == target.value,
+                                            tag = target.toTag(),
+                                            onClick = {
+                                                appearance.onSelected(target.value)
+                                                appearanceScrollScope.launch {
+                                                    // The new font can change the height of the focused row.
+                                                    withFrameNanos { }
+                                                    bringIntoView.bringIntoView()
+                                                }
+                                            },
+                                            onFocused = {
+                                                rememberedActionBySection = rememberedActionBySection +
+                                                    (SettingsSection.HOME_SCREEN.name to target)
+                                            },
+                                            modifier = Modifier
+                                                .bringIntoViewRequester(bringIntoView)
+                                                .focusRequester(contentRequesters.getValue(target.toTag()))
+                                                .focusProperties {
+                                                    left = railRequesters.getValue(SettingsSection.HOME_SCREEN)
+                                                    up = contentRequesters.getValue(previous.toTag())
+                                                    down = next?.let { contentRequesters.getValue(it.toTag()) }
+                                                        ?: FocusRequester.Cancel
+                                                },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -591,10 +642,29 @@ fun SettingsScreen(
                             SettingsOptionsSection {
                                 SettingsOverviewCard(
                                     title = "Зеркало LostFilm",
-                                    subtitle = "Выберите адрес сервера LostFilm.",
+                                    subtitle = "Выберите основной адрес. Автопереключение проверяет резервные зеркала при сбое.",
                                 ) {
-                                    SettingsOverviewValue(text = lostFilmHostStatusText ?: "Сейчас: ${lostFilmHost.ifBlank { "по умолчанию" }}")
+                                    SettingsOverviewValue(text = "Сейчас: ${activeLostFilmHost.ifBlank { "по умолчанию" }}")
+                                    lostFilmHostStatusText?.let { SettingsOverviewValue(text = it) }
                                 }
+                                val automaticTarget = SettingsFocusTarget.AutomaticMirror
+                                SettingsRowButton(
+                                    title = "Автопереключение",
+                                    value = if (automaticMirror) "Вкл" else "Выкл",
+                                    isSelected = automaticMirror,
+                                    onClick = { onAutomaticMirrorChanged(!automaticMirror) },
+                                    tag = automaticTarget.toTag(),
+                                    onFocused = {
+                                        rememberedActionBySection = rememberedActionBySection +
+                                            (SettingsSection.SERVER.name to automaticTarget)
+                                    },
+                                    modifier = Modifier
+                                        .focusRequester(contentRequesters.getValue(automaticTarget.toTag()))
+                                        .focusProperties {
+                                            left = railRequesters.getValue(SettingsSection.SERVER)
+                                            down = contentRequesters.getValue(serverMirrorTargets.first().toTag())
+                                        },
+                                )
                                 serverMirrorTargets.forEachIndexed { index, target ->
                                     val url = target.url
                                     SettingsRowButton(
@@ -610,9 +680,8 @@ fun SettingsScreen(
                                             .focusRequester(contentRequesters.getValue(target.toTag()))
                                             .focusProperties {
                                                 left = railRequesters.getValue(SettingsSection.SERVER)
-                                                serverMirrorTargets.getOrNull(index - 1)?.let {
-                                                    up = contentRequesters.getValue(it.toTag())
-                                                }
+                                                val previous = serverMirrorTargets.getOrNull(index - 1) ?: automaticTarget
+                                                up = contentRequesters.getValue(previous.toTag())
                                                 serverMirrorTargets.getOrNull(index + 1)?.let {
                                                     down = contentRequesters.getValue(it.toTag())
                                                 }
@@ -750,11 +819,15 @@ fun SettingsScreen(
                                         description = "Репозиторий Outside-code/new_lostfilmatv",
                                         value = "Открыть",
                                         onClick = {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Outside-code/new_lostfilmatv")).apply {
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                },
-                                            )
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Outside-code/new_lostfilmatv")).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    },
+                                                )
+                                            } catch (_: ActivityNotFoundException) {
+                                                Toast.makeText(context, "На телевизоре нет браузера", Toast.LENGTH_SHORT).show()
+                                            }
                                         },
                                         tag = gitHubTag,
                                         onFocused = {

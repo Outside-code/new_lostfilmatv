@@ -2,6 +2,13 @@
 
 package com.kraat.lostfilmnewtv.ui.home
 
+
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
+import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -71,11 +78,27 @@ private val MenuItemSpacing = 4.dp
 private val MenuButtonHeight = 36.dp
 private val ContinueButtonHeight = 66.dp
 private val ContinueSubtitleStyle = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-private val MenuButtonShape = RoundedCornerShape(10.dp)
-
-private fun Modifier.homeMenuItemAppearance(selected: Boolean, focused: Boolean): Modifier =
-    background(if (selected) SelectionSurface else Color.Transparent, MenuButtonShape)
-        .then(if (focused) Modifier.border(1.5.dp, FocusBorder, MenuButtonShape) else Modifier)
+@Composable
+private fun Modifier.homeMenuItemAppearance(selected: Boolean, focused: Boolean): Modifier {
+    val appearance = LocalAppearance.current.value
+    val palette = LocalLostFilmPalette.current
+    val shape = RoundedCornerShape(palette.buttonRadius)
+    val focusWidth = if (appearance == LostFilmAppearance.CLASSIC) 1.5.dp else 2.dp
+    return background(if (selected) SelectionSurface else Color.Transparent, shape)
+        .then(if (focused) Modifier.border(focusWidth, FocusBorder, shape) else Modifier)
+        .then(
+            if (selected && appearance == LostFilmAppearance.RED_LABEL) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    drawRect(
+                        color = palette.accent,
+                        topLeft = Offset(0f, 6.dp.toPx()),
+                        size = Size(3.dp.toPx(), size.height - 12.dp.toPx()),
+                    )
+                }
+            } else Modifier,
+        )
+}
 
 @Composable
 fun HomeHeader(
@@ -361,6 +384,8 @@ fun HomeHeader(
 
 @Composable
 private fun HomeMenuLogo(showLabels: Boolean) {
+    val redLabel = LocalAppearance.current.value == LostFilmAppearance.RED_LABEL
+    val accent = HomeAccentGold
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -370,12 +395,16 @@ private fun HomeMenuLogo(showLabels: Boolean) {
     ) {
         Image(
             painter = painterResource(
-                id = if (showLabels) R.drawable.lostfilm_wordmark else R.drawable.ic_lf_logo,
+                id = if (showLabels && !redLabel) R.drawable.lostfilm_wordmark else R.drawable.ic_lf_logo,
             ),
             contentDescription = "Логотип LostFilm",
-            contentScale = if (showLabels) ContentScale.Crop else ContentScale.Fit,
-            modifier = if (showLabels) Modifier.fillMaxWidth().height(MenuLogoHeight).clipToBounds()
-                else Modifier.size(34.dp),
+            contentScale = if (showLabels && !redLabel) ContentScale.Crop else ContentScale.Fit,
+            colorFilter = if (redLabel) ColorFilter.tint(Color.White) else null,
+            modifier = when {
+                redLabel -> Modifier.size(48.dp, 36.dp).background(accent, RoundedCornerShape(4.dp)).padding(5.dp)
+                showLabels -> Modifier.fillMaxWidth().height(MenuLogoHeight).clipToBounds()
+                else -> Modifier.size(34.dp)
+            },
         )
     }
 }
@@ -398,7 +427,7 @@ private fun HomeHeaderModeSegmentedControl(
     isVisualFocusEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val shape = MenuButtonShape
+    val shape = RoundedCornerShape(LocalLostFilmPalette.current.buttonRadius)
 
     Column(
         modifier = modifier
@@ -476,7 +505,7 @@ private fun HomeModeSegmentButton(
                     return@onPreviewKeyEvent onBackClick()
                 }
                 if (event.key.isHeaderActivationKey()) {
-                    if (event.type == KeyEventType.KeyDown) {
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                         onInteraction()
                         onClick()
                     }
@@ -572,7 +601,7 @@ private fun HomeHeaderActionButton(
                             return@onPreviewKeyEvent onBackClick()
                         }
                         if (event.key.isHeaderActivationKey()) {
-                            if (event.type == KeyEventType.KeyDown) {
+                            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                                 onInteraction()
                                 onClick()
                             }

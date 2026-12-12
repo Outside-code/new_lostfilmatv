@@ -6,7 +6,7 @@
 
 ## Что это за проект
 
-Android TV приложение (`com.kraat.lostfilmnewtv`) для просмотра новых релизов и избранного с lostfilm.today. Рядом живёт небольшой FastAPI-сервис (`backend/auth_bridge`) для QR-авторизации.
+Android TV приложение (`com.kraat.lostfilmnewtv`) для просмотра новых релизов и избранного с lostfilm.today. Вход выполняется напрямую в LostFilm. Для QR-входа приложение открывает временную форму в локальной сети.
 
 ---
 
@@ -19,7 +19,7 @@ app/                        Android TV клиент (Kotlin, Jetpack Compose for
       auth/                 QR-авторизация, хранение сессии
       db/                   Room: ReleaseDao, сущности, миграции
       model/                доменные модели (ReleaseSummary, ReleaseDetails, …)
-      network/              OkHttp-клиенты: LostFilmHttpClient, AuthBridgeClient, TmdbPosterClient
+      network/              OkHttp-клиенты: LostFilmHttpClient, LostFilmLoginClient, TmdbPosterClient
       parser/               Jsoup-парсеры HTML-страниц lostfilm.today
       poster/               Обогащение постерами через TMDB API
       repository/           LostFilmRepository / LostFilmRepositoryImpl

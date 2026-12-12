@@ -28,6 +28,7 @@ interface TmdbEnrichmentService {
     suspend fun enrichSummaries(
         items: List<ReleaseSummary>,
         persistToCache: Boolean = false,
+        preferLostFilm: Boolean = false,
     ): List<ReleaseSummary>
 
     suspend fun enrichSearchItems(items: List<LostFilmSearchItem>): List<LostFilmSearchItem>
@@ -60,6 +61,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
     override suspend fun enrichSummaries(
         items: List<ReleaseSummary>,
         persistToCache: Boolean,
+        preferLostFilm: Boolean,
     ): List<ReleaseSummary> {
         if (items.isEmpty()) {
             return emptyList()
@@ -88,7 +90,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
                             originalReleaseYear = item.originalReleaseYear,
                         )
                     }
-                    TmdbPosterEnricher.enrichSummary(item, artwork)
+                    TmdbPosterEnricher.enrichSummary(item, artwork, preferLostFilm)
                 }
             }.awaitAll()
         }
@@ -176,7 +178,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
                         artworkSlots.release()
                     }
                     if (artwork.posterUrl.isNotBlank() || artwork.backdropUrl.isNotBlank()) {
-                        publish(TmdbPosterEnricher.enrichSummary(item, artwork))
+                        publish(TmdbPosterEnricher.enrichSummary(item, artwork, preferLostFilm = !fromCatalog))
                     }
                 }
                 val urls = try {
@@ -199,7 +201,7 @@ class TmdbEnrichmentServiceImpl @Inject constructor(
                     "enrich ${item.detailsUrl}: poster=${!urls?.posterUrl.isNullOrBlank()} " +
                         "episodeRu=${urls?.episodeOverviewRu?.length ?: 0}",
                 )
-                if (urls != null) publish(TmdbPosterEnricher.enrichSummary(item, urls))
+                if (urls != null) publish(TmdbPosterEnricher.enrichSummary(item, urls, preferLostFilm = !fromCatalog))
             }
         }
     }

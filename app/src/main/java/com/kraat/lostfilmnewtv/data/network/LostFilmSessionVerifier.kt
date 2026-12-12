@@ -1,32 +1,47 @@
 package com.kraat.lostfilmnewtv.data.network
 
 import com.kraat.lostfilmnewtv.data.model.LostFilmSession
-import com.kraat.lostfilmnewtv.data.parser.BASE_URL
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+enum class LostFilmSessionVerification { AUTHENTICATED, ANONYMOUS, UNKNOWN }
+
 class LostFilmSessionVerifier(
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
     private val probeUrl: String = "",
 ) {
-    suspend fun verify(session: LostFilmSession): Boolean = withContext(Dispatchers.IO) {
-        val target = probeUrl.ifBlank { "$BASE_URL/" }
+    private val okHttpClient = okHttpClient.withLostFilmRedirectProtection().newBuilder()
+        .callTimeout(5, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun verify(session: LostFilmSession): LostFilmSessionVerification = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url(target)
+            .url(probeUrl.ifBlank { session.originUrl().toString() })
             .header("User-Agent", USER_AGENT)
-            .header("Cookie", session.toCookieString())
+            .withLostFilmSession(session)
             .build()
+        if (probeUrl.isBlank() && request.header("Cookie") == null) {
+            return@withContext LostFilmSessionVerification.UNKNOWN
+        }
 
         okHttpClient.newCall(request).execute().use { response ->
+            if (probeUrl.isBlank() && !response.request.url.isLostFilmSessionOrigin(session)) {
+                return@withContext LostFilmSessionVerification.UNKNOWN
+            }
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for $target")
+                throw IOException("LostFilm session check returned HTTP ${response.code}")
             }
 
-            val body = response.body?.string() ?: throw IOException("Empty response body for $target")
-            return@withContext lostFilmResponseLooksAuthenticated(body)
+            val body = response.body?.string() ?: return@withContext LostFilmSessionVerification.UNKNOWN
+            when {
+                lostFilmResponseLooksAuthenticated(body) -> LostFilmSessionVerification.AUTHENTICATED
+                body.contains(ANONYMOUS_LOGIN_MARKER, ignoreCase = true) -> LostFilmSessionVerification.ANONYMOUS
+                else -> LostFilmSessionVerification.UNKNOWN
+            }
         }
     }
 
@@ -37,20 +52,13 @@ class LostFilmSessionVerifier(
 
 internal fun lostFilmResponseLooksAuthenticated(body: String): Boolean {
     val normalizedBody = body.lowercase()
-    val looksAnonymous = normalizedBody.contains(ANONYMOUS_LOGIN_MARKER)
     val hasProfileLink = normalizedBody.contains(PROFILE_LINK_MARKER)
     val hasUserPane = normalizedBody.contains(USER_PANE_MARKER)
     val hasAvatarMarker =
         normalizedBody.contains(AVATAR_MARKER) || normalizedBody.contains(DEFAULT_AVATAR_MARKER)
     val hasLogoutLink = normalizedBody.contains(LOGOUT_MARKER)
 
-    return !looksAnonymous && (hasLogoutLink || (hasProfileLink && hasUserPane && hasAvatarMarker))
-}
-
-internal fun lostFilmResponseLooksAnonymous(body: String): Boolean {
-    val normalizedBody = body.lowercase()
-    val looksAnonymous = normalizedBody.contains(ANONYMOUS_LOGIN_MARKER)
-    return looksAnonymous && !lostFilmResponseLooksAuthenticated(body)
+    return hasLogoutLink || (hasProfileLink && hasUserPane && hasAvatarMarker)
 }
 
 private const val ANONYMOUS_LOGIN_MARKER = "id=\"lf-login-form\""

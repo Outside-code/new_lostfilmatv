@@ -2,25 +2,29 @@ package com.kraat.lostfilmnewtv.data.network
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.test.core.app.ApplicationProvider
-import coil.annotation.ExperimentalCoilApi
-import coil.decode.DataSource
-import coil.intercept.Interceptor
-import coil.network.HttpException
-import coil.request.ErrorResult
-import coil.request.ImageRequest
-import coil.request.ImageResult
-import coil.request.SuccessResult
-import coil.size.Size
+import coil3.annotation.ExperimentalCoilApi
+import coil3.decode.DataSource
+import coil3.intercept.Interceptor
+import coil3.asImage
+import coil3.network.HttpException
+import coil3.network.NetworkResponse
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import coil3.request.transformations
+import coil3.transform.CircleCropTransformation
+import coil3.size.Size
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import java.net.SocketTimeoutException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import okhttp3.Protocol
-import okhttp3.Request
-import okhttp3.Response
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -114,7 +118,7 @@ class LostFilmArtworkInterceptorTest {
         val banner = "${LostFilmBaseUrl.get()}/Static/Images/1107/Posters/poster.jpg"
         val portrait = "${LostFilmBaseUrl.get()}/Static/Images/1107/Posters/shmoster_s1.jpg"
         val request = ImageRequest.Builder(context).data(banner)
-            .setParameter(LOSTFILM_SERIES_PORTRAIT, true)
+            .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, true) }
             .build()
         val chain = RecordingChain(request, handler = { success(it) })
 
@@ -123,7 +127,7 @@ class LostFilmArtworkInterceptorTest {
     }
 
     @Test
-    fun landscapeReturnedAsASeasonPosterFallsBackToTheIndexedSeriesPortrait() = runTest {
+    fun catalogPreviewUsesIndexedPortraitBeforeGuessingTheSeasonFile() = runTest {
         val banner = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/poster.jpg"
         val badPortrait = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/shmoster_s1.jpg"
         val fallback = "https://image.tmdb.org/t/p/w500/widows.jpg"
@@ -131,7 +135,7 @@ class LostFilmArtworkInterceptorTest {
             """{"entries":{"/series/Widows_Bay":{"tmdbId":123,"posterPath":"/widows.jpg"}}}"""
         }
         val request = ImageRequest.Builder(context).data(banner)
-            .setParameter(LOSTFILM_SERIES_PORTRAIT, true)
+            .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, true) }
             .artworkDetailsUrl("${LostFilmBaseUrl.get()}/series/Widows_Bay/season_1/episode_1")
             .build()
         val chain = RecordingChain(request, size = Size(260, 390), handler = {
@@ -140,7 +144,57 @@ class LostFilmArtworkInterceptorTest {
         val interceptor = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
 
         assertEquals(fallback, interceptor.intercept(chain).request.data)
-        assertEquals(listOf(badPortrait, fallback), chain.urls)
+        assertEquals(listOf(fallback), chain.urls)
+    }
+
+    @Test
+    fun newReleasesTryNativeSeasonPortraitBeforeIndexedFallback() = runBlocking {
+        val banner = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/poster.jpg"
+        val portrait = "${LostFilmBaseUrl.get()}/Static/Images/1133/Posters/shmoster_s1.jpg"
+        val fallback = "https://image.tmdb.org/t/p/w500/widows.jpg"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Widows_Bay":{"tmdbId":123,"posterPath":"/widows.jpg"}}}"""
+        }
+        val interceptor = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
+        val request = ImageRequest.Builder(context).data(banner)
+            .apply {
+                extras.set(LOSTFILM_SERIES_PORTRAIT, true)
+                extras.set(PREFER_LOSTFILM_PORTRAIT, true)
+            }
+            .artworkDetailsUrl("${LostFilmBaseUrl.get()}/series/Widows_Bay")
+            .portraitRequest()
+            .build()
+
+        val available = RecordingChain(request, handler = { success(it) })
+        assertEquals(portrait, interceptor.intercept(available).request.data)
+        assertEquals(listOf(portrait), available.urls)
+
+        val missing = RecordingChain(request, handler = {
+            if (it.data == portrait) httpError(it, 404) else success(it)
+        })
+        assertEquals(fallback, interceptor.intercept(missing).request.data)
+        assertEquals(listOf(portrait, fallback), missing.urls)
+    }
+
+    @Test
+    fun verifiedFallbackSkipsTheWideSeasonFileOnRepeat() = runTest {
+        val image = "${LostFilmBaseUrl.get()}$sourcePath"
+        val wideSeason = "${LostFilmBaseUrl.get()}$portraitPath"
+        val fallback = "https://image.tmdb.org/t/p/w342/poster.jpg"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/series/Test":{"tmdbId":1,"posterPath":"/poster.jpg"}}}"""
+        }
+        val request = ImageRequest.Builder(context).data(image)
+            .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
+            .artworkDetailsUrl("${LostFilmBaseUrl.get()}/series/Test/season_2/episode_1/")
+            .build()
+        val chain = RecordingChain(request, size = Size(260, 390), handler = {
+            if (it.data == wideSeason) success(it, width = 60, height = 40) else success(it)
+        })
+        val interceptor = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
+
+        repeat(2) { assertEquals(fallback, interceptor.intercept(chain).request.data) }
+        assertEquals(listOf(wideSeason, fallback, fallback), chain.urls)
     }
 
     @Test
@@ -160,7 +214,7 @@ class LostFilmArtworkInterceptorTest {
         )
         for ((detailsUrl, posterUrl) in variants) {
             val request = ImageRequest.Builder(context).data(posterUrl)
-                .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
+                .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
                 .artworkDetailsUrl(detailsUrl).build()
             val chain = RecordingChain(request, size = Size(260, 390), handler = { success(it) })
             assertEquals(alternate, interceptor.intercept(chain).request.data)
@@ -178,10 +232,114 @@ class LostFilmArtworkInterceptorTest {
         assertEquals(listOf(banner), chain.urls)
     }
 
+    @Test
+    fun blankMoviePosterUsesAnIndexedCoverWithoutDownloadingTheDetailsPage() = runBlocking {
+        val movie = "${LostFilmBaseUrl.TODAY}/movies/Leon"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/movies/Leon":{"tmdbId":101,"posterPath":"/leon.jpg"}}}"""
+        }
+        val model = ImageRequest.Builder(context).data(movie).artworkDetailsUrl(movie).portraitRequest().build()
+        val indexed = RecordingChain(model, handler = { success(it) })
+        val missing = RecordingChain(model, handler = { error("The details page is not artwork") })
+
+        val handler = LostFilmArtworkInterceptor(catalogPosterIndex = { index })
+        val result = handler.intercept(indexed)
+        assertTrue("Expected an indexed cover: $result", result is SuccessResult)
+        assertEquals("https://image.tmdb.org/t/p/w500/leon.jpg", result.request.data)
+        assertEquals(1, indexed.urls.size)
+        assertTrue(LostFilmArtworkInterceptor().intercept(missing) is ErrorResult)
+        assertTrue(missing.urls.isEmpty())
+    }
+
+    @Test
+    fun posterRequestNeverCropsAnImageOrDownloadsTheBackdropAsItsCover() = runBlocking {
+        val backdrop = "${LostFilmBaseUrl.TODAY}/Static/Images/1206/Posters/poster.jpg"
+        val movie = "${LostFilmBaseUrl.TODAY}/movies/Leon"
+        val index = CatalogPosterIndex {
+            """{"entries":{"/movies/Leon":{"tmdbId":101,"posterPath":"/leon.jpg"}}}"""
+        }
+        val request = ImageRequest.Builder(context).data(backdrop)
+            .transformations(CircleCropTransformation())
+            .portraitRequest()
+            .artworkDetailsUrl(movie)
+            .build()
+        val withIndex = RecordingChain(request, handler = { success(it) })
+        val noIndex = RecordingChain(request, handler = { error("Backdrop was requested for a portrait") })
+
+        assertTrue(request.transformations.isEmpty())
+        assertTrue(LostFilmArtworkInterceptor(catalogPosterIndex = { index }).intercept(withIndex) is SuccessResult)
+        assertEquals(listOf("https://image.tmdb.org/t/p/w500/leon.jpg"), withIndex.urls)
+        assertTrue(LostFilmArtworkInterceptor().intercept(noIndex) is ErrorResult)
+        assertTrue(noIndex.urls.isEmpty())
+    }
+
+    @Test
+    fun backdropTimeoutFallsBackToLostFilmDuringTheSameRequest() = runTest {
+        val primary = "https://image.tmdb.org/t/p/w1920/strike.jpg"
+        val native = "${LostFilmBaseUrl.TODAY}/Static/Images/496/Posters/poster.jpg"
+        val request = ImageRequest.Builder(context).data(primary).backdropRequest(native).build()
+        val chain = RecordingChain(request, handler = {
+            if (it.data == primary) delay(30_000)
+            success(it, width = 128, height = 72)
+        })
+
+        assertEquals(native, LostFilmArtworkInterceptor().intercept(chain).request.data)
+        assertEquals(listOf(primary, native), chain.urls)
+    }
+
+    @Test
+    fun backdropKeepsSuccessfulPrimaryAndRetriesTransientFailuresWithoutAnAlternate() = runTest {
+        val native = "${LostFilmBaseUrl.TODAY}/Static/Images/496/Posters/poster.jpg"
+        val request = ImageRequest.Builder(context).data(native).backdropRequest(null).build()
+        val chain = RecordingChain(request, handler = {
+            success(it, width = 128, height = 72)
+        })
+        var retryAttempts = 0
+        val retry = RecordingChain(request, handler = {
+            if (retryAttempts++ == 0) httpError(it, 503)
+            else success(it, width = 128, height = 72)
+        })
+
+        assertTrue(LostFilmArtworkInterceptor().intercept(chain) is SuccessResult)
+        assertEquals(listOf(native), chain.urls)
+        assertTrue(LostFilmArtworkInterceptor().intercept(retry) is SuccessResult)
+        assertEquals(listOf(native, native), retry.urls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun slowPortraitRetriesOnceAndThenEndsWithAnError() = runTest {
+        val source = "${LostFilmBaseUrl.TODAY}/Static/Images/1206/Posters/image.jpg"
+        val model = ImageRequest.Builder(context).data(source).portraitRequest().build()
+        val chain = RecordingChain(model, handler = {
+            delay(60_000)
+            success(it)
+        })
+
+        val result = LostFilmArtworkInterceptor().intercept(chain)
+
+        assertTrue(result is ErrorResult)
+        assertTrue(testScheduler.currentTime <= 9_000)
+        assertEquals(listOf(source, source), chain.urls)
+    }
+
+    @Test
+    fun transientFailureCanRecoverDuringTheSameRequest() = runTest {
+        val url = "${LostFilmBaseUrl.TODAY}/Static/Images/1206/Posters/image.jpg"
+        val model = ImageRequest.Builder(context).data(url).portraitRequest().build()
+        var attempts = 0
+        val chain = RecordingChain(model, handler = {
+            if (++attempts == 1) httpError(it, 503) else success(it)
+        })
+
+        assertTrue(LostFilmArtworkInterceptor().intercept(chain) is SuccessResult)
+        assertEquals(listOf(url, url), chain.urls)
+    }
+
     private fun recordingChain(handler: (ImageRequest) -> ImageResult): RecordingChain =
         RecordingChain(
             ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}$sourcePath")
-                .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
+                .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
                 .build(),
             handler = handler,
         )
@@ -190,19 +348,12 @@ class LostFilmArtworkInterceptorTest {
         ErrorResult(
             null,
             request,
-            HttpException(
-                Response.Builder()
-                    .request(Request.Builder().url(request.data.toString()).build())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("Test HTTP failure")
-                    .build(),
-            ),
+            HttpException(NetworkResponse(code = code)),
         )
 
     private fun success(request: ImageRequest, width: Int = 40, height: Int = 60): SuccessResult =
         SuccessResult(
-            BitmapDrawable(context.resources, Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)),
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).asImage(),
             request,
             DataSource.NETWORK,
         )
@@ -212,9 +363,9 @@ class LostFilmArtworkInterceptorTest {
         override val request: ImageRequest,
         override val size: Size = Size.ORIGINAL,
         val urls: MutableList<String> = mutableListOf(),
-        private val handler: (ImageRequest) -> ImageResult,
+        private val handler: suspend (ImageRequest) -> ImageResult,
     ) : Interceptor.Chain {
-        override suspend fun proceed(request: ImageRequest): ImageResult {
+        override suspend fun proceed(): ImageResult {
             urls += request.data.toString()
             return handler(request)
         }

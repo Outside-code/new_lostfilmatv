@@ -18,11 +18,24 @@ class PlaybackPreferencesStoreTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "torrserve-basic-auth"
         context.deleteSharedPreferences(name)
-        val store = PlaybackPreferencesStore(context, name)
+        val store = testPreferencesWithSecureStorage(context, name)
         assertEquals(emptyMap<String, String>(), store.torrServeHeaders())
         store.writeTorrServeCredentials("viewer", "test-password")
-        assertEquals(mapOf("Authorization" to okhttp3.Credentials.basic("viewer", "test-password")), PlaybackPreferencesStore(context, name).torrServeHeaders())
+        assertEquals(mapOf("Authorization" to okhttp3.Credentials.basic("viewer", "test-password")), testPreferencesWithSecureStorage(context, name).torrServeHeaders())
         assertEquals("https://example.com/torrserve", com.kraat.lostfilmnewtv.ui.settings.normalizeTorrServeBaseUrl("https://example.com/torrserve/"))
+    }
+
+    @Test
+    fun migratesLegacyTorrServeCredentialsOutOfOrdinaryPreferences() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "torrserve-legacy-migration"
+        val legacy = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        legacy.edit().clear().putString("torrserve_username", "viewer")
+            .putString("torrserve_password", "old-password").commit()
+        val upgraded = testPreferencesWithSecureStorage(context, name)
+        assertEquals("old-password", upgraded.readTorrServePassword())
+        assertEquals(false, legacy.contains("torrserve_password"))
+        assertEquals("viewer", testPreferencesWithSecureStorage(context, name).readTorrServeUsername())
     }
 
     @Test
@@ -243,3 +256,6 @@ class PlaybackPreferencesStoreTest {
         assertEquals(HomeFeedMode.AllNew, store.readHomeSelectedFeedMode())
     }
 }
+
+internal fun testPreferencesWithSecureStorage(context: Context, name: String = "lostfilm_playback_prefs") =
+    PlaybackPreferencesStore(context, name) { context.getSharedPreferences("${name}_fake_secure", Context.MODE_PRIVATE) }

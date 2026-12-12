@@ -13,6 +13,7 @@ object TmdbPosterEnricher {
     fun enrichSummary(
         summary: ReleaseSummary,
         tmdbUrls: TmdbImageUrls?,
+        preferLostFilm: Boolean = false,
     ): ReleaseSummary {
         if (tmdbUrls == null) {
             // «Ничего не нашлось» — это отсутствие новых данных, а не повод
@@ -24,11 +25,14 @@ object TmdbPosterEnricher {
         // Upcoming series can have a LostFilm preview before the season portrait is published.
         val upcomingSeriesPreview = summary.kind == ReleaseKind.SERIES &&
             summary.availabilityLabel == "Скоро" && isLostFilmCatalogPreview(summary.posterUrl)
+        val nativePoster = lostFilmArtworkUrl(summary.posterUrl)?.takeIf {
+            preferLostFilm && (summary.kind == ReleaseKind.SERIES || !isLostFilmCatalogPreview(it))
+        }
         return summary.copy(
-            posterUrl = if (upcomingSeriesPreview && tmdbUrls.posterUrl.isNotBlank()) {
-                tmdbUrls.posterUrl
-            } else {
-                posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl)
+            posterUrl = when {
+                nativePoster != null -> nativePoster
+                upcomingSeriesPreview && tmdbUrls.posterUrl.isNotBlank() -> tmdbUrls.posterUrl
+                else -> posterUrl(summary.kind, summary.posterUrl, tmdbUrls.posterUrl)
             },
             backdropUrl = preferredBackdropUrl(summary.backdropUrl, tmdbUrls.backdropUrl),
             episodeOverviewRu = tmdbUrls.episodeOverviewRu?.ifBlank { null } ?: summary.episodeOverviewRu,

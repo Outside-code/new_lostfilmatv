@@ -44,7 +44,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import coil.imageLoader
+import coil3.imageLoader
+import coil3.request.CachePolicy
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
@@ -63,9 +64,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 private const val HOME_PAGING_SKELETON_COUNT = 4
-private const val POSTERS_AHEAD = 6
-private const val POSTERS_BEHIND = 2
-private const val POSTER_PREFETCH_CONCURRENCY = 2
+// LostFilm returns 20 titles per catalog page. Keep 30% / 35% as the extra poster budget.
+internal const val MOVIE_POSTER_LOOKAHEAD = 6
+internal const val SERIES_POSTER_LOOKAHEAD = 7
+private const val CATALOG_POSTERS_BEHIND = 2
+private const val POSTERS_AHEAD = 10
+private const val POSTERS_BEHIND = 8
+private const val POSTER_PREFETCH_CONCURRENCY = 3
 private val HOME_RAIL_CARD_SPACING = 9.dp
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
@@ -113,7 +118,13 @@ fun HomeRail(
     }
     val listState = key(railId) { rememberLazyListState() }
     var focusedCardKey by remember(railId) { mutableStateOf<String?>(null) }
-    val centerSelection = railId == HOME_RAIL_MOVIES || railId == HOME_RAIL_SERIES
+    val catalogPosterBudget = when (railId) {
+        HOME_RAIL_MOVIES -> MOVIE_POSTER_LOOKAHEAD
+        HOME_RAIL_SERIES -> SERIES_POSTER_LOOKAHEAD
+        else -> null
+    }
+    val centerSelection = catalogPosterBudget != null
+    val preferLostFilm = railId == HOME_RAIL_ALL_NEW
     var previousItemKeys by remember(railId) { mutableStateOf(itemKeys) }
     val focusBeforeUpdate = remember(railId, itemKeys) {
         focusedCardKey?.takeIf {
@@ -155,10 +166,18 @@ fun HomeRail(
             val visible = listState.layoutInfo.visibleItemsInfo.filter { it.index in current.indices }
             val first = visible.firstOrNull()?.index ?: return@snapshotFlow null
             val last = visible.last().index
-            val ahead = current.subList(last + 1, (last + 1 + POSTERS_AHEAD).coerceAtMost(current.size))
-            val behind = current.subList((first - POSTERS_BEHIND).coerceAtLeast(0), first).asReversed()
-            val pending = (ahead + behind).mapNotNull { it.posterSource() }.distinct()
-            val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource() }
+            val behindLimit = if (catalogPosterBudget != null) CATALOG_POSTERS_BEHIND else POSTERS_BEHIND
+            val behind = current.subList((first - behindLimit).coerceAtLeast(0), first).asReversed()
+            val aheadLimit = catalogPosterBudget?.minus(behind.size) ?: POSTERS_AHEAD
+            val ahead = current.subList(last + 1, (last + 1 + aheadLimit).coerceAtMost(current.size))
+            val pending = buildList {
+                // Share the prefetch slots between both edges so reversing direction can reuse ready posters.
+                repeat(maxOf(ahead.size, behind.size)) { distance ->
+                    ahead.getOrNull(distance)?.posterSource(preferLostFilm)?.let(::add)
+                    behind.getOrNull(distance)?.posterSource(preferLostFilm)?.let(::add)
+                }
+            }.distinct()
+            val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource(preferLostFilm) }
             pending to keep
         }.collect { window ->
             if (window == null) {
@@ -177,7 +196,10 @@ fun HomeRail(
                 inWindow.getOrPut(poster) {
                     launch {
                         permits.withPermit {
-                            imageLoader.execute(requestForPoster(poster))
+                            val request = requestForPoster(poster).newBuilder()
+                                .memoryCachePolicy(CachePolicy.READ_ONLY)
+                                .build()
+                            imageLoader.execute(request)
                         }
                     }
                 }
@@ -185,14 +207,18 @@ fun HomeRail(
         }
     }
 
-    fun handleVerticalNavigation(key: Key): Boolean {
+    fun handleVerticalNavigation(key: Key, isRepeat: Boolean): Boolean {
         return when {
             key == Key.DirectionUp && upTargetRequester != null -> {
                 upTargetRequester.requestFocus()
                 true
             }
+            key == Key.DirectionDown && downTargetRequester != null -> {
+                if (!isRepeat) downTargetRequester.requestFocus()
+                true
+            }
             key == Key.DirectionDown && onMoveToNextMode != null -> {
-                onMoveToNextMode()
+                if (!isRepeat) onMoveToNextMode()
                 true
             }
             key == Key.DirectionUp || key == Key.DirectionDown -> true
@@ -256,7 +282,7 @@ fun HomeRail(
                         down = FocusRequester.Cancel
                     }
                     .onPreviewKeyEvent { event ->
-                        event.type == KeyEventType.KeyDown && handleVerticalNavigation(event.key)
+                        event.type == KeyEventType.KeyDown && handleVerticalNavigation(event.key, event.nativeKeyEvent.repeatCount > 0)
                     }
                     .height(POSTER_CARD_HEIGHT + 22.dp),
                 horizontalArrangement = Arrangement.spacedBy(
@@ -273,6 +299,7 @@ fun HomeRail(
                     val itemKey = homeItemKey(railId, item.detailsUrl)
                     PosterCard(
                         item = item,
+                        preferLostFilm = preferLostFilm,
                         onClick = { onOpenDetails(item.detailsUrl) },
                         onLongClick = onPosterActionsClick?.takeIf { item.detailsUrl.seriesSlug() != null }?.let { open ->
                             { open(item) }
@@ -316,7 +343,7 @@ fun HomeRail(
                                         leftTargetRequester.requestFocus()
                                         true
                                     }
-                                    handleVerticalNavigation(event.key) -> true
+                                    handleVerticalNavigation(event.key, event.nativeKeyEvent.repeatCount > 0) -> true
                                     else -> false
                                 }
                             },

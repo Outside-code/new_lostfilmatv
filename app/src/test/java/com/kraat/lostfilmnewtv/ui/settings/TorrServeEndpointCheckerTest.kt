@@ -3,6 +3,7 @@ package com.kraat.lostfilmnewtv.ui.settings
 import androidx.test.core.app.ApplicationProvider
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeAvailabilityChecker
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
+import com.kraat.lostfilmnewtv.playback.testPreferencesWithSecureStorage
 import kotlinx.coroutines.test.runTest
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -24,7 +25,7 @@ class TorrServeEndpointCheckerTest {
     fun queriesTheProtectedApiUsingSavedCredentials() = runTest {
         MockWebServer().use { server ->
             val address = server.url("/").toString()
-            val preferences = PlaybackPreferencesStore(ApplicationProvider.getApplicationContext())
+            val preferences = testPreferencesWithSecureStorage(ApplicationProvider.getApplicationContext())
             preferences.writeTorrServeBaseUrl(address)
             preferences.writeTorrServeCredentials("viewer", "password")
             val checker = checker(preferences)
@@ -47,7 +48,7 @@ class TorrServeEndpointCheckerTest {
     @Test
     fun neverSendsSavedCredentialsToAnAlternativeAddress() = runTest {
         MockWebServer().use { server ->
-            val preferences = PlaybackPreferencesStore(ApplicationProvider.getApplicationContext())
+            val preferences = testPreferencesWithSecureStorage(ApplicationProvider.getApplicationContext())
             preferences.writeTorrServeBaseUrl("https://example.org")
             preferences.writeTorrServeCredentials("viewer", "password")
 

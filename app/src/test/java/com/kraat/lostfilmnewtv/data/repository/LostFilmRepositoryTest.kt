@@ -469,6 +469,20 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun observePage_unrecognizedResponsePreservesStoredPage() = runTest {
+        seedPage(pageNumber = 1, fetchedAt = NOW - SEVEN_DAYS_MS / 2)
+        val cached = releaseDao.getPageSummaries(1)
+        val metadata = releaseDao.getPageMetadata(1)
+        val repository = createRepository(pageHandler = { "<html><title>Try again</title></html>" })
+
+        val result = repository.observePage(1).toList().last() as PageState.Content
+
+        assertTrue(result.isStale)
+        assertEquals(cached, releaseDao.getPageSummaries(1))
+        assertEquals(metadata, releaseDao.getPageMetadata(1))
+    }
+
+    @Test
     fun loadsNextPage_andAppendsWithoutLosingExistingItems() = runTest {
         val repository = createRepository(
             pageHandler = { pageNumber ->
@@ -2656,6 +2670,64 @@ class LostFilmRepositoryTest {
         assertEquals(1, result.items.size)
         assertEquals("Alpha", result.items.first().titleRu)
         assertEquals(1, result.favoriteSeriesCount)
+    }
+
+    @Test
+    fun favoriteReleasesDoNotReuseRoomRowsOrWatchedMarksAfterSwitchingAccount() = runTest {
+        val storage = FavoriteSeriesCache(ApplicationProvider.getApplicationContext())
+        var account: String? = "account-a"
+        var offline = false
+        fun openRepository() {
+            createRepository(
+                pageHandler = { error("Unexpected release page request") },
+                accountPageHandler = {
+                    if (offline) throw IOException("Offline")
+                    val page = favoriteSeriesAccountPageHtml()
+                    if (account == "account-a") page else page.replace(
+                        """class="subscribe-box active" title="Сериал добавлен в избранное. Удалить из избранного?" id="fav_2"""",
+                        """class="subscribe-box" title="Добавить сериал в избранное" id="fav_2"""",
+                    )
+                },
+                detailsHandler = { url ->
+                    if (!url.endsWith("/seasons")) "<html></html>" else {
+                        val slug = url.substringBeforeLast('/').substringAfterLast('/')
+                        val serialId = if (slug == "alpha") "1072" else "2088"
+                        favoriteSeriesSeasonsPageHtml(slug, serialId, listOf(
+                            SeasonEpisodeRow(1, 1, "Pilot", "14.03.2026", "${serialId}001001"),
+                        ))
+                    }
+                },
+                watchedEpisodeMarksHandler = { id ->
+                    if (account == "account-a" && id == "1072") """["1072001001"]""" else "[]"
+                },
+                isAuthenticated = true,
+                favoriteSeriesCache = storage,
+                activeSessionKey = { account },
+            )
+        }
+
+        openRepository()
+        val a = favoritesRepository.observeFavoriteReleases().last() as FavoriteReleasesResult.Success
+        assertEquals(setOf("Alpha", "Beta"), a.items.map { it.titleRu }.toSet())
+        assertTrue(a.items.single { it.titleRu == "Alpha" }.isWatched)
+        account = null
+        assertTrue(favoritesRepository.observeFavoriteReleases().last() is FavoriteReleasesResult.Unavailable)
+
+        account = "account-b"
+        offline = true
+        val whileOffline = favoritesRepository.observeFavoriteReleases().toList()
+        assertTrue(whileOffline.single() is FavoriteReleasesResult.Unavailable)
+        offline = false
+        val b = favoritesRepository.observeFavoriteReleases().last() as FavoriteReleasesResult.Success
+        assertEquals("Alpha", b.items.single().titleRu)
+        assertFalse(b.items.single().isWatched)
+
+        openRepository()
+        offline = true
+        val restored = favoritesRepository.observeFavoriteReleases().last() as FavoriteReleasesResult.Success
+        assertEquals(b.items, restored.items)
+        account = "account-a"
+        assertTrue(favoritesRepository.observeFavoriteReleases().toList().single() is FavoriteReleasesResult.Unavailable)
     }
 
     @Test

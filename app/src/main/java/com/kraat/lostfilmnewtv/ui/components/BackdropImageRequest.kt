@@ -5,82 +5,106 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
+import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.allowRgb565
+import coil3.request.crossfade
+import coil3.size.Precision
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
+import com.kraat.lostfilmnewtv.data.network.backdropRequest
 import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.ui.theme.BackgroundPrimary
 import kotlin.math.roundToInt
 
-// Upgrade cached TMDB URLs as well as fresh ones. Other image providers keep their URLs.
-internal fun highQualityBackdropUrl(url: String): String = lostFilmBackdropUrl(url) ?: url.replace(
-    Regex("/t/p/(?:w[0-9]+|original)/"),
-    "/t/p/original/",
-)
+private val tmdbBackdropSize = Regex("/t/p/(?:[wh][0-9]+|original)/")
+
+internal fun backdropUrlForDisplay(url: String, width: Int, height: Int): String {
+    lostFilmBackdropUrl(url)?.let { return it }
+    if (!TmdbImageInterceptor.isTmdbArtworkUrl(url)) return url
+    val size = if (width <= 1280 && height <= 720) "w1280" else "w1920"
+    return url.replaceFirst(tmdbBackdropSize, "/t/p/$size/")
+}
 
 @Composable
-internal fun rememberBackdropImageRequest(url: String?, crossfadeMillis: Int = 0): ImageRequest {
+internal fun rememberBackdropImageRequest(
+    url: String?,
+    crossfadeMillis: Int = 0,
+    cacheInMemory: Boolean = true,
+    fallbackUrl: String? = null,
+): ImageRequest {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
     val displayMode = LocalView.current.display?.mode
-    // Decode for the actual display, capped at 4K to bound TV memory usage.
+    // Cap backdrop decoding at Full HD, even on a 4K display.
     val width = maxOf((configuration.screenWidthDp * density).roundToInt(), displayMode?.physicalWidth ?: 0)
-        .coerceIn(1920, 3840)
+        .coerceIn(1, 1920)
     val height = maxOf((configuration.screenHeightDp * density).roundToInt(), displayMode?.physicalHeight ?: 0)
-        .coerceIn(1080, 2160)
-    return remember(context, url, width, height, crossfadeMillis) {
+        .coerceIn(1, 1080)
+    return remember(context, url, width, height, crossfadeMillis, cacheInMemory, fallbackUrl) {
         ImageRequest.Builder(context)
-            .data(url?.let(::highQualityBackdropUrl))
+            .data(url?.let { backdropUrlForDisplay(it, width, height) })
+            .backdropRequest(fallbackUrl?.let { backdropUrlForDisplay(it, width, height) })
             .size(width, height)
             .precision(Precision.EXACT)
             .allowRgb565(false)
+            .memoryCachePolicy(if (cacheInMemory) CachePolicy.ENABLED else CachePolicy.READ_ONLY)
             .crossfade(crossfadeMillis)
             .build()
     }
 }
 
 @Composable
-internal fun TvBackdrop(url: String?, wideText: Boolean = false, crossfadeMillis: Int = 0) {
+internal fun TvBackdrop(
+    url: String?,
+    wideText: Boolean = false,
+    crossfadeMillis: Int = 0,
+    cacheInMemory: Boolean = true,
+    fallbackUrl: String? = null,
+) {
     if (url.isNullOrBlank()) return
+    val backgroundColor = BackgroundPrimary
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = rememberBackdropImageRequest(url, crossfadeMillis),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        BackdropImage(
+            request = rememberBackdropImageRequest(url, crossfadeMillis, cacheInMemory, fallbackUrl),
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.68f).fillMaxHeight(),
         )
         Box(Modifier.fillMaxSize().drawWithCache {
             val leftFade = if (wideText) {
                 Brush.horizontalGradient(
-                    0.32f to BackgroundPrimary,
-                    0.58f to BackgroundPrimary.copy(alpha = 0.74f),
-                    0.87f to BackgroundPrimary.copy(alpha = 0.55f),
-                    1f to BackgroundPrimary.copy(alpha = 0.22f),
+                    0.32f to backgroundColor,
+                    0.58f to backgroundColor.copy(alpha = 0.74f),
+                    0.87f to backgroundColor.copy(alpha = 0.55f),
+                    1f to backgroundColor.copy(alpha = 0.22f),
                 )
             } else {
                 Brush.horizontalGradient(
-                    0.32f to BackgroundPrimary,
-                    0.45f to BackgroundPrimary.copy(alpha = 0.70f),
-                    0.61f to BackgroundPrimary.copy(alpha = 0.18f),
+                    0.32f to backgroundColor,
+                    0.45f to backgroundColor.copy(alpha = 0.70f),
+                    0.61f to backgroundColor.copy(alpha = 0.18f),
                     0.77f to Color.Transparent,
                 )
             }
             val bottomFade = Brush.verticalGradient(
                 0.45f to Color.Transparent,
-                0.76f to BackgroundPrimary.copy(alpha = 0.62f),
-                1f to BackgroundPrimary,
+                0.76f to backgroundColor.copy(alpha = 0.62f),
+                1f to backgroundColor,
             )
             onDrawBehind {
                 drawRect(leftFade)
@@ -88,4 +112,18 @@ internal fun TvBackdrop(url: String?, wideText: Boolean = false, crossfadeMillis
             }
         })
     }
+}
+
+@Composable
+internal fun BackdropImage(request: ImageRequest, modifier: Modifier = Modifier) {
+    var previous by remember { mutableStateOf<Painter?>(null) }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        placeholder = previous,
+        error = previous,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+        onSuccess = { previous = it.painter },
+    )
 }

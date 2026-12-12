@@ -32,7 +32,7 @@ internal class SettingsBackupFiles(private val context: Context) {
         val uri = saveDownload(name, content)
         val actualName = resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
-        return "Загрузки/LostFilm.TV/$actualName"
+        return "Загрузки/$BACKUP_FOLDER/$actualName"
     }
 
     fun saveAutomatic(content: String) {
@@ -122,8 +122,9 @@ internal class SettingsBackupFiles(private val context: Context) {
         val id = resolver.query(
             collection,
             arrayOf(MediaStore.Downloads._ID),
-            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE ?",
-            arrayOf(DIRECTORY, "LostFilm.TV-settings-%.json"),
+            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND " +
+                "${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.Downloads.IS_PENDING} = 0",
+            arrayOf(DIRECTORY, "LostFilm.TV-settings-%.json", context.packageName),
             SORT_NEWEST,
         )?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
         return read(ContentUris.withAppendedId(collection, id))
@@ -136,7 +137,8 @@ internal class SettingsBackupFiles(private val context: Context) {
         private const val AUTOMATIC_COPIES_TO_KEEP = 3
         private val SORT_NEWEST = "${MediaStore.Downloads.DATE_ADDED} DESC, ${MediaStore.Downloads._ID} DESC"
         private const val MAX_BYTES = 32 * 1024
-        private val DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/LostFilm.TV/"
+        private const val BACKUP_FOLDER = "LostFilm.TV Audit"
+        private val DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/$BACKUP_FOLDER/"
         private val timestamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
         fun newFileName(): String = "LostFilm.TV-settings-${LocalDateTime.now().format(timestamp)}.json"

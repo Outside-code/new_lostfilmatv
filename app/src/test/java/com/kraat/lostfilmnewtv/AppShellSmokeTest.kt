@@ -5,7 +5,7 @@ import org.junit.Test
 
 class AppShellSmokeTest {
     @Test
-    fun applicationId_matchesPlan() {
+    fun applicationId_matchesPublishedApp() {
         assertEquals("com.outside.lostfilmnewtv", BuildConfig.APPLICATION_ID)
     }
 }

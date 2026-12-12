@@ -68,6 +68,9 @@ internal fun lostFilmPlaybackThumbnailUrl(source: String): String? {
     return lostFilmPortraitUrl(source, preferSeriesPortrait = true, compact = true)
 }
 
+internal fun isLostFilmBackdropArtwork(url: String): Boolean =
+    url.toHttpUrlOrNull()?.encodedPath?.endsWith("/Posters/poster.jpg", ignoreCase = true) == true
+
 internal fun lostFilmBackdropUrl(poster: String): String? {
     val path = lostFilmArtworkUrl(poster)?.toHttpUrlOrNull()?.encodedPath ?: return null
     // The catalog thumbnail can be seasonal even when only the series-wide banner exists.

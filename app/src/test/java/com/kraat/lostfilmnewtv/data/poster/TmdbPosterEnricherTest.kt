@@ -101,6 +101,25 @@ class TmdbPosterEnricherTest {
     }
 
     @Test
+    fun newReleasesKeepLostFilmPortraitWhenTheIndexOffersAnAlternate() {
+        val indexed = TmdbImageUrls(
+            posterUrl = "https://is1-ssl.mzstatic.com/image/thumb/widows/400x710nr-60.jpg",
+            backdropUrl = tmdbFrame,
+        )
+        val series = episodeSummary(null)
+        val moviePreview = series.copy(
+            kind = ReleaseKind.MOVIE,
+            posterUrl = "$BASE_URL/Static/Images/1189/Posters/image.jpg",
+        )
+
+        assertEquals(series.posterUrl, TmdbPosterEnricher.enrichSummary(series, indexed, preferLostFilm = true).posterUrl)
+        assertEquals(
+            indexed.posterUrl,
+            TmdbPosterEnricher.enrichSummary(moviePreview, indexed, preferLostFilm = true).posterUrl,
+        )
+    }
+
+    @Test
     fun enrichSummary_keepsExistingArtwork_whenResolverFoundNothing() {
         val summary = ReleaseSummary(
             id = "https://example.com/series/episode",

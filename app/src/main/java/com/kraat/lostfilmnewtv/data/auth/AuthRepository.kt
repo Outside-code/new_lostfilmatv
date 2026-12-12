@@ -2,56 +2,80 @@ package com.kraat.lostfilmnewtv.data.auth
 
 import com.kraat.lostfilmnewtv.data.model.AuthState
 import com.kraat.lostfilmnewtv.data.model.LostFilmSession
-import com.kraat.lostfilmnewtv.data.model.PairingSession
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeHttpException
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeClient
+import com.kraat.lostfilmnewtv.data.network.LostFilmLoginClient
 import com.kraat.lostfilmnewtv.data.network.LostFilmSessionVerifier
+import com.kraat.lostfilmnewtv.data.network.LostFilmSessionVerification
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class AuthRepository(
-    private val authBridgeClient: AuthBridgeClient,
+    private val loginClient: LostFilmLoginClient,
     private val sessionStore: SessionStore,
     private val sessionVerifier: LostFilmSessionVerifier,
     private val verificationMaxAttempts: Int = 3,
     private val verificationRetryDelayMillis: Long = 250L,
 ) : AuthRepositoryContract {
-    @Volatile
-    private var currentPairing: PairingSession? = null
+    private val loginMutex = Mutex()
+    private var needsWarmup = true
+    private val phoneLoginServer = lazy {
+        PhoneLoginServer(::loginWithPassword, ::loadCaptcha)
+    }
 
     override suspend fun hasSavedSession(): Boolean = sessionStore.read() != null
 
-    override suspend fun getAuthState(): AuthState {
-        val session = sessionStore.read()
-            ?: return AuthState(isAuthenticated = false, session = null)
-        if (sessionStore.isExpired()) {
-            return AuthState(isAuthenticated = false, session = session)
-        }
+    private val verificationMutex = Mutex()
+    private val sessionMutex = Mutex()
+    private var cachedVerification: CachedVerification? = null
+    private var sessionRevision = 0L
 
-        return when (verifyClaimedSessionWithRetries(session)) {
-            VerificationResult.AUTHENTICATED -> AuthState(
-                isAuthenticated = true,
-                session = session,
-            )
-
-            VerificationResult.UNAUTHENTICATED -> {
-                sessionStore.markExpired()
-                AuthState(
-                    isAuthenticated = false,
-                    session = session,
-                )
+    override suspend fun getAuthState(): AuthState = verificationMutex.withLock {
+        var (state, revision) = sessionMutex.withLock { storedAuthState() to sessionRevision }
+        while (state.isAuthenticated) {
+            val session = requireNotNull(state.session)
+            val verified = cachedVerification?.takeIf {
+                it.revision == revision && it.session == session && System.nanoTime() - it.checkedAt < it.ttlNanos
+            }?.result ?: verifySessionWithRetries(session).also {
+                cachedVerification = CachedVerification(session, revision, it, System.nanoTime())
             }
-
-            VerificationResult.NETWORK_ERROR -> AuthState(
-                isAuthenticated = true,
-                session = session,
-            )
+            val (current, currentRevision) = sessionMutex.withLock {
+                val saved = storedAuthState()
+                val sameSession = saved.session == session && sessionRevision == revision
+                val checked = if (sameSession && saved.isAuthenticated && verified == VerificationResult.UNAUTHENTICATED) {
+                    sessionStore.markExpired()
+                    saved.copy(isAuthenticated = false)
+                } else saved
+                checked to sessionRevision
+            }
+            if (current.session == session && currentRevision == revision) return@withLock current
+            state = current
+            revision = currentRevision
         }
+        state
+    }
+
+    private suspend fun storedAuthState(): AuthState {
+        val session = sessionStore.read()
+        return AuthState(isAuthenticated = session != null && !sessionStore.isExpired(), session = session)
+    }
+
+    private data class CachedVerification(
+        val session: LostFilmSession,
+        val revision: Long,
+        val result: VerificationResult,
+        val checkedAt: Long,
+    ) {
+        val ttlNanos = if (result == VerificationResult.AUTHENTICATED) 60_000_000_000L else 10_000_000_000L
     }
 
     override fun observeAuthState(): Flow<AuthState> {
@@ -61,65 +85,83 @@ class AuthRepository(
             .distinctUntilChanged()
     }
 
-    override suspend fun startPairing(): PairingSession {
-        val pairing = authBridgeClient.createPairing()
-        currentPairing = pairing
-        return pairing
+    override suspend fun beginPasswordLogin() = loginMutex.withLock {
+        loginClient.reset()
+        needsWarmup = true
     }
 
-    override suspend fun pollPairingStatus(): PairingSession? {
-        val pairing = currentPairing ?: return null
-        val updated = authBridgeClient.getPairingStatus(pairing)
-        currentPairing = updated
-        return updated
+    override suspend fun startPhoneLogin(): String = withContext(Dispatchers.IO) {
+        stopPhoneLogin()
+        beginPasswordLogin()
+        phoneLoginServer.value.start()
     }
 
-    override suspend fun claimAndPersistSession(): AuthCompletionResult {
-        val pairing = currentPairing ?: return AuthCompletionResult.RecoverableFailure()
+    override suspend fun stopPhoneLogin() {
+        if (phoneLoginServer.isInitialized()) phoneLoginServer.value.stop()
+    }
 
-        val session = try {
-            val session = authBridgeClient.claimSession(pairing)
-            session
-        } catch (e: AuthBridgeHttpException) {
-            return if (e.isExpired()) {
-                AuthCompletionResult.Expired
-            } else if (e.isRetryable()) {
-                AuthCompletionResult.NetworkError
-            } else {
-                AuthCompletionResult.RecoverableFailure()
+    override suspend fun loadCaptcha(): ByteArray =
+        loginMutex.withLock { loginClient.fetchCaptcha() }
+
+    override suspend fun loginWithPassword(
+        email: String,
+        password: String,
+        captcha: String?,
+    ): PasswordLoginResult = loginMutex.withLock {
+        val result = try {
+            if (needsWarmup) {
+                try {
+                    loginClient.warmUp()
+                } catch (_: IOException) {
+                    // Login can still receive its initial cookies with the form response.
+                }
+                currentCoroutineContext().ensureActive()
+                needsWarmup = false
             }
+            loginClient.login(email, password, captcha)
         } catch (_: IOException) {
-            return AuthCompletionResult.NetworkError
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return AuthCompletionResult.RecoverableFailure()
+            return@withLock PasswordLoginResult.NetworkError
         }
-
-        return when (verifyClaimedSessionWithRetries(session)) {
-            VerificationResult.AUTHENTICATED -> persistVerifiedSessionAndFinalizeBestEffort(pairing, session)
-            VerificationResult.UNAUTHENTICATED -> {
-                releaseClaimBestEffort(pairing)
-                AuthCompletionResult.VerificationFailed
-            }
-
-            VerificationResult.NETWORK_ERROR -> {
-                releaseClaimBestEffort(pairing)
-                AuthCompletionResult.NetworkError
-            }
+        when (result) {
+            LostFilmLoginClient.LoginResult.NeedCaptcha -> PasswordLoginResult.NeedCaptcha
+            LostFilmLoginClient.LoginResult.WrongCaptcha -> PasswordLoginResult.WrongCaptcha
+            LostFilmLoginClient.LoginResult.InvalidCredentials -> PasswordLoginResult.InvalidCredentials
+            is LostFilmLoginClient.LoginResult.Success -> verifyAndSave(result.session)
         }
     }
 
-    private suspend fun verifyClaimedSessionWithRetries(
+    private suspend fun verifyAndSave(session: LostFilmSession): PasswordLoginResult {
+        return when (verifySessionWithRetries(session)) {
+            VerificationResult.AUTHENTICATED -> {
+                currentCoroutineContext().ensureActive()
+                try {
+                    sessionMutex.withLock {
+                        currentCoroutineContext().ensureActive()
+                        sessionStore.save(session)
+                        sessionRevision++
+                    }
+                    PasswordLoginResult.Authenticated
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    PasswordLoginResult.NetworkError
+                }
+            }
+            VerificationResult.UNAUTHENTICATED -> PasswordLoginResult.VerificationFailed
+            VerificationResult.NETWORK_ERROR -> PasswordLoginResult.NetworkError
+        }
+    }
+
+    private suspend fun verifySessionWithRetries(
         session: com.kraat.lostfilmnewtv.data.model.LostFilmSession,
     ): VerificationResult {
         val attempts = verificationMaxAttempts.coerceAtLeast(1)
         repeat(attempts) { attempt ->
             try {
-                return if (sessionVerifier.verify(session)) {
-                    VerificationResult.AUTHENTICATED
-                } else {
-                    VerificationResult.UNAUTHENTICATED
+                return when (sessionVerifier.verify(session)) {
+                    LostFilmSessionVerification.AUTHENTICATED -> VerificationResult.AUTHENTICATED
+                    LostFilmSessionVerification.ANONYMOUS -> VerificationResult.UNAUTHENTICATED
+                    LostFilmSessionVerification.UNKNOWN -> VerificationResult.NETWORK_ERROR
                 }
             } catch (e: IOException) {
                 if (attempt == attempts - 1) {
@@ -132,73 +174,16 @@ class AuthRepository(
         return VerificationResult.NETWORK_ERROR
     }
 
-    private suspend fun persistVerifiedSessionAndFinalizeBestEffort(
-        pairing: PairingSession,
-        session: LostFilmSession,
-    ): AuthCompletionResult {
-        try {
-            sessionStore.save(session)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return AuthCompletionResult.RecoverableFailure()
-        }
-
-        val attempts = verificationMaxAttempts.coerceAtLeast(1)
-        repeat(attempts) { attempt ->
-            try {
-                val finalized = authBridgeClient.finalizeClaim(pairing)
-                if (finalized) {
-                    return AuthCompletionResult.Authenticated
-                }
-                return AuthCompletionResult.Authenticated
-            } catch (e: AuthBridgeHttpException) {
-                if (e.isRetryable()) {
-                    if (attempt == attempts - 1) {
-                        return AuthCompletionResult.Authenticated
-                    }
-                    delay(verificationRetryDelayMillis)
-                }
-            } catch (_: IOException) {
-                if (attempt == attempts - 1) {
-                    return AuthCompletionResult.Authenticated
-                }
-                delay(verificationRetryDelayMillis)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return AuthCompletionResult.Authenticated
+    override suspend fun logout() {
+        stopPhoneLogin()
+        loginMutex.withLock {
+            loginClient.reset()
+            needsWarmup = true
+            sessionMutex.withLock {
+                sessionStore.clear()
+                sessionRevision++
             }
         }
-
-        return AuthCompletionResult.Authenticated
-    }
-
-    private suspend fun releaseClaimBestEffort(pairing: PairingSession) {
-        try {
-            authBridgeClient.releaseClaim(pairing)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Release is best-effort after a failed local handoff.
-        }
-    }
-
-    override suspend fun cancelPairing() {
-        val pairing = currentPairing ?: return
-        currentPairing = null
-        try {
-            authBridgeClient.cancelPairing(pairing)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Cancellation from the TV should close local state even if the bridge is unreachable.
-        }
-    }
-
-    override suspend fun logout() {
-        sessionStore.clear()
-        currentPairing = null
     }
 
     private enum class VerificationResult {

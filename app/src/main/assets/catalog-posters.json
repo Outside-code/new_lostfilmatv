@@ -1,5 +1,15 @@
 {
     "entries": {
+        "/movies/The_Evil_Dead": {
+            "tmdbId": 764,
+            "posterPath": "/ftHzysamQ6aDibgdIv0bJOKqEdx.jpg",
+            "year": 1981
+        },
+        "/movies/Leon": {
+            "tmdbId": 101,
+            "posterPath": "/q0QESt0AXZS4ZEXMAArifA937dx.jpg",
+            "year": 1994
+        },
         "/movies/2001_A_Space_Odyssey": {
             "tmdbId": 62,
             "posterPath": "/6pTWhZw6agPFwzzy4RXvYnlhXNW.jpg",
@@ -105,12 +115,26 @@
             "rating": "7.4",
             "year": 2000
         },
+        "/movies/Amsterdam": {
+            "tmdbId": 664469,
+            "posterPath": "/gsDTxHc2CJ84ekd3evA1yTQcklL.jpg",
+            "backdropPath": "/qyI3NAVrzq0THorufGdY91CK0Ea.jpg",
+            "rating": "6.1",
+            "year": 2022
+        },
         "/movies/Angel_Heart": {
             "tmdbId": 635,
             "posterPath": "/pMhzI6M5Hn9vFZgvVhR3yHHG2hp.jpg",
             "backdropPath": "/viDonz5uLmengw9RUAh3Rf65dQG.jpg",
             "rating": "7.1",
             "year": 1987
+        },
+        "/movies/Ant_Man_and_the_Wasp_Quantumania": {
+            "tmdbId": 640146,
+            "posterPath": "/8BoKsen8orEAiFWCmQkwmONjuTX.jpg",
+            "backdropPath": "/tkgVYhfElHqfZtpvA2KUZrOi4D2.jpg",
+            "rating": "6.2",
+            "year": 2023
         },
         "/movies/Apocalypto": {
             "tmdbId": 1579,
@@ -147,6 +171,13 @@
             "rating": "6.6",
             "year": 1997
         },
+        "/movies/Avatar": {
+            "tmdbId": 19995,
+            "posterPath": "/lUKcrcO3wEPhNnzGq06JIX7GIEb.jpg",
+            "backdropPath": "/gSJBjU3mOZ48xAGUHxOxH5pSMp6.jpg",
+            "rating": "7.6",
+            "year": 2009
+        },
         "/movies/Avatar_Aang_The_Last_Airbender": {
             "tmdbId": 980431,
             "posterPath": "/1GbzUPAl0Ebz2TeKFb6643PwhwN.jpg",
@@ -160,6 +191,13 @@
             "backdropPath": "/o5Bo1CIjSfAt18dXjNG8buBZIVt.jpg",
             "rating": "7.6",
             "year": 2025
+        },
+        "/movies/Avatar_The_Way_of_Water": {
+            "tmdbId": 76600,
+            "posterPath": "/yFNn7uWudLLWDJqfj3fwh5CcUdR.jpg",
+            "backdropPath": "/9PYCCwjePBhM129mOmPVnQAfRrY.jpg",
+            "rating": "7.6",
+            "year": 2022
         },
         "/movies/Avengers_Doomsday": {
             "tmdbId": 1003596,
@@ -202,6 +240,27 @@
             "rating": "9.1",
             "year": 2026
         },
+        "/movies/Battlestar_Galactica_Blood_Chrome": {
+            "tmdbId": 257368,
+            "posterPath": "/glGp05L9Il4LtAdPmLGl4kWe4CD.jpg",
+            "backdropPath": "/n9R9QqshUPVVHacPQyqe3Pt40ta.jpg",
+            "rating": "6.8",
+            "year": 2012
+        },
+        "/movies/Battlestar_Galactica_Razor": {
+            "tmdbId": 69315,
+            "posterPath": "/7yadUyepNxkAMXSO8tvuWaDdvHJ.jpg",
+            "backdropPath": "/aNzBqPnpLTK7XR3rl5Xht9M7hzQ.jpg",
+            "rating": "7.2",
+            "year": 2007
+        },
+        "/movies/Battlestar_Galactica_The_Plan": {
+            "tmdbId": 105077,
+            "posterPath": "/xVxHmZeAsAoBjAr5BrqTgQd0QGm.jpg",
+            "backdropPath": "/snSFUEA5ftPfrXVb0xphitD2VrP.jpg",
+            "rating": "6.7",
+            "year": 2009
+        },
         "/movies/Bean": {
             "tmdbId": 1281,
             "posterPath": "/1NGLx1TwUlnZjU36C5yT9zlfejp.jpg",
@@ -237,6 +296,27 @@
             "rating": "6.6",
             "year": 2024
         },
+        "/movies/Black_Adam": {
+            "tmdbId": 436270,
+            "posterPath": "/ebtyQ43I2QSeEJiXYNFgSp4yuYT.jpg",
+            "backdropPath": "/uj3dUECU2LJaB75EK2GMc5USlp2.jpg",
+            "rating": "6.7",
+            "year": 2022
+        },
+        "/movies/Black_Mirror_Bandersnatch": {
+            "tmdbId": 569547,
+            "posterPath": "/6r0pOiwVYbCA6Em9ik62NFTLPz8.jpg",
+            "backdropPath": "/1qSo3zT9XAQYcbZaLBn46mTeTHZ.jpg",
+            "rating": "6.8",
+            "year": 2018
+        },
+        "/movies/Black_Panther_Wakanda_Forever": {
+            "tmdbId": 505642,
+            "posterPath": "/wSphEs4KKbewWC01NBtmCJnlZ7y.jpg",
+            "backdropPath": "/2b1OFYfRmuVwPsjYIKzZ2D2KMqM.jpg",
+            "rating": "7.0",
+            "year": 2022
+        },
         "/movies/Blue_Beetle": {
             "tmdbId": 565770,
             "posterPath": "/aHT0qcPPJGnF5ZhrRAdpfmEnl5Z.jpg",
@@ -257,6 +337,13 @@
             "backdropPath": "/vGipVwpVXC3UaqpnpjFyfNqYE5p.jpg",
             "rating": "7.3",
             "year": 2025
+        },
+        "/movies/Bullet_Train": {
+            "tmdbId": 718930,
+            "posterPath": "/oK3e4nDFB8lsT8H1D7bMHXoXsRH.jpg",
+            "backdropPath": "/hLZotDQxCOry1Eighg6QnoLABS8.jpg",
+            "rating": "7.4",
+            "year": 2022
         },
         "/movies/Caligula": {
             "tmdbId": 9453,
@@ -342,6 +429,13 @@
             "rating": "6.8",
             "year": 1982
         },
+        "/movies/Creed_three": {
+            "tmdbId": 677179,
+            "posterPath": "/bl3X4ccU7fZmt9AqJ2SaIJOb4eo.jpg",
+            "backdropPath": "/6fWnIGlPgSpsdsXDKVeCbWLzUrT.jpg",
+            "rating": "7.1",
+            "year": 2023
+        },
         "/movies/Cube": {
             "tmdbId": 431,
             "posterPath": "/xjHhbwFjTUuCrJBI4uAvJj6b3O1.jpg",
@@ -355,6 +449,13 @@
             "backdropPath": "/deLWkOLZmBNkm8p16igfapQyqeq.jpg",
             "rating": "7.0",
             "year": 2024
+        },
+        "/movies/Day_Shift": {
+            "tmdbId": 755566,
+            "posterPath": "/5k2ZAKsnDwH6JMet8ZR6rKlw42C.jpg",
+            "backdropPath": "/kDgiLyReEqLQsl0rSunlQMFmSLV.jpg",
+            "rating": "6.7",
+            "year": 2022
         },
         "/movies/Dead_Man": {
             "tmdbId": 922,
@@ -425,12 +526,40 @@
             "rating": "8.1",
             "year": 2024
         },
+        "/movies/Dungeons_and_Dragons_Honor_Among_Thieves": {
+            "tmdbId": 493529,
+            "posterPath": "/nAbRIxxRJfCP2U9tpVJU1zWb6Ni.jpg",
+            "backdropPath": "/yK2rAMf2qaaSdG8OxsbI6p4GhZv.jpg",
+            "rating": "7.4",
+            "year": 2023
+        },
         "/movies/Ebenezer": {
             "tmdbId": 1567605,
             "posterPath": "/mjLPW28Vqi1HXfa9JY3V0xfUdGa.jpg",
             "backdropPath": "/274ahmbkJSzdmcWrWSTu9DFv5rp.jpg",
             "rating": "7.5",
             "year": 2026
+        },
+        "/movies/El_Camino_A_Breaking_Bad_Movie": {
+            "tmdbId": 559969,
+            "posterPath": "/qtHLw5mDVOwbDjRkVBkda8QevbM.jpg",
+            "backdropPath": "/uLXK1LQM28XovWHPao3ViTeggXA.jpg",
+            "rating": "7.1",
+            "year": 2019
+        },
+        "/movies/Elvis": {
+            "tmdbId": 614934,
+            "posterPath": "/znyOVNmWsX9TaUP4MDiu5D42ODH.jpg",
+            "backdropPath": "/rLo9T9jEg67UZPq3midjLnTUYYi.jpg",
+            "rating": "7.4",
+            "year": 2022
+        },
+        "/movies/Evil_Dead_Rise": {
+            "tmdbId": 713704,
+            "posterPath": "/vc68Uaj9yJlj3LZ27WLpL2bsFM5.jpg",
+            "backdropPath": "/dXP2ta23QAFptWo92YmKNoXULGX.jpg",
+            "rating": "6.9",
+            "year": 2023
         },
         "/movies/Extraction": {
             "tmdbId": 545609,
@@ -466,6 +595,13 @@
             "backdropPath": "/r3dyFK5fh5IGPepbHmPOVLQwkBd.jpg",
             "rating": "7.4",
             "year": 1940
+        },
+        "/movies/Fast_X": {
+            "tmdbId": 385687,
+            "posterPath": "/MSc1kcaHXvvyGgoyjDa60jxdqq.jpg",
+            "backdropPath": "/4XM8DUTQb3lhLemJC51Jx4a2EuA.jpg",
+            "rating": "7.0",
+            "year": 2023
         },
         "/movies/Fight_or_Flight": {
             "tmdbId": 1212855,
@@ -642,6 +778,13 @@
             "rating": "7.6",
             "year": 1993
         },
+        "/movies/Guardians_of_the_Galaxy_Vol_3": {
+            "tmdbId": 447365,
+            "posterPath": "/mz7lPfNOLOWDKoz625tFgNcSPVi.jpg",
+            "backdropPath": "/eVIOEsB825sckdT84xkZxsQ0Q8k.jpg",
+            "rating": "7.9",
+            "year": 2023
+        },
         "/movies/Halloween": {
             "tmdbId": 948,
             "posterPath": "/55HuKPbQXMWT20RTYr0OrTfnDE5.jpg",
@@ -670,6 +813,13 @@
             "rating": "7.9",
             "year": 1995
         },
+        "/movies/Hellraiser": {
+            "tmdbId": 338947,
+            "posterPath": "/3Rm7EuUc7BNJja9P4m4hbOpNOyu.jpg",
+            "backdropPath": "/b9Ai4NrIU8sWolA2LeaeaDpUoRh.jpg",
+            "rating": "6.2",
+            "year": 2022
+        },
         "/movies/Highlander": {
             "tmdbId": 8009,
             "posterPath": "/6i46VuUWseqX8d4QAI9XldNzS5s.jpg",
@@ -691,12 +841,26 @@
             "rating": "7.9",
             "year": 2025
         },
+        "/movies/Im_Westen_nichts_Neues": {
+            "tmdbId": 49046,
+            "posterPath": "/yzn6vRTjTZZ9ySBPQojKtzWqHwX.jpg",
+            "backdropPath": "/pj9EXT9SlTJ1i8WgcKBIbuxEDl3.jpg",
+            "rating": "7.7",
+            "year": 2022
+        },
         "/movies/Independence_Day": {
             "tmdbId": 602,
             "posterPath": "/11JBDcDtvqh072jCYGjGE910WcK.jpg",
             "backdropPath": "/6qE9qBD5NmrOpMXP7nAGFVjYUIV.jpg",
             "rating": "6.9",
             "year": 1996
+        },
+        "/movies/Indiana_Jones_and_the_Dial_of_Destiny": {
+            "tmdbId": 335977,
+            "posterPath": "/gJrPOlwwTTWSPuFAVcY8CZasZ8w.jpg",
+            "backdropPath": "/cNodhBeBBjOmWqZIGN3DSvx5nkR.jpg",
+            "rating": "6.5",
+            "year": 2023
         },
         "/movies/Inside_Out": {
             "tmdbId": 150540,
@@ -753,6 +917,13 @@
             "backdropPath": "/wfUj0ezAZ4CJXsR2KMhdaqemJch.jpg",
             "rating": "5.9",
             "year": 1995
+        },
+        "/movies/JurassicWorldDominion": {
+            "tmdbId": 507086,
+            "posterPath": "/6BLMT9T4wRu5QlnqVeQUU5WApLj.jpg",
+            "backdropPath": "/ydmq0HLyl6v1kIgeq0fsOmB4brp.jpg",
+            "rating": "6.6",
+            "year": 2022
         },
         "/movies/Jurassic_World_Rebirth": {
             "tmdbId": 1234821,
@@ -1048,6 +1219,13 @@
             "rating": "7.8",
             "year": 2025
         },
+        "/movies/Prey": {
+            "tmdbId": 766507,
+            "posterPath": "/3spSYER1gUmhFzfFaDHaGxhAaLD.jpg",
+            "backdropPath": "/xEIdIrJkzGbfc5RfX2qzhkYl9dU.jpg",
+            "rating": "7.6",
+            "year": 2022
+        },
         "/movies/Project_Hail_Mary": {
             "tmdbId": 687163,
             "posterPath": "/jucD9FzLjVsFfBiFcSdoLa6rPOl.jpg",
@@ -1132,6 +1310,13 @@
             "rating": "7.8",
             "year": 1976
         },
+        "/movies/Samaritan": {
+            "tmdbId": 629176,
+            "posterPath": "/wqguiuVYAOk2UZyRaKp7dCpnkLT.jpg",
+            "backdropPath": "/hYZ4a0JvPETdfgJJ9ZzyFufq8KQ.jpg",
+            "rating": "6.6",
+            "year": 2022
+        },
         "/movies/Saw_X": {
             "tmdbId": 951491,
             "posterPath": "/u2nQ2PwHNHr5jVMIIdQ73XCA00m.jpg",
@@ -1145,6 +1330,13 @@
             "backdropPath": "/4w6nQYAY0eb7B0VVRDXilXcgAUV.jpg",
             "rating": "7.4",
             "year": 1996
+        },
+        "/movies/Scream_6": {
+            "tmdbId": 934433,
+            "posterPath": "/9JWyjVx1dLoDYs65O5mmlVbyGAN.jpg",
+            "backdropPath": "/qPc83g4FgZsofIJFMwjgKVDpRPu.jpg",
+            "rating": "6.9",
+            "year": 2023
         },
         "/movies/Scream_7": {
             "tmdbId": 1159559,
@@ -1181,6 +1373,13 @@
             "rating": "7.5",
             "year": 2004
         },
+        "/movies/Shazam_Fury_of_the_Gods": {
+            "tmdbId": 594767,
+            "posterPath": "/t2Wy2p0lLg6BjOk10pYhrIiYWrL.jpg",
+            "backdropPath": "/kwu59xNhJrYX6AJGDivLaRXLWWI.jpg",
+            "rating": "6.4",
+            "year": 2023
+        },
         "/movies/Singin_in_the_Rain": {
             "tmdbId": 872,
             "posterPath": "/9kSzUykCG1XCT1WJWEz5lEE6koz.jpg",
@@ -1201,6 +1400,13 @@
             "backdropPath": "/9OSOYN9IZou9biUzV8XEVe09smC.jpg",
             "rating": "7.6",
             "year": 2024
+        },
+        "/movies/Spider_Man_Across_the_Spider_Verse": {
+            "tmdbId": 569094,
+            "posterPath": "/hsGAxOqbH0UNpIJPMsVRA6dFf85.jpg",
+            "backdropPath": "/uYOC0OHNWpFGaVjPWxyxA4xULVS.jpg",
+            "rating": "8.3",
+            "year": 2023
         },
         "/movies/Spider_Man_Brand_New_Day": {
             "tmdbId": 969681,
@@ -1321,6 +1527,13 @@
             "rating": "6.9",
             "year": 2025
         },
+        "/movies/The_Flash_movie": {
+            "tmdbId": 298618,
+            "posterPath": "/gr5PiNwf71moV1NvKXB6E6Z53hM.jpg",
+            "backdropPath": "/yF1eOkaYvwiORauRCPWznV9xVvi.jpg",
+            "rating": "6.6",
+            "year": 2023
+        },
         "/movies/The_Fly": {
             "tmdbId": 9426,
             "posterPath": "/yNTIXb6irGZPmhHnIxdlhnbTD9D.jpg",
@@ -1341,6 +1554,13 @@
             "rating": "7.7",
             "year": 2025
         },
+        "/movies/The_Gray_Man": {
+            "tmdbId": 725201,
+            "posterPath": "/28qaUGkPKDPRlGwHVuy88cu8QgY.jpg",
+            "backdropPath": "/2u1YBNBlSwvBReyvI7i5z5ykQXP.jpg",
+            "rating": "6.9",
+            "year": 2022
+        },
         "/movies/The_Great_Dictator": {
             "tmdbId": 914,
             "posterPath": "/p7hACMcwj7lIK5VO20MQG4d0978.jpg",
@@ -1348,11 +1568,25 @@
             "rating": "8.3",
             "year": 1941
         },
+        "/movies/The_Guardians_of_the_Galaxy_Holiday_Special": {
+            "tmdbId": 774752,
+            "posterPath": "/rsAa8nGfFHEB4B2GVqPs2ZCUOex.jpg",
+            "backdropPath": "/wxyiz1mS4qRtHbJZr2ncYeOYS5F.jpg",
+            "rating": "7.1",
+            "year": 2022
+        },
         "/movies/The_Killer": {
             "tmdbId": 800158,
             "posterPath": "/qGdKveyiqPPa9cOwVyoWRBQ9GwC.jpg",
             "backdropPath": "/iEGbnDbKDQ2ueUi4ONyLgE4NBzI.jpg",
             "rating": "6.6",
+            "year": 2023
+        },
+        "/movies/The_Last_Kingdom_Seven_Kings_Must_Die": {
+            "tmdbId": 948713,
+            "posterPath": "/nuMQ5LQ8Vg7cfUeUE2eZSOgYmh4.jpg",
+            "backdropPath": "/xG1y0xwnQbpJOgAtsRgjwQH3NtS.jpg",
+            "rating": "7.2",
             "year": 2023
         },
         "/movies/The_Lord_of_the_Rings_The_War_of_the_Rohirrim": {
@@ -1466,6 +1700,13 @@
             "rating": "6.7",
             "year": 2025
         },
+        "/movies/The_Russia_House": {
+            "tmdbId": 10170,
+            "posterPath": "/yk7gUpPwaYn1BOqt1QavuiO0eFy.jpg",
+            "backdropPath": "/vPdb3zCAS4nxdRkc5S2hp1zh4pQ.jpg",
+            "rating": "6.1",
+            "year": 1990
+        },
         "/movies/The_Sixth_Sense": {
             "tmdbId": 745,
             "posterPath": "/prITVK0LHHrA1fUK2bP8HZyIcnW.jpg",
@@ -1507,6 +1748,13 @@
             "backdropPath": "/TDorvtN1O8ZzEQOo0aKTtMAHQZ.jpg",
             "rating": "8.3",
             "year": 2024
+        },
+        "/movies/The_Witcher_Nightmare_of_the_Wolf": {
+            "tmdbId": 666243,
+            "posterPath": "/rNznRIquEiHp0vzDaFrTESGrvyl.jpg",
+            "backdropPath": "/orGlr1vHTgbDkGJPwuBjd8ncVjQ.jpg",
+            "rating": "7.4",
+            "year": 2021
         },
         "/movies/The_Witcher_Sirens_of_the_Deep": {
             "tmdbId": 1203329,
@@ -1641,6 +1889,13 @@
             "rating": "7.3",
             "year": 2025
         },
+        "/movies/Werewolf_by_Night": {
+            "tmdbId": 894205,
+            "posterPath": "/rJRzEGUnar08rnxIh1iN8t9QS0L.jpg",
+            "backdropPath": "/6s29HMvjI8uodG01xZuHpfuIplW.jpg",
+            "rating": "7.0",
+            "year": 2022
+        },
         "/movies/Wolfs": {
             "tmdbId": 877817,
             "posterPath": "/iiGGMosE5LxP9kFEZLCVF1wnYgm.jpg",
@@ -1676,6 +1931,13 @@
             "rating": "6.3",
             "year": 2026
         },
+        "/series/1883": {
+            "tmdbId": 118357,
+            "posterPath": "/z7FBRbYH1s89IsXgBhjaxp8hiRO.jpg",
+            "backdropPath": "/uQUHCqxHsG9blvtCoL7vluMG9Jp.jpg",
+            "rating": "8.3",
+            "year": 2021
+        },
         "/series/1899": {
             "tmdbId": 90669,
             "posterPath": "/4XCITizI20aXGlANonhs50sibU0.jpg",
@@ -1696,6 +1958,34 @@
             "backdropPath": "/ciizJ9Okzt9tBBGK7Q3T14LFT2j.jpg",
             "rating": "7.5",
             "year": 2024
+        },
+        "/series/50_States_of_Fright": {
+            "tmdbId": 94251,
+            "posterPath": "/yXEfD9srpk7Yosw8AWtD27uSFg6.jpg",
+            "backdropPath": "/raHusDB0CEWolsLQP72NuG9LfqU.jpg",
+            "rating": "7.1",
+            "year": 2020
+        },
+        "/series/9_1_1_Lone_Star": {
+            "tmdbId": 89393,
+            "posterPath": "/1AHMHnv0Pb5xEqtEY2AVq5uUQOA.jpg",
+            "backdropPath": "/bBziqQXj6ELvVCpPfxGM9OWJpWa.jpg",
+            "rating": "8.0",
+            "year": 2020
+        },
+        "/series/A_Christmas_Carol": {
+            "tmdbId": 321777,
+            "posterPath": "/nkLjHsEjtOMJ5Mf3XkomiBzH3tM.jpg",
+            "backdropPath": "/cDAGqOA5QAHHY8FfUFDTnnQd84W.jpg",
+            "rating": "7.2",
+            "year": 2019
+        },
+        "/series/A_Discovery_of_Witches": {
+            "tmdbId": 77236,
+            "posterPath": "/bdkZ4J2umBY8CIA4kCRQMOBC4fB.jpg",
+            "backdropPath": "/mZOw5cBXPDfSv1T8IFWsWi8Wktp.jpg",
+            "rating": "7.8",
+            "year": 2018
         },
         "/series/A_Gentleman_in_Moscow": {
             "tmdbId": 208942,
@@ -1746,12 +2036,40 @@
             "rating": "7.4",
             "year": 2023
         },
+        "/series/Alias_Grace": {
+            "tmdbId": 72615,
+            "posterPath": "/pmfwt4dJCCiQDuGlwViYzzH3hgC.jpg",
+            "backdropPath": "/870FbfjWlt98dcSarTbYH0X0tje.jpg",
+            "rating": "7.2",
+            "year": 2017
+        },
+        "/series/Alice_in_Borderland": {
+            "tmdbId": 110316,
+            "posterPath": "/kspOPkd2ldIi8GhddcxZbmFQugB.jpg",
+            "backdropPath": "/khNHY0NaPtPHknaLIhBOS0IUCI6.jpg",
+            "rating": "8.1",
+            "year": 2020
+        },
         "/series/Alien_Earth": {
             "tmdbId": 157239,
             "posterPath": "/elQ2kta4RH7WU23aIBGF9568jGj.jpg",
             "backdropPath": "/sVxit4vKQZnrHejeQupBYadP22g.jpg",
             "rating": "7.3",
             "year": 2025
+        },
+        "/series/All_of_Us_Are_Dead": {
+            "tmdbId": 99966,
+            "posterPath": "/7PIItwy2Eby1z7jruewAeMH9NaL.jpg",
+            "backdropPath": "/jZAtLKNZbQZZLm9OLcY9rdZZV5F.jpg",
+            "rating": "8.3",
+            "year": 2022
+        },
+        "/series/American_Horror_Stories": {
+            "tmdbId": 113036,
+            "posterPath": "/Jl3r8dsAAbg8rPipUR16Apjvit.jpg",
+            "backdropPath": "/r2ogqivZ9dwpU4ya7EKHA9kMcrL.jpg",
+            "rating": "7.7",
+            "year": 2021
         },
         "/series/American_Primeval": {
             "tmdbId": 215866,
@@ -1760,6 +2078,20 @@
             "rating": "7.7",
             "year": 2025
         },
+        "/series/American_Rust": {
+            "tmdbId": 91746,
+            "posterPath": "/jBu0rc33YQ7hudge5jP0Jxcd9Cx.jpg",
+            "backdropPath": "/uf5dK0VcUvpmv3uR1fTisURGzYW.jpg",
+            "rating": "6.9",
+            "year": 2021
+        },
+        "/series/And_Just_Like_That": {
+            "tmdbId": 116450,
+            "posterPath": "/oauewqi33LCp7kql1jigXIKFaYh.jpg",
+            "backdropPath": "/sHvTsXSWxuW7hoXAqWM4lBLJI50.jpg",
+            "rating": "7.2",
+            "year": 2021
+        },
         "/series/Andor": {
             "tmdbId": 83867,
             "posterPath": "/jzL9WLPi4GLg4ricmVuiWYkjbTb.jpg",
@@ -1767,12 +2099,33 @@
             "rating": "8.3",
             "year": 2022
         },
+        "/series/Arcane": {
+            "tmdbId": 94605,
+            "posterPath": "/hg6Tuh6LZuby6tSdRwsvRAZAJvm.jpg",
+            "backdropPath": "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
+            "rating": "8.7",
+            "year": 2021
+        },
+        "/series/Are_You_Afraid_of_the_Dark": {
+            "tmdbId": 93693,
+            "posterPath": "/mhI4739f6ZtbozsaBqqc9tsGQ4G.jpg",
+            "backdropPath": "/2s6eEUCzGhRl0yef4VGcHNKpKvy.jpg",
+            "rating": "7.6",
+            "year": 2019
+        },
         "/series/Arnold": {
             "tmdbId": 226135,
             "posterPath": "/ddo2GWqVG470iSSBAhB7wH8diZ9.jpg",
             "backdropPath": "/A5ITI2kmvcMpQYEPpToTSdtWZzX.jpg",
             "rating": "7.9",
             "year": 2023
+        },
+        "/series/Around_the_World_in_80_Days": {
+            "tmdbId": 96228,
+            "posterPath": "/5Oxps9b4Px4rcYitNDYfzS8oQCl.jpg",
+            "backdropPath": "/564OR6l4bbg4ITAqlcQVNR2S1iu.jpg",
+            "rating": "7.3",
+            "year": 2021
         },
         "/series/Avatar_Seven_Havens": {
             "tmdbId": 284833,
@@ -1788,6 +2141,13 @@
             "rating": "7.8",
             "year": 2024
         },
+        "/series/Away": {
+            "tmdbId": 89233,
+            "posterPath": "/iAXB9V43f3MwF6OULi9HptnDl5B.jpg",
+            "backdropPath": "/vn0QIrNW5suBiF8BXnbp1r27guN.jpg",
+            "rating": "6.5",
+            "year": 2020
+        },
         "/series/BEEF": {
             "tmdbId": 154385,
             "posterPath": "/w3WxgpRRmwM3cJ3huzEgz8rBXkr.jpg",
@@ -1801,6 +2161,13 @@
             "backdropPath": "/3nUjKl9H9sbZN93Av0vvdIOLP51.jpg",
             "rating": "7.5",
             "year": 2022
+        },
+        "/series/Barbaren": {
+            "tmdbId": 93785,
+            "posterPath": "/yklkGMFWQS54Ce52JosFkkNoe5P.jpg",
+            "backdropPath": "/iU955nBcsc5Zr5e31eWU2xKVqHk.jpg",
+            "rating": "7.3",
+            "year": 2020
         },
         "/series/Bass_X_Machina": {
             "tmdbId": 314271,
@@ -1843,12 +2210,26 @@
             "rating": "7.5",
             "year": 2023
         },
+        "/series/Big_Little_Lies": {
+            "tmdbId": 66292,
+            "posterPath": "/tZToG4klvEczhQOfehELSbAgq51.jpg",
+            "backdropPath": "/xJB31sauPSLfxmBU4WEDAf35s2M.jpg",
+            "rating": "7.9",
+            "year": 2017
+        },
         "/series/Black_Bird": {
             "tmdbId": 155537,
             "posterPath": "/zHBDAYvUtKVpkf8zZKtDJmfrRjF.jpg",
             "backdropPath": "/2UjjudTqMacYMFkQ2CvHWndrXZ7.jpg",
             "rating": "8.1",
             "year": 2022
+        },
+        "/series/Black_Narcissus": {
+            "tmdbId": 110344,
+            "posterPath": "/81U9tGhWnzmXkEzISZLX7ZhiihB.jpg",
+            "backdropPath": "/eHibmWwHC10Z9bA2o1GTDc87ikP.jpg",
+            "rating": "6.6",
+            "year": 2020
         },
         "/series/Black_Rabbit": {
             "tmdbId": 249039,
@@ -1870,6 +2251,13 @@
             "backdropPath": "/iUkbgosqGyZNybJNGuCSp8KUE3s.jpg",
             "year": 2026
         },
+        "/series/Blood_of_Zeus": {
+            "tmdbId": 111111,
+            "posterPath": "/jScNjqbgqQ8wsXKkcTpwFauxEUG.jpg",
+            "backdropPath": "/5Oj9YrVNadPGMyMOCt9SDfeF3Je.jpg",
+            "rating": "7.8",
+            "year": 2020
+        },
         "/series/Bloodaxe": {
             "tmdbId": 285887,
             "posterPath": "/wSY8t6D5DDqoHQcFXiRIZ4OJgVS.jpg",
@@ -1883,12 +2271,33 @@
             "rating": "8.5",
             "year": 2023
         },
+        "/series/Bodyguard": {
+            "tmdbId": 80307,
+            "posterPath": "/Ai7wOErWiWz61ufYL77wtTu10NG.jpg",
+            "backdropPath": "/tvYf5SOIgAumuVoYn2eYKlotAbf.jpg",
+            "rating": "7.8",
+            "year": 2018
+        },
         "/series/Boy_Swallows_Universe": {
             "tmdbId": 209332,
             "posterPath": "/qxhO5NJ9TYjSHpGeQ4sE3KYE7m3.jpg",
             "backdropPath": "/v0cVF5nO5FvcF5oLyQX5ayYpypu.jpg",
             "rating": "7.4",
             "year": 2024
+        },
+        "/series/Brave_New_World": {
+            "tmdbId": 93289,
+            "posterPath": "/fhyxRUvTp2FLUoIL71bM8zoLpoT.jpg",
+            "backdropPath": "/imJuFvz6WJZS9vBywm0vPYYL42K.jpg",
+            "rating": "6.6",
+            "year": 2020
+        },
+        "/series/Britannia": {
+            "tmdbId": 70484,
+            "posterPath": "/sNIgpR0jycLulXC8bpk7NmBLz4R.jpg",
+            "backdropPath": "/dQLpDcHFMbVV33cRxJcnrCKsuWt.jpg",
+            "rating": "6.8",
+            "year": 2018
         },
         "/series/Brothers": {
             "tmdbId": 250203,
@@ -1925,12 +2334,26 @@
             "rating": "7.4",
             "year": 2022
         },
+        "/series/Chapelwaite": {
+            "tmdbId": 126118,
+            "posterPath": "/ploUh8a6MWYnxzNCsmQ8Frs9yC.jpg",
+            "backdropPath": "/dmtSihY7QXLbiBw1ryq47Z7tPhi.jpg",
+            "rating": "7.3",
+            "year": 2021
+        },
         "/series/Chief_of_War": {
             "tmdbId": 196890,
             "posterPath": "/DiYjojO8V0DZAwJoP78zZ9DYqn.jpg",
             "backdropPath": "/vrHVPvmWcQulqma05pAZdkWFbHV.jpg",
             "rating": "7.4",
             "year": 2025
+        },
+        "/series/Chucky": {
+            "tmdbId": 90462,
+            "posterPath": "/kfeyfkyECfZPAcMSRNpZBPEhLWx.jpg",
+            "backdropPath": "/xO9K1QibVYzW3nrQypB0LOSahzp.jpg",
+            "rating": "7.8",
+            "year": 2021
         },
         "/series/Citadel": {
             "tmdbId": 114922,
@@ -1953,6 +2376,27 @@
             "rating": "6.6",
             "year": 2024
         },
+        "/series/City_of_God_The_Fight_Rages_On": {
+            "tmdbId": 223397,
+            "posterPath": "/a3IBl71qecb7XVvkgkq9bZZDUZV.jpg",
+            "backdropPath": "/KvlbwzWi5ldhfPFRzOZy67rsKz.jpg",
+            "rating": "7.6",
+            "year": 2024
+        },
+        "/series/Clarice": {
+            "tmdbId": 103302,
+            "posterPath": "/lT21Ykh3B6vdji6Z66EmHw6L2jL.jpg",
+            "backdropPath": "/eSVvx8xys2NuFhl8fevXt41wX7v.jpg",
+            "rating": "6.8",
+            "year": 2021
+        },
+        "/series/Clark": {
+            "tmdbId": 157008,
+            "posterPath": "/q75ujT9cpX2neaOkjtQd2b9YBtv.jpg",
+            "backdropPath": "/cy7ZegGR17vTBnnC6qKiAjerYTJ.jpg",
+            "rating": "6.9",
+            "year": 2022
+        },
         "/series/Common_Side_Effects": {
             "tmdbId": 228878,
             "posterPath": "/s42PAPE7p08C7JIUUEU4wTNstwm.jpg",
@@ -1974,6 +2418,20 @@
             "rating": "7.2",
             "year": 2025
         },
+        "/series/Cowboy_Bebop": {
+            "tmdbId": 84469,
+            "posterPath": "/xoFpUXqk3GxHGePnede4rosAV5M.jpg",
+            "backdropPath": "/wernajs9jeOvMabzqyN0G9eEo6P.jpg",
+            "rating": "6.5",
+            "year": 2021
+        },
+        "/series/Coyote": {
+            "tmdbId": 90702,
+            "posterPath": "/ldSSMIz9vztJkYJ64uFK25HBP89.jpg",
+            "backdropPath": "/sAQff9on7nbF9XEf1vve8ypGavR.jpg",
+            "rating": "7.7",
+            "year": 2021
+        },
         "/series/Creature_Commandos": {
             "tmdbId": 219543,
             "posterPath": "/1AotQ4bTKt1r8yvwri60eziq3of.jpg",
@@ -1981,11 +2439,32 @@
             "rating": "7.8",
             "year": 2024
         },
+        "/series/Creepshow": {
+            "tmdbId": 86686,
+            "posterPath": "/zQMid8K7T7Lw3PoFiVw8pIouwn2.jpg",
+            "backdropPath": "/snfoAKeCQc2MLsLtrybiWuPUjOM.jpg",
+            "rating": "7.4",
+            "year": 2019
+        },
         "/series/Criminal": {
             "tmdbId": 243214,
             "posterPath": "/qsS3xGLmNAlElDNs2B89QABCgMx.jpg",
             "backdropPath": "/cRrkgywOQU3q09ONVq8BkHHqeuu.jpg",
             "year": 2027
+        },
+        "/series/Criminal_UK": {
+            "tmdbId": 92926,
+            "posterPath": "/lJqBWbpWJOibg0Ipty2Vsmw8SkX.jpg",
+            "backdropPath": "/lgst1VbGmWaTogBgJakVZyOAyki.jpg",
+            "rating": "7.2",
+            "year": 2019
+        },
+        "/series/Cruel_Summer": {
+            "tmdbId": 98201,
+            "posterPath": "/gBiPgUrBSEH3Cs5uZvHhxOxOhoq.jpg",
+            "backdropPath": "/k4bE2C5qvnqafgi2cNx6yAoNtff.jpg",
+            "rating": "7.4",
+            "year": 2021
         },
         "/series/Crystal_Lake": {
             "tmdbId": 213562,
@@ -1994,6 +2473,13 @@
             "rating": "8.5",
             "year": 2026
         },
+        "/series/Cursed": {
+            "tmdbId": 83125,
+            "posterPath": "/borzaa1s3tzqWAYEyj5aGdVcgNn.jpg",
+            "backdropPath": "/jIZTOHGp5jUlzOh7Uaculusrpkc.jpg",
+            "rating": "7.1",
+            "year": 2020
+        },
         "/series/Cyberpunk_Edgerunners": {
             "tmdbId": 105248,
             "posterPath": "/sNN1i1tflYkL32FtNXT4t9OlYZa.jpg",
@@ -2001,12 +2487,26 @@
             "rating": "8.5",
             "year": 2022
         },
+        "/series/DOTA_Dragons_Blood": {
+            "tmdbId": 118956,
+            "posterPath": "/5WNXorRHIl0il0HPjIFJti9cbyD.jpg",
+            "backdropPath": "/wsYqM5sRdWglejqm8MugRDRp7D.jpg",
+            "rating": "7.7",
+            "year": 2021
+        },
         "/series/Daredevil_Born_Again": {
             "tmdbId": 202555,
             "posterPath": "/8OS0LOOZfHNp5QkerhGrZWzDYgT.jpg",
             "backdropPath": "/qrTAc0ZtQ859Qu5O8cixJzNJpQs.jpg",
             "rating": "8.2",
             "year": 2025
+        },
+        "/series/Dark": {
+            "tmdbId": 70523,
+            "posterPath": "/ikhUNN25WVfMN2uvoJLLKYXp8jE.jpg",
+            "backdropPath": "/3jDXL4Xvj3AzDOF6UH1xeyHW8MH.jpg",
+            "rating": "8.4",
+            "year": 2017
         },
         "/series/Dark_Matter_2024": {
             "tmdbId": 196322,
@@ -2022,12 +2522,47 @@
             "rating": "7.6",
             "year": 2024
         },
+        "/series/Dead_Pixels": {
+            "tmdbId": 88028,
+            "posterPath": "/hCcsTUNzZhzteb7lX5YydMo0p0R.jpg",
+            "backdropPath": "/8HPHGHm6kahoxu4rnNfmzmmaEpJ.jpg",
+            "rating": "6.7",
+            "year": 2019
+        },
+        "/series/Dealer": {
+            "tmdbId": 118241,
+            "posterPath": "/dQstisZnYgpZc8FhpnpxH3Xs1KZ.jpg",
+            "backdropPath": "/tQiOR2ZjPbM4kp0B8lXjPMRGLDn.jpg",
+            "rating": "6.6",
+            "year": 2021
+        },
+        "/series/Debris": {
+            "tmdbId": 106159,
+            "posterPath": "/nOMVIQMeBo2V4dXSCduVeUJRTt0.jpg",
+            "backdropPath": "/yQLk5oVP5usR6R1RBBExrcUYdr7.jpg",
+            "rating": "7.0",
+            "year": 2021
+        },
+        "/series/Defending_Jacob": {
+            "tmdbId": 87784,
+            "posterPath": "/tByhhte885lZqyA6wJZ3ehj0nHi.jpg",
+            "backdropPath": "/jd6Lr6Hy55AhbrfQkLnNrFplUUI.jpg",
+            "rating": "8.2",
+            "year": 2020
+        },
         "/series/Dept_Q": {
             "tmdbId": 245703,
             "posterPath": "/jyqEWkBA3bm9YdDwhsM3DbDylfD.jpg",
             "backdropPath": "/wIoxMHbyUJnx5Fm9tI26hIYGI1D.jpg",
             "rating": "7.9",
             "year": 2025
+        },
+        "/series/Dexter_New_Blood": {
+            "tmdbId": 131927,
+            "posterPath": "/foOh9oqZLujwfFRKNAgnLYBUOZp.jpg",
+            "backdropPath": "/e6v08948EZVvLrx0sWpmglguY9e.jpg",
+            "rating": "7.9",
+            "year": 2021
         },
         "/series/Dexter_Original_Sin": {
             "tmdbId": 219937,
@@ -2043,12 +2578,33 @@
             "rating": "8.5",
             "year": 2025
         },
+        "/series/Diabolical": {
+            "tmdbId": 152483,
+            "posterPath": "/dNHKuFHKbE82bZHYnxJOiCdYaNc.jpg",
+            "backdropPath": "/7bsHAsS1RDtslictkApeb7cedLL.jpg",
+            "rating": "7.1",
+            "year": 2022
+        },
+        "/series/Die_Hart": {
+            "tmdbId": 99072,
+            "posterPath": "/cL20uZFhaDAwRweJ5baq9B1sv5s.jpg",
+            "backdropPath": "/csqNIgzSI8KNn3G3lPgJ8H05iuv.jpg",
+            "rating": "6.1",
+            "year": 2020
+        },
         "/series/Disclaimer": {
             "tmdbId": 147050,
             "posterPath": "/ijOkqGqla3JutgPnp3GndSiLs9J.jpg",
             "backdropPath": "/nNlgQ8JjjDgh1vfRUrbCx1C5eLh.jpg",
             "rating": "7.5",
             "year": 2024
+        },
+        "/series/Dix_pour_cent": {
+            "tmdbId": 64165,
+            "posterPath": "/k1pB2EowdJ89qfRVpiAXWNkTxbN.jpg",
+            "backdropPath": "/4ayDNIWRbb90n6JrWUEyNtYhBCp.jpg",
+            "rating": "7.7",
+            "year": 2015
         },
         "/series/Dope_Thief": {
             "tmdbId": 209876,
@@ -2063,6 +2619,13 @@
             "backdropPath": "/mpJW8a4hhcwkAmoGXUkq7TL6jIT.jpg",
             "rating": "7.1",
             "year": 2023
+        },
+        "/series/Dracula_2020": {
+            "tmdbId": 86850,
+            "posterPath": "/8ZOK1WRXm9wc2H46TQ8yA7Q7dlt.jpg",
+            "backdropPath": "/18dPTRoBTr8SgzZoCz3fN2gOBl9.jpg",
+            "rating": "7.0",
+            "year": 2020
         },
         "/series/Dream_Productions": {
             "tmdbId": 255868,
@@ -2120,6 +2683,20 @@
             "rating": "7.4",
             "year": 2025
         },
+        "/series/El_inocente": {
+            "tmdbId": 119988,
+            "posterPath": "/iON8U5oM3rezP37lBsfq68JpjfX.jpg",
+            "backdropPath": "/gB9l7epUG4lZKe68bTdL6u6eZCK.jpg",
+            "rating": "7.6",
+            "year": 2021
+        },
+        "/series/Emily_in_Paris": {
+            "tmdbId": 82596,
+            "posterPath": "/n76YSHq4BZNNebhKcjye7sWZRzf.jpg",
+            "backdropPath": "/vbTP5LeRwRvZVrOExhPQ9WFjHZI.jpg",
+            "rating": "7.5",
+            "year": 2020
+        },
         "/series/Eric": {
             "tmdbId": 217667,
             "posterPath": "/AqXuCCZ6tQnCNuFdJbut8pjyNhI.jpg",
@@ -2132,6 +2709,13 @@
             "posterPath": "/yJz0VPfztciUt8cYulEOnk7wQhs.jpg",
             "backdropPath": "/aJN0VtMbtYndK0M0XoaoKBoAzPu.jpg",
             "rating": "8.3",
+            "year": 2019
+        },
+        "/series/Evil": {
+            "tmdbId": 86848,
+            "posterPath": "/j1C4Hg5lH33My8BFuRTQb5oBBOd.jpg",
+            "backdropPath": "/go7kXy8LQ6VL4vecYsmo3EcIb58.jpg",
+            "rating": "7.8",
             "year": 2019
         },
         "/series/Eyes_of_Wakanda": {
@@ -2148,6 +2732,13 @@
             "rating": "8.1",
             "year": 2024
         },
+        "/series/Fantasy_Island": {
+            "tmdbId": 125116,
+            "posterPath": "/ed44AjGMbq1z22yhlwBWlse44Z8.jpg",
+            "backdropPath": "/fRwC1fjN1rp1Cw5iE4ObPEpoZWh.jpg",
+            "rating": "5.9",
+            "year": 2021
+        },
         "/series/Faraway_Downs": {
             "tmdbId": 204999,
             "posterPath": "/jVwUS5rMfhDc8YPEJwPEKOXz3DC.jpg",
@@ -2155,11 +2746,39 @@
             "rating": "6.9",
             "year": 2023
         },
+        "/series/Fate_The_Winx_Saga": {
+            "tmdbId": 97175,
+            "posterPath": "/nP8BQSlBtUTL8OvLwRKj6rtL917.jpg",
+            "backdropPath": "/1DmAeDIAN6nvVpgTqiurDPUwuj7.jpg",
+            "rating": "7.9",
+            "year": 2021
+        },
+        "/series/Fleabag": {
+            "tmdbId": 67070,
+            "posterPath": "/qkk7jlUm25pcRecvMLD2IPWg8Ec.jpg",
+            "backdropPath": "/hXdQ4MWsEOX6qg6VydKrLb3YJ4g.jpg",
+            "rating": "8.3",
+            "year": 2016
+        },
+        "/series/Foundation": {
+            "tmdbId": 93740,
+            "posterPath": "/b68nx8h5Lag2j0TSUkg6Xg6F7l8.jpg",
+            "backdropPath": "/vmNj8bthBAofXgsaY6yP4bCvXko.jpg",
+            "rating": "7.7",
+            "year": 2021
+        },
         "/series/Frisco_King": {
             "tmdbId": 296244,
             "posterPath": "/mvRoY83EjWRaYHHfbeCNViNbWmU.jpg",
             "backdropPath": "/4rBugdmBu7ZgrWnh5Gp5qgwvdQ.jpg",
             "year": 2026
+        },
+        "/series/From": {
+            "tmdbId": 124364,
+            "posterPath": "/dFJ8exnjJoEfTlHoR58L4OlTSEu.jpg",
+            "backdropPath": "/cz4Z3YhTBi8spM4RqF00cfhH8eX.jpg",
+            "rating": "8.5",
+            "year": 2022
         },
         "/series/Fubar": {
             "tmdbId": 221300,
@@ -2168,12 +2787,26 @@
             "rating": "6.6",
             "year": 2023
         },
+        "/series/Gangs_of_London": {
+            "tmdbId": 85021,
+            "posterPath": "/nDRYyMeNqgwFQkBdZFub6kNldB.jpg",
+            "backdropPath": "/9aJ6KwLASA38WzdMRVjk7ILpuTv.jpg",
+            "rating": "7.8",
+            "year": 2020
+        },
         "/series/Gen_V": {
             "tmdbId": 205715,
             "posterPath": "/3GwfVhGcXMqv87cr1S8OAzSSiUl.jpg",
             "backdropPath": "/pjsm39H2y4VMMYJHEjULzsKOcr2.jpg",
             "rating": "7.6",
             "year": 2023
+        },
+        "/series/Genius": {
+            "tmdbId": 70128,
+            "posterPath": "/rhKw4AzgAukImTjgS9u1TD10x1.jpg",
+            "backdropPath": "/rzijyomlauJbIEhgWLUfrEINJx0.jpg",
+            "rating": "7.5",
+            "year": 2017
         },
         "/series/Going_Postal": {
             "tmdbId": 7171,
@@ -2203,6 +2836,13 @@
             "rating": "7.4",
             "year": 2022
         },
+        "/series/Halo": {
+            "tmdbId": 52814,
+            "posterPath": "/v8VRjJ95XZylRfzRSQ93Y9Buups.jpg",
+            "backdropPath": "/flFggscMhUyA9p7P8SbFyn6HPN1.jpg",
+            "rating": "8.2",
+            "year": 2022
+        },
         "/series/Harry_Potter": {
             "tmdbId": 224377,
             "posterPath": "/lKvPhl9vrsRhBPLI5MukuXDpWbt.jpg",
@@ -2216,6 +2856,41 @@
             "rating": "8.2",
             "year": 2025
         },
+        "/series/Hawkeye": {
+            "tmdbId": 88329,
+            "posterPath": "/hniUUxofvpNdqThmPpVbLXVlff.jpg",
+            "backdropPath": "/uHESULlKh7VSc0MRcqfyIf9Alk4.jpg",
+            "rating": "7.8",
+            "year": 2021
+        },
+        "/series/Heels": {
+            "tmdbId": 92553,
+            "posterPath": "/5sqWCkMTOnwuG8NYLbIltvMb6zF.jpg",
+            "backdropPath": "/cyivBd5idW9rOgbeIVuLyf5yW3E.jpg",
+            "rating": "7.4",
+            "year": 2021
+        },
+        "/series/Hellbound": {
+            "tmdbId": 106651,
+            "posterPath": "/f4uL4xCF7VMwxxiFcLX5EIIdgFx.jpg",
+            "backdropPath": "/ikN8ABD9pXHuW4JFqTEHr3ae8rd.jpg",
+            "rating": "7.3",
+            "year": 2021
+        },
+        "/series/Helstrom": {
+            "tmdbId": 88987,
+            "posterPath": "/ecpvgPcpM8DIaA5vZxmF4r8Wmmx.jpg",
+            "backdropPath": "/qCReQONjNVaW4QFN2V5vCOzPvex.jpg",
+            "rating": "6.7",
+            "year": 2020
+        },
+        "/series/Hemlock_Grove": {
+            "tmdbId": 42295,
+            "posterPath": "/4naXCUxy2FiUQPefMK1bo18htrT.jpg",
+            "backdropPath": "/nGFTegLPFXH2RzqNALTTh2I1fst.jpg",
+            "rating": "7.1",
+            "year": 2013
+        },
         "/series/High_Potential": {
             "tmdbId": 226637,
             "posterPath": "/fbs5EbOMshstIJ7a6fbfEI7nTeh.jpg",
@@ -2223,12 +2898,26 @@
             "rating": "8.2",
             "year": 2024
         },
+        "/series/Hightown": {
+            "tmdbId": 86588,
+            "posterPath": "/8jKJeaBcEjvAr0i370SsJ930OqD.jpg",
+            "backdropPath": "/ztVsNaFGpStklljabuaPBdHpEii.jpg",
+            "rating": "6.8",
+            "year": 2020
+        },
         "/series/Hijack": {
             "tmdbId": 198102,
             "posterPath": "/iT8R8EySVWh3POHNqMW7Mw41mGC.jpg",
             "backdropPath": "/cz5SV0LhuchDYkP96BVOm94gNJf.jpg",
             "rating": "7.5",
             "year": 2023
+        },
+        "/series/His_Dark_Materials": {
+            "tmdbId": 68507,
+            "posterPath": "/dhuMDI9VV8BBy7cFdgdhLXZttuU.jpg",
+            "backdropPath": "/t8KjRqfOqNx14cHLwARjR08bjeb.jpg",
+            "rating": "7.8",
+            "year": 2019
         },
         "/series/His_and_Hers": {
             "tmdbId": 259731,
@@ -2257,6 +2946,13 @@
             "rating": "8.4",
             "year": 2022
         },
+        "/series/Hunters": {
+            "tmdbId": 79622,
+            "posterPath": "/xuGQmUUeYc2RmC3YeTpB9ZB0fSV.jpg",
+            "backdropPath": "/62tR6mRXoC2RuOIWevrhw7FWlXn.jpg",
+            "rating": "7.1",
+            "year": 2020
+        },
         "/series/I_Am_Groot": {
             "tmdbId": 232125,
             "posterPath": "/5WJeja0pC24zvkg1NjBufyEITVE.jpg",
@@ -2277,6 +2973,34 @@
             "backdropPath": "/wWleS7DxsoGCkOPisNf8OZ2udiD.jpg",
             "rating": "7.5",
             "year": 2025
+        },
+        "/series/Intergalactic": {
+            "tmdbId": 119826,
+            "posterPath": "/5ikLLn0Fh2x0e2vvqKmOjo1gm1u.jpg",
+            "backdropPath": "/wumhVhpgwJHDxdSOHe8ahrmKBYU.jpg",
+            "rating": "4.7",
+            "year": 2021
+        },
+        "/series/Into_the_Dark": {
+            "tmdbId": 335646,
+            "posterPath": "/voO0HXe98Dzf4RVPdRa9HfoZGAM.jpg",
+            "backdropPath": "/4bJgXqAcGNkFDFAxwuOMnhzSVam.jpg",
+            "rating": "5.9",
+            "year": 2018
+        },
+        "/series/Invasion": {
+            "tmdbId": 127235,
+            "posterPath": "/An0F5G8NhOXdYxBpRWeW0NWpF0U.jpg",
+            "backdropPath": "/jmmalvgvSNlkQflusiU9l3bvXwg.jpg",
+            "rating": "7.0",
+            "year": 2021
+        },
+        "/series/Invincible": {
+            "tmdbId": 95557,
+            "posterPath": "/ucqjLgnoA5n7GAXBCju6l0RwRcr.jpg",
+            "backdropPath": "/AuFp7bBaDT5uxecWcznDREL8SsX.jpg",
+            "rating": "8.6",
+            "year": 2021
         },
         "/series/Ironheart": {
             "tmdbId": 114471,
@@ -2299,6 +3023,13 @@
             "rating": "7.3",
             "year": 2026
         },
+        "/series/Jupiters_Legacy": {
+            "tmdbId": 93484,
+            "posterPath": "/awurWnm3eqibYSjSHsVATyyB6gu.jpg",
+            "backdropPath": "/tZgtSfbeKxrBBdHhsdjGNVvMMiz.jpg",
+            "rating": "6.9",
+            "year": 2021
+        },
         "/series/Jurassic_World_Chaos_Theory": {
             "tmdbId": 237512,
             "posterPath": "/psbv6opK9pEpXVtX6uzuUUKXDmc.jpg",
@@ -2312,6 +3043,13 @@
             "backdropPath": "/twc2YYBXTjdv52TShVumB1voT3Q.jpg",
             "rating": "7.0",
             "year": 2026
+        },
+        "/series/Kin": {
+            "tmdbId": 112693,
+            "posterPath": "/jRhPuLFMWwj0amb1N2YYbPwQ9BU.jpg",
+            "backdropPath": "/lJtpbQRKpSdPenRHo3JsowNZx9n.jpg",
+            "rating": "7.6",
+            "year": 2021
         },
         "/series/King_and_Conqueror": {
             "tmdbId": 240558,
@@ -2333,6 +3071,27 @@
             "backdropPath": "/d9rVKhKKBDNykNFQZHZFl6yhenU.jpg",
             "rating": "7.0",
             "year": 2024
+        },
+        "/series/La_Brea": {
+            "tmdbId": 128839,
+            "posterPath": "/pJuJyibPkfXF3zH96pjA3KSCjSO.jpg",
+            "backdropPath": "/3hBVBmBNy2U2saalswkm3kpl9cX.jpg",
+            "rating": "7.4",
+            "year": 2021
+        },
+        "/series/La_Casa_de_Papel": {
+            "tmdbId": 71446,
+            "posterPath": "/afXYQD6FHkLKz7ESYgh2MjrI1DE.jpg",
+            "backdropPath": "/xGexTKCJDkl12dTW4YCBDXWb1AD.jpg",
+            "rating": "8.2",
+            "year": 2017
+        },
+        "/series/La_Revolution": {
+            "tmdbId": 99807,
+            "posterPath": "/hZrA9nDoOkwI6ggDSFVRxYo5qpO.jpg",
+            "backdropPath": "/lpRROknTUlvJ8gPgmRUlIoOVCdA.jpg",
+            "rating": "6.7",
+            "year": 2020
         },
         "/series/Landman": {
             "tmdbId": 157741,
@@ -2362,12 +3121,40 @@
             "rating": "7.0",
             "year": 2023
         },
+        "/series/Leverage_Redemption": {
+            "tmdbId": 106502,
+            "posterPath": "/9JNiGWk2pD7xluCPQgF3Dm2IJzA.jpg",
+            "backdropPath": "/eW4hXSkTfPJImqWl1YyecbAM5d2.jpg",
+            "rating": "7.1",
+            "year": 2021
+        },
+        "/series/Liseys_Story": {
+            "tmdbId": 95839,
+            "posterPath": "/8OFDX67ks40yrmIsFb67sYcmoPo.jpg",
+            "backdropPath": "/rNncamFeVg7W0d9WzXNxGvkIeSz.jpg",
+            "rating": "6.0",
+            "year": 2021
+        },
         "/series/Little_Fires_Everywhere": {
             "tmdbId": 90257,
             "posterPath": "/fAJct7cyCJxQpZcZlTC1eSp8pU.jpg",
             "backdropPath": "/tjPVwNdFqNrbclaXdZYeCpPD2Xi.jpg",
             "rating": "7.5",
             "year": 2020
+        },
+        "/series/Locke_and_Key": {
+            "tmdbId": 86423,
+            "posterPath": "/shlKaKit9VUD3czwriXr5xVIXYq.jpg",
+            "backdropPath": "/nYxqUQaYGUv3pgMfe9BQ2WtUMQu.jpg",
+            "rating": "7.7",
+            "year": 2020
+        },
+        "/series/Loki": {
+            "tmdbId": 84958,
+            "posterPath": "/2SkBmpBr50tdcJeC4hiJMB85H0F.jpg",
+            "backdropPath": "/q3jHCb4dMfYF6ojikKuHd6LscxC.jpg",
+            "rating": "8.2",
+            "year": 2021
         },
         "/series/Lord_of_the_Flies": {
             "tmdbId": 270572,
@@ -2389,6 +3176,13 @@
             "backdropPath": "/yF83ChmlrrX6tRVfMLBzRg9Bh71.jpg",
             "rating": "7.3",
             "year": 2026
+        },
+        "/series/Lupin": {
+            "tmdbId": 96677,
+            "posterPath": "/gyDpMDUl1SwtVwunJVfaLkeHPXH.jpg",
+            "backdropPath": "/jgAZYiuRV37pCxmhx8NTdhE36RL.jpg",
+            "rating": "7.7",
+            "year": 2021
         },
         "/series/Mad_Men": {
             "tmdbId": 1104,
@@ -2418,6 +3212,13 @@
             "rating": "6.8",
             "year": 2025
         },
+        "/series/Mare_of_Easttown": {
+            "tmdbId": 115004,
+            "posterPath": "/sBQ6ad1ttKkSIyuTpJIqEwi0uQL.jpg",
+            "backdropPath": "/7X1IGIl1JMJ9YFzJymCVoqZbvTR.jpg",
+            "rating": "8.2",
+            "year": 2021
+        },
         "/series/Margos_Got_Money_Troubles": {
             "tmdbId": 245318,
             "posterPath": "/wgr7KfyFGUXYpoLXTyWhYZjGo6p.jpg",
@@ -2431,6 +3232,13 @@
             "backdropPath": "/cDX3Y8tI2RW5RTKBxjjtdXv33MP.jpg",
             "rating": "8.0",
             "year": 2026
+        },
+        "/series/Marvel_Studios_Assembled": {
+            "tmdbId": 118924,
+            "posterPath": "/x0SMWsvzDjmHtI8ArZbsm8aMkIX.jpg",
+            "backdropPath": "/jQ0cQGugJABsFYvBhtWQQ8ftTGK.jpg",
+            "rating": "7.2",
+            "year": 2021
         },
         "/series/Marvel_Zombies": {
             "tmdbId": 138505,
@@ -2446,6 +3254,13 @@
             "rating": "7.8",
             "year": 2024
         },
+        "/series/Mayor_of_Kingstown": {
+            "tmdbId": 97951,
+            "posterPath": "/2VVEGvSTJILFlgxTNDr6PRGSl9D.jpg",
+            "backdropPath": "/bHztgDXcH4Q34s3kwB14FadtEhP.jpg",
+            "rating": "7.9",
+            "year": 2021
+        },
         "/series/McGregor_Forever": {
             "tmdbId": 225292,
             "posterPath": "/encxAFUdxlZaX4dGPGoAb6XNH3G.jpg",
@@ -2453,12 +3268,26 @@
             "rating": "7.5",
             "year": 2023
         },
+        "/series/Midnight_Mass": {
+            "tmdbId": 97400,
+            "posterPath": "/4FrzXE4gW9TGpAAbfvBE2NS6oQj.jpg",
+            "backdropPath": "/vmpIve63wjwGAZximfC9P06Idpr.jpg",
+            "rating": "7.6",
+            "year": 2021
+        },
         "/series/Mike": {
             "tmdbId": 135250,
             "posterPath": "/3GAbDUKwNyeqZCkR9HC2Cc4OGgN.jpg",
             "backdropPath": "/3MCHc74eGFBcE507jKQez6xMpFH.jpg",
             "rating": "7.5",
             "year": 2022
+        },
+        "/series/Miracle_Workers": {
+            "tmdbId": 78950,
+            "posterPath": "/8xYQD424DlA86uZ566Av2lWddmV.jpg",
+            "backdropPath": "/5I29GG4Cmp9IWcbSmLgaYGRoLSn.jpg",
+            "rating": "6.8",
+            "year": 2019
         },
         "/series/MobLand": {
             "tmdbId": 247718,
@@ -2474,12 +3303,47 @@
             "rating": "7.7",
             "year": 2023
         },
+        "/series/Monsterland": {
+            "tmdbId": 107119,
+            "posterPath": "/hweNFsWidZKsZaMrutts5WQqX9Y.jpg",
+            "backdropPath": "/8Gul2Lt0UIjSohhxScVM03JKOnV.jpg",
+            "rating": "6.6",
+            "year": 2020
+        },
+        "/series/Monsters_at_Work": {
+            "tmdbId": 90461,
+            "posterPath": "/6V78AF9BjmfFo1a7X20oAt9HY0B.jpg",
+            "backdropPath": "/2O3ZRECju00Jod6LrVB3uRgZMXK.jpg",
+            "rating": "7.2",
+            "year": 2021
+        },
+        "/series/Moon_Knight": {
+            "tmdbId": 92749,
+            "posterPath": "/nwEVXH05W49gbiry9edl2vDMU1g.jpg",
+            "backdropPath": "/1uegR4uAxRxiMyX4nQnpzbXhrTw.jpg",
+            "rating": "7.6",
+            "year": 2022
+        },
+        "/series/Moonbase_8": {
+            "tmdbId": 80750,
+            "posterPath": "/28v2HeyxbLQcPgj48NbdeUKLvaF.jpg",
+            "backdropPath": "/AbnDD0jfOGgtVfMQSwFWs33HdrF.jpg",
+            "rating": "5.6",
+            "year": 2020
+        },
         "/series/Moonhaven": {
             "tmdbId": 125398,
             "posterPath": "/wkYOX02aQdqmrIhLntKn5barHh9.jpg",
             "backdropPath": "/2IrxVkEzsW7axjiRLLYY3fKsDqM.jpg",
             "rating": "6.1",
             "year": 2022
+        },
+        "/series/Most_Dangerous_Game": {
+            "tmdbId": 90795,
+            "posterPath": "/wdyW1XMohk8Y2p0jUBD2KmgcRN3.jpg",
+            "backdropPath": "/cdiw6mfkTbTkkMqkuuEWR0lUqLH.jpg",
+            "rating": "6.9",
+            "year": 2020
         },
         "/series/Mr_and_Mrs_Smith": {
             "tmdbId": 118642,
@@ -2488,12 +3352,26 @@
             "rating": "6.6",
             "year": 2024
         },
+        "/series/Ms_Marvel": {
+            "tmdbId": 92782,
+            "posterPath": "/kR9sdnbnWukUVxp0WVsRAuzOl1l.jpg",
+            "backdropPath": "/mfcLUWASJghU8MTNK38eYktfE83.jpg",
+            "rating": "6.2",
+            "year": 2022
+        },
         "/series/Murderbot": {
             "tmdbId": 241554,
             "posterPath": "/z4ATQhJK0EBxicExMPAA53o09uw.jpg",
             "backdropPath": "/iu7JGjccOG583eLwQbTTdgbK8vt.jpg",
             "rating": "7.3",
             "year": 2025
+        },
+        "/series/Nancy_Drew": {
+            "tmdbId": 89572,
+            "posterPath": "/nZ8Kd4HNbI8zgzshCGD8Vo1Hxfx.jpg",
+            "backdropPath": "/zBthnLBAnHmziJGsEkZxr2tO40J.jpg",
+            "rating": "7.7",
+            "year": 2019
         },
         "/series/Nautilus": {
             "tmdbId": 131835,
@@ -2523,6 +3401,13 @@
             "rating": "6.5",
             "year": 2025
         },
+        "/series/Nine_Perfect_Strangers": {
+            "tmdbId": 88989,
+            "posterPath": "/qyhbCBWz56AQAWj2BIBgpo5AddR.jpg",
+            "backdropPath": "/xI96ru8lNMlsYEoMH8gfRQOoIhs.jpg",
+            "rating": "6.9",
+            "year": 2021
+        },
         "/series/Nocturne": {
             "tmdbId": 292741,
             "posterPath": "/ueZzyDf0sAAu6FLUAD0L4ux4c8y.jpg",
@@ -2530,12 +3415,26 @@
             "rating": "7.7",
             "year": 2026
         },
+        "/series/Obi_Wan_Kenobi": {
+            "tmdbId": 92830,
+            "posterPath": "/f9pwFmYsbXUs3lJQszkhaZH0LuE.jpg",
+            "backdropPath": "/p3Jmm6d1ShUrJEuU3DYD2K19c66.jpg",
+            "rating": "7.0",
+            "year": 2022
+        },
         "/series/Off_Campus": {
             "tmdbId": 273240,
             "posterPath": "/etw1XngIUqHeTeIPloS9B8w9xPi.jpg",
             "backdropPath": "/cdD0InWMH4e6AxceQs93fQRYsfO.jpg",
             "rating": "8.8",
             "year": 2026
+        },
+        "/series/Once_Upon_a_Time": {
+            "tmdbId": 39272,
+            "posterPath": "/hePYKJfIIWjnn8vItaoAmVtsFtp.jpg",
+            "backdropPath": "/4043WFrLsGnZa3RL4Po9buc1EtF.jpg",
+            "rating": "7.4",
+            "year": 2011
         },
         "/series/One_Hundred_Years_of_Solitude": {
             "tmdbId": 207333,
@@ -2551,6 +3450,13 @@
             "rating": "8.1",
             "year": 2023
         },
+        "/series/Only_Murders_in_the_Building": {
+            "tmdbId": 107113,
+            "posterPath": "/3rYfn2on6qdgRLYCl3RldXMr0hK.jpg",
+            "backdropPath": "/WCnEPf4ZNPjszndmrFlDxZ5Uvd.jpg",
+            "rating": "8.4",
+            "year": 2021
+        },
         "/series/Orphan_Black_Echoes": {
             "tmdbId": 206916,
             "posterPath": "/gOB7qHDGAr1QMekpWtE0R4aMYUE.jpg",
@@ -2558,12 +3464,61 @@
             "rating": "6.9",
             "year": 2024
         },
+        "/series/Outer_Banks": {
+            "tmdbId": 100757,
+            "posterPath": "/77sOuzqgl1unyGXtKLdBJZkpvNJ.jpg",
+            "backdropPath": "/fGk5GVPP7qfEHr8b9pzS6AWsOmV.jpg",
+            "rating": "8.2",
+            "year": 2020
+        },
+        "/series/Outer_Range": {
+            "tmdbId": 113985,
+            "posterPath": "/hf66QhYAnQbqnIhUQEpokCb5Z9.jpg",
+            "backdropPath": "/wI4aGtreUx7vFtZGcyiFoOX3qf3.jpg",
+            "rating": "6.9",
+            "year": 2022
+        },
+        "/series/Pam_and_Tommy": {
+            "tmdbId": 114925,
+            "posterPath": "/2XlK4Tyz58Z3VmRooGuKWYjJcBD.jpg",
+            "backdropPath": "/z6GVQ8DfyQ6u7YfU16O5XiHCDr5.jpg",
+            "rating": "7.2",
+            "year": 2022
+        },
         "/series/Paradise": {
             "tmdbId": 245927,
             "posterPath": "/9sYJ3QFH1pElCSJQnZxdXzUir0d.jpg",
             "backdropPath": "/5QsLvWh8J1mXl1W05wNJknMmhzR.jpg",
             "rating": "7.6",
             "year": 2025
+        },
+        "/series/Paris_Police_1900": {
+            "tmdbId": 93911,
+            "posterPath": "/ipgBsl4xnBOJETWd1C1maa6Jwou.jpg",
+            "backdropPath": "/sQONcmwvfYrOeEo4fx5GN3lh4N7.jpg",
+            "rating": "6.6",
+            "year": 2021
+        },
+        "/series/Peacemaker": {
+            "tmdbId": 110492,
+            "posterPath": "/seuVs7Swm0LLAlrsSI9KRti8ttX.jpg",
+            "backdropPath": "/4MTNBurFb2zvb6sm38RoNwUNu85.jpg",
+            "rating": "8.2",
+            "year": 2022
+        },
+        "/series/Penny_Dreadful_City_of_Angels": {
+            "tmdbId": 83685,
+            "posterPath": "/tiyX9l1qV8CL4yaierTJEsq7Qby.jpg",
+            "backdropPath": "/43z4F6CFzzn99yYESg7O9lI3TEi.jpg",
+            "rating": "6.8",
+            "year": 2020
+        },
+        "/series/Pistol": {
+            "tmdbId": 132159,
+            "posterPath": "/qHswJ2FXpN9jJIqNlxgc5ZooFb4.jpg",
+            "backdropPath": "/nyeeTs57UBtvhV3ZZVnwn7uk2t7.jpg",
+            "rating": "7.6",
+            "year": 2022
         },
         "/series/Pluribus": {
             "tmdbId": 225171,
@@ -2600,6 +3555,13 @@
             "rating": "6.7",
             "year": 2026
         },
+        "/series/Prehistoric_Planet": {
+            "tmdbId": 95171,
+            "posterPath": "/sv0BNHS3FlxjD6IbkO5jM9wrpbi.jpg",
+            "backdropPath": "/2AqOVxTJEnzMins4gjdiirnsTkn.jpg",
+            "rating": "8.3",
+            "year": 2022
+        },
         "/series/Presumed_Innocent": {
             "tmdbId": 156933,
             "posterPath": "/cHri2cK2yUGfxeKurgYYvSftQpd.jpg",
@@ -2612,6 +3574,55 @@
             "posterPath": "/7gQjhCTZrK4REZ0mAVpBLQm3Buw.jpg",
             "backdropPath": "/yeoijfjaZkx17Pcw2jsrz7pU0a7.jpg",
             "year": 2026
+        },
+        "/series/Prodigal_Son": {
+            "tmdbId": 91875,
+            "posterPath": "/bBllqHDMAWudJiu10zgXNm0RJVO.jpg",
+            "backdropPath": "/27qMrYslAN7LGMpXWKHNm0EkVRy.jpg",
+            "rating": "8.0",
+            "year": 2019
+        },
+        "/series/RESIDENT_EVIL_Infinite_Darkness": {
+            "tmdbId": 110642,
+            "posterPath": "/FF9je3bZQNvegjDZXTzmRzTt3R.jpg",
+            "backdropPath": "/uPHXbrh9jlq2XgfjjTFlkJfgtOQ.jpg",
+            "rating": "7.5",
+            "year": 2021
+        },
+        "/series/Raised_by_Wolves": {
+            "tmdbId": 85723,
+            "posterPath": "/crwpBuqW26toMDffmYTGIDrjuO7.jpg",
+            "backdropPath": "/na2xUduK8HviOFT97TiFG2MkJmY.jpg",
+            "rating": "7.5",
+            "year": 2020
+        },
+        "/series/Ratched": {
+            "tmdbId": 81354,
+            "posterPath": "/8qiprTkH1y7hdyEQ4RmHHWGSWyE.jpg",
+            "backdropPath": "/lJ9fIVfI5rYBRjnjbBYGVxS74tc.jpg",
+            "rating": "7.6",
+            "year": 2020
+        },
+        "/series/Reacher": {
+            "tmdbId": 108978,
+            "posterPath": "/zLqlW0rXmHwOZRhmOjeod14sGiT.jpg",
+            "backdropPath": "/4MLgekx4BOjcQSUwKmkyywvg0iJ.jpg",
+            "rating": "8.1",
+            "year": 2022
+        },
+        "/series/Reservation_Dogs": {
+            "tmdbId": 95215,
+            "posterPath": "/vTb9PyHOngoHXTgXc1kvDODcmZZ.jpg",
+            "backdropPath": "/4vC3CijGu8g2Z1UobwkJpRQHOVO.jpg",
+            "rating": "7.9",
+            "year": 2021
+        },
+        "/series/Resident_Alien": {
+            "tmdbId": 96580,
+            "posterPath": "/iEZRhWp1QlxWnUU6uYPUTuIexvn.jpg",
+            "backdropPath": "/dK71TximUTc0ugxOoFvcMBXIcW.jpg",
+            "rating": "7.8",
+            "year": 2021
         },
         "/series/Resident_Evil": {
             "tmdbId": 108296,
@@ -2640,6 +3651,20 @@
             "backdropPath": "/qsK0vN16OaZKeb2NajlRWBW1U15.jpg",
             "rating": "7.5",
             "year": 2025
+        },
+        "/series/Romulus": {
+            "tmdbId": 93782,
+            "posterPath": "/jwbMOthKBiS4TeFHyhyw7cAYrOq.jpg",
+            "backdropPath": "/j3h769Udirlupyfqmd0fx5PAixc.jpg",
+            "rating": "6.1",
+            "year": 2020
+        },
+        "/series/SOZ_Soldados_o_Zombies": {
+            "tmdbId": 95281,
+            "posterPath": "/arYdHX708nDq6oWNOSjw6NczWc5.jpg",
+            "backdropPath": "/ki2V3d7DrQ79mYWvnXjTPLCgBdW.jpg",
+            "rating": "7.2",
+            "year": 2021
         },
         "/series/Sandokan": {
             "tmdbId": 271855,
@@ -2675,6 +3700,41 @@
             "backdropPath": "/ay8uvMrQNQcChIDMyfw60eAziQv.jpg",
             "rating": "7.4",
             "year": 2024
+        },
+        "/series/See_": {
+            "tmdbId": 80752,
+            "posterPath": "/A1qjiXCn5c477ICcgOqjKfsavjm.jpg",
+            "backdropPath": "/ksbNkFgQNe6ZIE8ZKU18zhKh6TS.jpg",
+            "rating": "8.1",
+            "year": 2019
+        },
+        "/series/Servant": {
+            "tmdbId": 88055,
+            "posterPath": "/cSIWIbYJ3II0VCntTguH5P6p8Ew.jpg",
+            "backdropPath": "/cAmzEWAA1O8SIro7lis2uOQ7FQr.jpg",
+            "rating": "7.5",
+            "year": 2019
+        },
+        "/series/Severance": {
+            "tmdbId": 95396,
+            "posterPath": "/Ag7gBPnh8Cpn5xvCdPPA4RJRN1L.jpg",
+            "backdropPath": "/b8EviscQxHlUG8cZuidzrDyRVEG.jpg",
+            "rating": "8.4",
+            "year": 2022
+        },
+        "/series/Sex_and_the_City": {
+            "tmdbId": 105,
+            "posterPath": "/3fOeTFOMpY9hldaQivq2JsnNNk.jpg",
+            "backdropPath": "/jvHw1zF20kYA9gbF2VprXD6uJpq.jpg",
+            "rating": "7.3",
+            "year": 1998
+        },
+        "/series/Shadow_and_Bone": {
+            "tmdbId": 85720,
+            "posterPath": "/zMxOK6oRAPATW6vWzvkVfqcq98x.jpg",
+            "backdropPath": "/kw9WyHz6YZOLF75WxdmZZO0tZzp.jpg",
+            "rating": "7.7",
+            "year": 2021
         },
         "/series/Shantaram": {
             "tmdbId": 95341,
@@ -2718,6 +3778,27 @@
             "rating": "8.2",
             "year": 2023
         },
+        "/series/Sky_Rojo": {
+            "tmdbId": 117023,
+            "posterPath": "/3Vw5bFlVIidO17MqJ0r0qgRiZBX.jpg",
+            "backdropPath": "/eindfDG2l77gBGqaspGvzn8DOTF.jpg",
+            "rating": "7.5",
+            "year": 2021
+        },
+        "/series/Slippin_Jimmy": {
+            "tmdbId": 158704,
+            "posterPath": "/fOO5kkTARv7zDtiR8GrkCclSTJ7.jpg",
+            "backdropPath": "/dGcj6GysCpLRbDEz7mfEOa5xLAM.jpg",
+            "rating": "3.7",
+            "year": 2022
+        },
+        "/series/Slow_Horses": {
+            "tmdbId": 95480,
+            "posterPath": "/2dz0K9L0vlktzOH8shi10C6tiHe.jpg",
+            "backdropPath": "/t3MtSoQHFJ4yrzXQvG57nrv0QIO.jpg",
+            "rating": "8.1",
+            "year": 2022
+        },
         "/series/Smoke": {
             "tmdbId": 215995,
             "posterPath": "/mTuML9z2WKpaeOnof4PlmwOis3G.jpg",
@@ -2725,12 +3806,26 @@
             "rating": "6.1",
             "year": 2025
         },
+        "/series/Snowpiercer": {
+            "tmdbId": 79680,
+            "posterPath": "/p8q307nx13amv7b5oflfnv6APSa.jpg",
+            "backdropPath": "/2ob0xhMCtUYEqJbWAZocAldKug5.jpg",
+            "rating": "7.3",
+            "year": 2020
+        },
         "/series/Something_Very_Bad_Is_Going_To_Happen": {
             "tmdbId": 259265,
             "posterPath": "/3dAyRXsZ8JibkcvgPG8kzOPXWGF.jpg",
             "backdropPath": "/tsatObfXdVBtYmHkjdBEKzKzyNB.jpg",
             "rating": "6.6",
             "year": 2026
+        },
+        "/series/Space_Force": {
+            "tmdbId": 85922,
+            "posterPath": "/2MSx3LpiskPeCdjPYRdmn9JdzNV.jpg",
+            "backdropPath": "/tRlfzjjyfrXPKXLC64bOP3gT84Z.jpg",
+            "rating": "6.5",
+            "year": 2020
         },
         "/series/Spartacus_House_of_Ashur": {
             "tmdbId": 240459,
@@ -2753,12 +3848,40 @@
             "rating": "6.8",
             "year": 2025
         },
+        "/series/Squid_Game": {
+            "tmdbId": 93405,
+            "posterPath": "/6zHKgCKht3vwrtSXFvSUntSRsJh.jpg",
+            "backdropPath": "/2meX1nMdScFOoV4370rqHWKmXhY.jpg",
+            "rating": "7.8",
+            "year": 2021
+        },
+        "/series/Star_Trek_Lower_Decks": {
+            "tmdbId": 85948,
+            "posterPath": "/dztDWb0HKzSVKyyVc0OpdWgwD3o.jpg",
+            "backdropPath": "/kG7GwGBHpCI6lA6SaEydKHHOxkU.jpg",
+            "rating": "7.6",
+            "year": 2020
+        },
+        "/series/Star_Trek_Prodigy": {
+            "tmdbId": 106393,
+            "posterPath": "/kVGLB9Y78uIwyLElyOvzy2L01Li.jpg",
+            "backdropPath": "/9WXRqIyNIV1J272dC3RdlT5aAOb.jpg",
+            "rating": "7.2",
+            "year": 2021
+        },
         "/series/Star_Trek_Starfleet_Academy": {
             "tmdbId": 223530,
             "posterPath": "/oGvPzKdnC5Bx7QYBX8wY2sI533J.jpg",
             "backdropPath": "/rXtSdCGmG07zjAg5h7GR1v52ogX.jpg",
             "rating": "5.4",
             "year": 2026
+        },
+        "/series/Star_Trek_Strange_New_Worlds": {
+            "tmdbId": 103516,
+            "posterPath": "/57kdiCEk9k3LmNjXKn97g87c3Qp.jpg",
+            "backdropPath": "/fZJs6xgU9dqIg9phIXjZAZOInzy.jpg",
+            "rating": "7.9",
+            "year": 2022
         },
         "/series/Star_Wars_Maul_Shadow_Lord": {
             "tmdbId": 289219,
@@ -2795,6 +3918,20 @@
             "rating": "7.2",
             "year": 2025
         },
+        "/series/Star_Wars_The_Bad_Batch": {
+            "tmdbId": 105971,
+            "posterPath": "/vqcVBuDKku209XoRLs27zJXLydM.jpg",
+            "backdropPath": "/sjxtIUCWR74yPPcZFfTsToepfWm.jpg",
+            "rating": "8.1",
+            "year": 2021
+        },
+        "/series/Star_Wars_Visions": {
+            "tmdbId": 114478,
+            "posterPath": "/f8jEtVvkeBOIQViEQZiPcnGHLnl.jpg",
+            "backdropPath": "/m2QTmJhe36uKrkQjC1MsNV7Dcqp.jpg",
+            "rating": "7.1",
+            "year": 2021
+        },
         "/series/Star_Wars_Visions_Presents_The_Ninth_Jedi": {
             "tmdbId": 289324,
             "posterPath": "/4YOUm16kWQrirsZmRcWWKmDJ7ks.jpg",
@@ -2809,12 +3946,26 @@
             "rating": "4.6",
             "year": 2023
         },
+        "/series/Stargirl": {
+            "tmdbId": 80986,
+            "posterPath": "/o0qxeFEcLWRUJCvZTlvQiFjYbBQ.jpg",
+            "backdropPath": "/b5lKppEquuQWm6fTjGcu2g8FJgs.jpg",
+            "rating": "7.7",
+            "year": 2020
+        },
         "/series/Stranger_Things_Tales_from_85": {
             "tmdbId": 224263,
             "posterPath": "/mrYnHEkUnOSTgARY7jz4K58n2gz.jpg",
             "backdropPath": "/ulBGaxq9GmJexyEOi4Xci74g6Vt.jpg",
             "rating": "7.5",
             "year": 2026
+        },
+        "/series/Strike": {
+            "tmdbId": 72748,
+            "posterPath": "/1AezfwbC0a887gD2xeT4boLcdaX.jpg",
+            "backdropPath": "/x9yqsGeZjqmlCh5qVfhmFPp2kcH.jpg",
+            "rating": "7.3",
+            "year": 2017
         },
         "/series/Stuart_Fails_to_Save_the_Universe": {
             "tmdbId": 287620,
@@ -2823,6 +3974,13 @@
             "rating": "8.2",
             "year": 2026
         },
+        "/series/Stumptown": {
+            "tmdbId": 89440,
+            "posterPath": "/2gUGNrvSowGWEXPU9a4cCef1qSZ.jpg",
+            "backdropPath": "/quKYtwofrkIClTQLCSUoD0x1JhP.jpg",
+            "rating": "7.1",
+            "year": 2019
+        },
         "/series/Sugar": {
             "tmdbId": 203744,
             "posterPath": "/ePhxZ1PY0A8JnOGNL6L2FXAbM00.jpg",
@@ -2830,11 +3988,46 @@
             "rating": "7.1",
             "year": 2024
         },
+        "/series/Super_Pumped": {
+            "tmdbId": 126301,
+            "posterPath": "/ux2IlOyjeHk9QQBV1sq6bE4Dkxo.jpg",
+            "backdropPath": "/iYhE7bTKT6cU80k5D3WOfqyFgZH.jpg",
+            "rating": "7.0",
+            "year": 2022
+        },
+        "/series/Superman_and_Lois": {
+            "tmdbId": 95057,
+            "posterPath": "/fuoJC3cL9DaWU0ibgwL2arr9Wtd.jpg",
+            "backdropPath": "/pPKiIJEEcV0E1hpVcWRXyp73ZpX.jpg",
+            "rating": "8.0",
+            "year": 2021
+        },
+        "/series/SurrealEstate": {
+            "tmdbId": 106148,
+            "posterPath": "/crU4xkggNNVsgzNvFqnyVl1E1DQ.jpg",
+            "backdropPath": "/1O3vQB8XxMrMSV8JVArxdWYfret.jpg",
+            "rating": "6.7",
+            "year": 2021
+        },
         "/series/Sweet_Home": {
             "tmdbId": 96648,
             "posterPath": "/5SdF6TmfuDT6PitviOpEK6ZFgxD.jpg",
             "backdropPath": "/mceCXNTny6a5F3rQgShLoyARw4l.jpg",
             "rating": "8.2",
+            "year": 2020
+        },
+        "/series/Sweet_Tooth": {
+            "tmdbId": 103768,
+            "posterPath": "/3v1yZhBQRdIJMN3xCpVkTB0VMIB.jpg",
+            "backdropPath": "/xpba0Dxz3sxV3QgYLR8UIe1LAAX.jpg",
+            "rating": "7.7",
+            "year": 2021
+        },
+        "/series/Tales_from_the_Loop": {
+            "tmdbId": 93784,
+            "posterPath": "/vZYyh5OfdRfKI5W1TGmf1TUgeol.jpg",
+            "backdropPath": "/jQYBwULramjWJVTumvHRP8B468I.jpg",
+            "rating": "7.1",
             "year": 2020
         },
         "/series/Tales_of_the_Walking_Dead": {
@@ -2920,12 +4113,40 @@
             "rating": "7.2",
             "year": 2025
         },
+        "/series/The_Book_of_Boba_Fett": {
+            "tmdbId": 115036,
+            "posterPath": "/zU2XjsOMapaAxEtEYBjDGbR0yoH.jpg",
+            "backdropPath": "/sjx6zjQI2dLGtEL0HGWsnq6UyLU.jpg",
+            "rating": "7.4",
+            "year": 2021
+        },
+        "/series/The_Booth_at_the_End": {
+            "tmdbId": 44220,
+            "posterPath": "/dG15J9859DiWjiv4Luov4C4SULe.jpg",
+            "backdropPath": "/6Cz1F9n7fDf6vccyFQhCbCeCReU.jpg",
+            "rating": "7.6",
+            "year": 2011
+        },
         "/series/The_Boroughs": {
             "tmdbId": 224941,
             "posterPath": "/826WiB3FY5dsfCC1gwUpJXGkwkm.jpg",
             "backdropPath": "/iftYIh1OjJb99EOTHIrDcx59zWb.jpg",
             "rating": "7.2",
             "year": 2026
+        },
+        "/series/The_Capture": {
+            "tmdbId": 93166,
+            "posterPath": "/yEucXvdn9Gm3LWgu7n39OMbPubh.jpg",
+            "backdropPath": "/5bQ4eGwQy0jTeMzk7XE1ES0xSb6.jpg",
+            "rating": "7.6",
+            "year": 2019
+        },
+        "/series/The_Chestnut_Man": {
+            "tmdbId": 127865,
+            "posterPath": "/pZcURiQ0nFSJavFhlvIcDqZSlla.jpg",
+            "backdropPath": "/yUUfXEo3OVV0MgBOZx4wJbXGrPs.jpg",
+            "rating": "7.5",
+            "year": 2021
         },
         "/series/The_Continental": {
             "tmdbId": 72710,
@@ -2941,6 +4162,13 @@
             "rating": "6.5",
             "year": 2025
         },
+        "/series/The_Crown": {
+            "tmdbId": 65494,
+            "posterPath": "/1fgswE7VWpGQPD68DUFx6KPnWWa.jpg",
+            "backdropPath": "/8VXhcrl5z2I1zEU9X3pkkNrZlD.jpg",
+            "rating": "8.2",
+            "year": 2016
+        },
         "/series/The_Day_of_the_Jackal": {
             "tmdbId": 222766,
             "posterPath": "/uFdIebgylj64d9ze6y1C5jsHUZZ.jpg",
@@ -2954,6 +4182,27 @@
             "backdropPath": "/8X2R9uLys3SmkRuQAmSI96xxJAF.jpg",
             "rating": "8.0",
             "year": 2026
+        },
+        "/series/The_English_Game": {
+            "tmdbId": 100052,
+            "posterPath": "/vvOccQ5Mcn665KXS2KSnldhpvva.jpg",
+            "backdropPath": "/lgQbHHvth5C4LpqFdVdHlecsiGy.jpg",
+            "rating": "7.4",
+            "year": 2020
+        },
+        "/series/The_Escape_Artist": {
+            "tmdbId": 46700,
+            "posterPath": "/wPTncSgxoBjJ0Vq5nyGdEuVKhnh.jpg",
+            "backdropPath": "/kPG1qBhvS3sY0v6zXDAfypTJEKf.jpg",
+            "rating": "7.1",
+            "year": 2013
+        },
+        "/series/The_Falcon_and_The_Winter_Soldier": {
+            "tmdbId": 88396,
+            "posterPath": "/bWQjS9sPZ4H9KMGEPgF0yhrrT9C.jpg",
+            "backdropPath": "/aTjbqMONy77fHJrIYu14g1F0d5h.jpg",
+            "rating": "7.6",
+            "year": 2021
         },
         "/series/The_Fall_of_the_House_of_Usher": {
             "tmdbId": 157065,
@@ -2969,12 +4218,61 @@
             "rating": "7.0",
             "year": 2023
         },
+        "/series/The_Flight__Attendant": {
+            "tmdbId": 93287,
+            "posterPath": "/ghjays3zwJ2nBVC0sjAHd9uK63t.jpg",
+            "backdropPath": "/flaG4mENnR8EM4waHhdLe4ot5AN.jpg",
+            "rating": "7.1",
+            "year": 2020
+        },
+        "/series/The_Fugitive": {
+            "tmdbId": 98950,
+            "posterPath": "/QIgkarZsWQO2YLcOIxs9TNpvVq.jpg",
+            "backdropPath": "/ltbxvYi7RVyWb8gUkh1RO26qYYQ.jpg",
+            "rating": "6.2",
+            "year": 2020
+        },
         "/series/The_Gentlemen": {
             "tmdbId": 236235,
             "posterPath": "/bpy9uaV0oOlKnEoPzodwrSSUFXg.jpg",
             "backdropPath": "/yG1wltFmkX5c5ocACKfpX0tp3SY.jpg",
             "rating": "7.9",
             "year": 2024
+        },
+        "/series/The_Good_Lord_Bird": {
+            "tmdbId": 87523,
+            "posterPath": "/1KySK15QoHXr2tyXdpSzP5Gb58b.jpg",
+            "backdropPath": "/8WwsIKZEGXhxhKpa4LwstfqgYxJ.jpg",
+            "rating": "6.7",
+            "year": 2020
+        },
+        "/series/The_Great": {
+            "tmdbId": 93812,
+            "posterPath": "/7Qe03B1YXYAzoI6IJnSSGvubPka.jpg",
+            "backdropPath": "/2K84O2cr0jRH7ROeeHJ3zbTR8Uf.jpg",
+            "rating": "8.1",
+            "year": 2020
+        },
+        "/series/The_Haunting_of_Bly_Manor": {
+            "tmdbId": 109958,
+            "posterPath": "/bXkernipFSG6zuwhCgCrciaduSC.jpg",
+            "backdropPath": "/iDYiSNqZlPNvYA4qL6gUs4Okkrh.jpg",
+            "rating": "7.5",
+            "year": 2020
+        },
+        "/series/The_Head": {
+            "tmdbId": 102434,
+            "posterPath": "/rCkvLiqDL5iWWAWmQqxj4uLpZrf.jpg",
+            "backdropPath": "/s2a4kvSal4hK5YPbpAUjgN5cVNI.jpg",
+            "rating": "7.1",
+            "year": 2020
+        },
+        "/series/The_Irregulars": {
+            "tmdbId": 98187,
+            "posterPath": "/xZNhPJdqA45qIe9Vxzu1GDgNddg.jpg",
+            "backdropPath": "/4sIjlFa2jn0SsWQVuTBEFgQy4eH.jpg",
+            "rating": "7.1",
+            "year": 2021
         },
         "/series/The_Last_Frontier": {
             "tmdbId": 221079,
@@ -2989,6 +4287,13 @@
             "backdropPath": "/n4cM2DRoc0Kbsxk76MVN6gz071.jpg",
             "rating": "8.4",
             "year": 2023
+        },
+        "/series/The_Legend_of_Vox_Machina": {
+            "tmdbId": 135934,
+            "posterPath": "/iUNq7Nr95wvKKUSFOOi8ecmUmPi.jpg",
+            "backdropPath": "/qCGwPCwlSiLdlYinzy9rSQDjQX1.jpg",
+            "rating": "8.2",
+            "year": 2022
         },
         "/series/The_Librarians_The_Next_Chapter": {
             "tmdbId": 226749,
@@ -3018,12 +4323,47 @@
             "rating": "8.1",
             "year": 2026
         },
+        "/series/The_Man_Who_Fell_to_Earth": {
+            "tmdbId": 118663,
+            "posterPath": "/qRr4hNLQMI1yTd0rvl2gCd0k7jY.jpg",
+            "backdropPath": "/ojYknF3Wnj2QCEHmIqUBYok9otl.jpg",
+            "rating": "7.4",
+            "year": 2022
+        },
+        "/series/The_Mandalorian": {
+            "tmdbId": 82856,
+            "posterPath": "/3JcJfU9wm6sA2R6LQtnsBJsHMmY.jpg",
+            "backdropPath": "/2y4CHfFcmE6cCrm9rGas9egRGfy.jpg",
+            "rating": "8.4",
+            "year": 2019
+        },
         "/series/The_Mighty_Nein": {
             "tmdbId": 219080,
             "posterPath": "/487IJKhqnB8bRIsZwdnP27oBK0l.jpg",
             "backdropPath": "/7K7wbQIpkzif4fMhDHsCweXFS42.jpg",
             "rating": "8.2",
             "year": 2025
+        },
+        "/series/The_Mosquito_Coast": {
+            "tmdbId": 93716,
+            "posterPath": "/cSTiNMMhaLOGWi02dWFwiMHZBWd.jpg",
+            "backdropPath": "/zXSklrgpvwFjTMGbiIQLd4Zkseq.jpg",
+            "rating": "6.7",
+            "year": 2021
+        },
+        "/series/The_Nevers": {
+            "tmdbId": 80828,
+            "posterPath": "/7VNSEPLY0zkbGofCQWPNx3mMoPw.jpg",
+            "backdropPath": "/tHhoSRCDzO4IC7FioqqUkznCMWx.jpg",
+            "rating": "7.9",
+            "year": 2021
+        },
+        "/series/The_New_Pope": {
+            "tmdbId": 88408,
+            "posterPath": "/7vmSBcXpVRGCf5EKfi6qZKu6H2I.jpg",
+            "backdropPath": "/fN5cjDiHJIyciBFtghiPGkG9mQk.jpg",
+            "rating": "7.6",
+            "year": 2020
         },
         "/series/The_Night_Agent": {
             "tmdbId": 129552,
@@ -3032,12 +4372,40 @@
             "rating": "7.7",
             "year": 2023
         },
+        "/series/The_North_Water": {
+            "tmdbId": 86941,
+            "posterPath": "/9CM0ca8pX1os3SJ24hsIc0nN8ph.jpg",
+            "backdropPath": "/8IC1q0lHFwi5m8VtChLzIfmpaZH.jpg",
+            "rating": "7.4",
+            "year": 2021
+        },
+        "/series/The_Offer": {
+            "tmdbId": 114068,
+            "posterPath": "/tZpaufo1YBBN6XrGb3rufTQrpz3.jpg",
+            "backdropPath": "/HymZHeOUxDT7QWCgdRsYVcdK7I.jpg",
+            "rating": "8.0",
+            "year": 2022
+        },
         "/series/The_Old_Man": {
             "tmdbId": 111800,
             "posterPath": "/vLgVkaPWsQhV9Qrz7sDXkH53dC5.jpg",
             "backdropPath": "/x5VGLsI5Hgc1UgbQUCYIS6SIfYf.jpg",
             "rating": "7.2",
             "year": 2022
+        },
+        "/series/The_Order": {
+            "tmdbId": 82104,
+            "posterPath": "/zv38A0k75L7mFuiAdt10FeF0caW.jpg",
+            "backdropPath": "/AtcZyZizpGhofYumo1JrjuIFkXv.jpg",
+            "rating": "7.6",
+            "year": 2019
+        },
+        "/series/The_Pale_Horse": {
+            "tmdbId": 93705,
+            "posterPath": "/kGsLNWMbDOP4NHMexv76IlNbONG.jpg",
+            "backdropPath": "/8gYgZeVddiiAvDzanZudU0D5OPv.jpg",
+            "rating": "5.8",
+            "year": 2020
         },
         "/series/The_Penguin": {
             "tmdbId": 194764,
@@ -3060,6 +4428,20 @@
             "rating": "8.7",
             "year": 2025
         },
+        "/series/The_Pursuit_of_Love": {
+            "tmdbId": 118947,
+            "posterPath": "/4CwQZwfKE5vEFpRrzZoYYIk2hp2.jpg",
+            "backdropPath": "/3wRgL9FG7fr0nMipHXMKQL4Ah1P.jpg",
+            "rating": "6.6",
+            "year": 2021
+        },
+        "/series/The_Queens_Gambit": {
+            "tmdbId": 87739,
+            "posterPath": "/s2s3E4yNyErQZ081jDEONfLFYxb.jpg",
+            "backdropPath": "/ktZaQ4FEmKpRgetiBooZETYQbmQ.jpg",
+            "rating": "8.4",
+            "year": 2020
+        },
         "/series/The_Sandman": {
             "tmdbId": 90802,
             "posterPath": "/b1pOlDWMOJKdPlAoOKkMUsJRlT1.jpg",
@@ -3067,12 +4449,33 @@
             "rating": "7.8",
             "year": 2022
         },
+        "/series/The_Spy": {
+            "tmdbId": 91725,
+            "posterPath": "/bCGC6cAEKzm45J7SPsApAnp9mNx.jpg",
+            "backdropPath": "/d1JhyWMGdIFM5GNvtCKNnMX1qzA.jpg",
+            "rating": "7.4",
+            "year": 2019
+        },
+        "/series/The_Stand": {
+            "tmdbId": 86382,
+            "posterPath": "/1EEVpXrBDeTWplHXNYDvvouHfO0.jpg",
+            "backdropPath": "/pI8JR2SxVpveM4VpJtracWqzibd.jpg",
+            "rating": "6.8",
+            "year": 2020
+        },
         "/series/The_Studio": {
             "tmdbId": 247767,
             "posterPath": "/96MNoAn7jQmXBsq5HhjGGTDIWsN.jpg",
             "backdropPath": "/23rku5cZH9aZ80DVfdhZaCTK81D.jpg",
             "rating": "7.8",
             "year": 2025
+        },
+        "/series/The_Take": {
+            "tmdbId": 17627,
+            "posterPath": "/AmMRr2kz70IiLIwoiLCPT4QItNR.jpg",
+            "backdropPath": "/yoImho3EUrbwU4RrUlRfCrN6Mqc.jpg",
+            "rating": "7.5",
+            "year": 2009
         },
         "/series/The_Tattooist_of_Auschwitz": {
             "tmdbId": 222405,
@@ -3102,6 +4505,13 @@
             "rating": "8.2",
             "year": 2026
         },
+        "/series/The_Tourist": {
+            "tmdbId": 120909,
+            "posterPath": "/iVPXLFaa2rKOrvrQ6YKkrytIOI9.jpg",
+            "backdropPath": "/i2u22f5fSujYLF2xbUrE8imEtuz.jpg",
+            "rating": "6.8",
+            "year": 2022
+        },
         "/series/The_Walking_Dead_Daryl_Dixon": {
             "tmdbId": 211684,
             "posterPath": "/kRTaNKcs3RQJCB626y1mGOTHVYU.jpg",
@@ -3123,12 +4533,33 @@
             "rating": "8.0",
             "year": 2024
         },
+        "/series/The_Walking_Dead_World_Beyond": {
+            "tmdbId": 94305,
+            "posterPath": "/wGGZQ4n7uWCkh89pHQJF1K4zG5k.jpg",
+            "backdropPath": "/vlxHVv236ehbde3qXc5R1ewAn4B.jpg",
+            "rating": "7.3",
+            "year": 2020
+        },
         "/series/The_War_Between_the_Land_and_the_Sea": {
             "tmdbId": 259886,
             "posterPath": "/7vQgvOUL4IefHvoAEa5Kp8471Fw.jpg",
             "backdropPath": "/9OUDNZjZOgJiFTjXfOtUBy90FUH.jpg",
             "rating": "7.6",
             "year": 2025
+        },
+        "/series/The_War_of_the_Worlds": {
+            "tmdbId": 83981,
+            "posterPath": "/sBfbjJyPhu5Yh05GJIBLkyqbKWl.jpg",
+            "backdropPath": "/xLh6Lkj0J5d4new50BxDHEB7wjj.jpg",
+            "rating": "6.6",
+            "year": 2019
+        },
+        "/series/The_Watch": {
+            "tmdbId": 94235,
+            "posterPath": "/bHIAxb59gUJZxq8vMBZNYO22bBy.jpg",
+            "backdropPath": "/5o5S6WOVKkGX1OSLuK2C56jGNQB.jpg",
+            "rating": "5.4",
+            "year": 2021
         },
         "/series/The_Westies": {
             "tmdbId": 286709,
@@ -3137,12 +4568,40 @@
             "rating": "7.4",
             "year": 2026
         },
+        "/series/The_Wheel_of_Time": {
+            "tmdbId": 71914,
+            "posterPath": "/yEwlprpBfKrlk9z0uaXNBVPYhJI.jpg",
+            "backdropPath": "/gTGHVfPGdXN0RgG0D34Ut8Cb0EN.jpg",
+            "rating": "7.6",
+            "year": 2021
+        },
+        "/series/The_White_Lotus": {
+            "tmdbId": 111803,
+            "posterPath": "/m50tjkb2PuvVmGHifRpVXCMswxn.jpg",
+            "backdropPath": "/yN1eNI5uqI9BG7itVo8AhHFM2Cu.jpg",
+            "rating": "7.6",
+            "year": 2021
+        },
+        "/series/The_Wilds": {
+            "tmdbId": 113367,
+            "posterPath": "/7zYU3CKuzZUO2LN8h4PDTcYW36A.jpg",
+            "backdropPath": "/7SSO2wXsuOOVnB6oeWbuIDynrE2.jpg",
+            "rating": "7.6",
+            "year": 2020
+        },
         "/series/The_Winchesters": {
             "tmdbId": 128113,
             "posterPath": "/eIJHWm4MjEw4XAx57y3qwbKQCzc.jpg",
             "backdropPath": "/kGXNlhU9YBfchZlr1Ju7RivzeGC.jpg",
             "rating": "7.5",
             "year": 2022
+        },
+        "/series/The_Witcher": {
+            "tmdbId": 71912,
+            "posterPath": "/rY2c2LhN07CRKlAbRaDZxN2XjvK.jpg",
+            "backdropPath": "/foGkPxpw9h8zln81j63mix5B7m8.jpg",
+            "rating": "7.9",
+            "year": 2019
         },
         "/series/The_Witcher_Blood_Origin": {
             "tmdbId": 106541,
@@ -3151,12 +4610,47 @@
             "rating": "6.5",
             "year": 2022
         },
+        "/series/The_Witness_for_the_Prosecution": {
+            "tmdbId": 74447,
+            "posterPath": "/37gfqm1u6URXIgrd7uy6hMW2F48.jpg",
+            "backdropPath": "/mQFFHTwytuBrd4euSQ6sC8dUGe5.jpg",
+            "rating": "7.0",
+            "year": 2016
+        },
+        "/series/The_Woman_in_the_House_Across_the_Street_from_the_Girl_in_the_Window": {
+            "tmdbId": 111838,
+            "posterPath": "/bBcaQNmRBKyimHrWGlwYeXGLavY.jpg",
+            "backdropPath": "/7I81Iey8vEk6IOfSXqulSckcCsZ.jpg",
+            "rating": "6.5",
+            "year": 2022
+        },
+        "/series/The_Young_Pope": {
+            "tmdbId": 62699,
+            "posterPath": "/xeqVCZ7xDOALMBWVFMyUCvmNSWi.jpg",
+            "backdropPath": "/v4aq45tW8LNxfLc5fm2j9kNswp4.jpg",
+            "rating": "7.7",
+            "year": 2016
+        },
         "/series/Those_About_to_Die": {
             "tmdbId": 218589,
             "posterPath": "/4NHRDQa5WgX2guZDihQLLtifYs.jpg",
             "backdropPath": "/tR0uxzRO6mdt0Xa51TFsNe3HqeQ.jpg",
             "rating": "7.4",
             "year": 2024
+        },
+        "/series/Time": {
+            "tmdbId": 126116,
+            "posterPath": "/76bXoPVp0DCXZGc2aFAX3IpfzX8.jpg",
+            "backdropPath": "/yPkRxn3HKBJig1IJes7PQMF2iUC.jpg",
+            "rating": "7.6",
+            "year": 2021
+        },
+        "/series/Tin_Star": {
+            "tmdbId": 70384,
+            "posterPath": "/1RMx8pKBfcrB6PUPtA9bVpnZ1uF.jpg",
+            "backdropPath": "/1hDcM8TIvw17rFIJeSImEarDYz3.jpg",
+            "rating": "6.6",
+            "year": 2017
         },
         "/series/Tomb_Raider_The_Legend_of_Lara_Croft": {
             "tmdbId": 117830,
@@ -3165,6 +4659,20 @@
             "rating": "6.5",
             "year": 2024
         },
+        "/series/Transformers_War_for_Cybertron": {
+            "tmdbId": 100617,
+            "posterPath": "/c1LD4TeE0rOyfnZkX5FoE9NGb2P.jpg",
+            "backdropPath": "/bxZrG6wsmKMoUC1q4ByTWDRHaOh.jpg",
+            "rating": "7.5",
+            "year": 2020
+        },
+        "/series/Treadstone": {
+            "tmdbId": 83949,
+            "posterPath": "/es4CxHgWhtlECbD7WSTUuZyDp8c.jpg",
+            "backdropPath": "/w8qgp9FONrtIHmtGmXwKBIcdume.jpg",
+            "rating": "7.1",
+            "year": 2019
+        },
         "/series/Treasure_Island": {
             "tmdbId": 333101,
             "posterPath": "/n2tYisp5ApOIhfZHQuU5tAnYPr4.jpg",
@@ -3172,12 +4680,33 @@
             "rating": "6.6",
             "year": 2026
         },
+        "/series/Tribes_of_Europa": {
+            "tmdbId": 93808,
+            "posterPath": "/wyNLmJvXibIkjbXA2MGA6gM4imW.jpg",
+            "backdropPath": "/1bztL5ZgA9m8OSxO51TBYyoVO8P.jpg",
+            "rating": "6.9",
+            "year": 2021
+        },
         "/series/True_Detective": {
             "tmdbId": 46648,
             "posterPath": "/1p60ehq2diow72QQC8pyppfexky.jpg",
             "backdropPath": "/v8YFr8BbU9qsO8PYIulzTeM6Qk.jpg",
             "rating": "8.3",
             "year": 2014
+        },
+        "/series/True_Story": {
+            "tmdbId": 134029,
+            "posterPath": "/5e9mnuxy9iRDzpu7FSbNJy25MC2.jpg",
+            "backdropPath": "/xaI02hqGCWq2rxMAGuPI2WPWmyo.jpg",
+            "rating": "7.1",
+            "year": 2021
+        },
+        "/series/Truth_Seekers": {
+            "tmdbId": 92209,
+            "posterPath": "/97q6zAkX1YoVVgPkZhA6r2ETTtE.jpg",
+            "backdropPath": "/nf0aOFe3pbsyt2BogEQD4zEBID0.jpg",
+            "rating": "7.1",
+            "year": 2020
         },
         "/series/Tulsa_King": {
             "tmdbId": 153312,
@@ -3193,12 +4722,47 @@
             "rating": "7.6",
             "year": 2023
         },
+        "/series/Two_Sentence_Horror_Stories": {
+            "tmdbId": 90961,
+            "posterPath": "/9yYfEhYV7L1ZaVKc63YZk1iyx4w.jpg",
+            "backdropPath": "/bgZDCDrc9cn8oYWpUAMJdssaoOg.jpg",
+            "rating": "6.3",
+            "year": 2019
+        },
         "/series/Untamed": {
             "tmdbId": 248852,
             "posterPath": "/6lfCAQEkHYc4mBigt5F8qZNIrcB.jpg",
             "backdropPath": "/oGsh97JAA6LYu92B6TEswrjac8W.jpg",
             "rating": "7.2",
             "year": 2025
+        },
+        "/series/Upload": {
+            "tmdbId": 86248,
+            "posterPath": "/5L4oYBRw44OKxPgWxVmsWfIDVk4.jpg",
+            "backdropPath": "/moH3PdysmUl8vrsYVM4l2ZZiRAd.jpg",
+            "rating": "7.8",
+            "year": 2020
+        },
+        "/series/V_Wars": {
+            "tmdbId": 81559,
+            "posterPath": "/m3O8bsfjQkaCFdjVvcNgq21ye9C.jpg",
+            "backdropPath": "/12Mo9OkBwj32QJKCGV5xKBko9OV.jpg",
+            "rating": "7.2",
+            "year": 2019
+        },
+        "/series/Vienna_Blood": {
+            "tmdbId": 94000,
+            "posterPath": "/oe9bbAub3oPKICgqHadSVzxwABz.jpg",
+            "backdropPath": "/oXHp43HnsW5r564JqxdoMndbslA.jpg",
+            "rating": "7.3",
+            "year": 2019
+        },
+        "/series/Vikings_Valhalla": {
+            "tmdbId": 116135,
+            "posterPath": "/zOB0Mo1rNUcfpVunce8gJjcvvSV.jpg",
+            "backdropPath": "/7ThaQwQ3DKRCoIg8E543nMnkqPR.jpg",
+            "rating": "7.6",
+            "year": 2022
         },
         "/series/VisionQuest": {
             "tmdbId": 213375,
@@ -3207,6 +4771,13 @@
             "rating": "8.2",
             "year": 2026
         },
+        "/series/Waco": {
+            "tmdbId": 74140,
+            "posterPath": "/bYwLwv7VwcuhK7kGDsjaZxuZ0Rl.jpg",
+            "backdropPath": "/uYcXOHztLQn2AlLX2TmmtpZnARC.jpg",
+            "rating": "7.4",
+            "year": 2018
+        },
         "/series/Waco_The_Aftermath": {
             "tmdbId": 200701,
             "posterPath": "/sws0J4UVOvrvSUn2XEbxIQEVY7H.jpg",
@@ -3214,12 +4785,33 @@
             "rating": "6.9",
             "year": 2023
         },
+        "/series/Walker": {
+            "tmdbId": 99121,
+            "posterPath": "/qkweyKt4RQp8DYc2M9KeUHHuCRH.jpg",
+            "backdropPath": "/w5SF4kCd245BlP2B62ceLXzEnbQ.jpg",
+            "rating": "7.1",
+            "year": 2021
+        },
         "/series/Walker_Independence": {
             "tmdbId": 201877,
             "posterPath": "/rGzAgHulEen6QxPe5NpvfjPkQSa.jpg",
             "backdropPath": "/cxEg97JnsXNvNA33zR4cbZ0FJiX.jpg",
             "rating": "6.6",
             "year": 2022
+        },
+        "/series/WandaVision": {
+            "tmdbId": 85271,
+            "posterPath": "/5M5f2qGojFc6eCSXs9FITA5jF8f.jpg",
+            "backdropPath": "/cq62fLH3vwOmiaLKMqkDI86tPtH.jpg",
+            "rating": "8.2",
+            "year": 2021
+        },
+        "/series/Warrior_Nun": {
+            "tmdbId": 87689,
+            "posterPath": "/lm6xzriTGvzXb97WfmYSeN10qaS.jpg",
+            "backdropPath": "/eLQx33dMaa5mW16TFIZbhaeSqer.jpg",
+            "rating": "7.9",
+            "year": 2020
         },
         "/series/Wednesday": {
             "tmdbId": 119051,
@@ -3235,6 +4827,13 @@
             "rating": "8.0",
             "year": 2016
         },
+        "/series/What_If": {
+            "tmdbId": 91363,
+            "posterPath": "/coZD3orPsfhPrZKaquqT79HHbvM.jpg",
+            "backdropPath": "/jnzoh5qoxRLFRIQAxnl6D3RStPC.jpg",
+            "rating": "8.0",
+            "year": 2021
+        },
         "/series/Widows_Bay": {
             "tmdbId": 270476,
             "posterPath": "/7Dc2FNMcOeNO61W2rOKgJDoVJ63.jpg",
@@ -3249,6 +4848,13 @@
             "backdropPath": "/7NVEoLneY7Ems0GRh30Aj2R3Ynm.jpg",
             "rating": "7.5",
             "year": 2015
+        },
+        "/series/Wolf_Like_Me": {
+            "tmdbId": 136738,
+            "posterPath": "/cK5NHsMBVIzzg0DYlBN3Oe1p400.jpg",
+            "backdropPath": "/AozlVRc0oAx7R2PoPL0gMZBrmAV.jpg",
+            "rating": "7.2",
+            "year": 2022
         },
         "/series/Wonder_Man": {
             "tmdbId": 198178,
@@ -3271,6 +4877,27 @@
             "rating": "8.7",
             "year": 2024
         },
+        "/series/YOU": {
+            "tmdbId": 78191,
+            "posterPath": "/bpwbuVuBYmLqtG2FOFslrM1KJft.jpg",
+            "backdropPath": "/wY1US9I51xxkwDJXQp6ktmhfh2Z.jpg",
+            "rating": "8.0",
+            "year": 2018
+        },
+        "/series/Y_The_Last_Man": {
+            "tmdbId": 86550,
+            "posterPath": "/9MPrI3aO7IVtegQ9L1ytbj9eDjg.jpg",
+            "backdropPath": "/z97rfiQ57Onqng3r4NomSBJRN0H.jpg",
+            "rating": "6.6",
+            "year": 2021
+        },
+        "/series/Young_Rock": {
+            "tmdbId": 97754,
+            "posterPath": "/9aT7QooFVNQDpfEeHiPdn40gbpG.jpg",
+            "backdropPath": "/sapGYDrYvcPDX4ux0UaR9OurGGK.jpg",
+            "rating": "6.9",
+            "year": 2021
+        },
         "/series/Young_Sherlock": {
             "tmdbId": 255661,
             "posterPath": "/52UzDGe5rdaswTT9pa0masj25Z8.jpg",
@@ -3291,6 +4918,20 @@
             "backdropPath": "/jUpFwJLfa36Xd89Ma2lNAR7HCoO.jpg",
             "rating": "7.7",
             "year": 2025
+        },
+        "/series/Your_Honor": {
+            "tmdbId": 86430,
+            "posterPath": "/7RdYI2Cy8EgP891nLkfHEGffbk0.jpg",
+            "backdropPath": "/1zrOZs0WVR7oumlbHWRnvt88KGs.jpg",
+            "rating": "8.0",
+            "year": 2020
+        },
+        "/series/ZeroZeroZero": {
+            "tmdbId": 92137,
+            "posterPath": "/29Vm6PMwQwWEKSI0C8adr2nKVV7.jpg",
+            "backdropPath": "/7EYiTcdSfc1H06dODGouMweGY1C.jpg",
+            "rating": "7.8",
+            "year": 2020
         },
         "/series/Zero_Day": {
             "tmdbId": 216082,

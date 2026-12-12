@@ -1,7 +1,7 @@
 package com.kraat.lostfilmnewtv.data.auth
 
 import com.kraat.lostfilmnewtv.data.model.LostFilmSession
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeClient
+import com.kraat.lostfilmnewtv.data.network.LostFilmLoginClient
 import com.kraat.lostfilmnewtv.data.network.LostFilmSessionVerifier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,7 +30,7 @@ class AuthRepositoryTest {
                 expired = false,
             )
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient("https://auth.example.test", OkHttpClient()),
+                loginClient = LostFilmLoginClient(OkHttpClient()),
                 sessionStore = sessionStore,
                 sessionVerifier = LostFilmSessionVerifier(
                     probeUrl = verifierServer.url("/").toString(),
@@ -61,7 +61,7 @@ class AuthRepositoryTest {
                 expired = false,
             )
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient("https://auth.example.test", OkHttpClient()),
+                loginClient = LostFilmLoginClient(OkHttpClient()),
                 sessionStore = sessionStore,
                 sessionVerifier = LostFilmSessionVerifier(
                     probeUrl = verifierServer.url("/").toString(),
@@ -92,7 +92,7 @@ class AuthRepositoryTest {
                 expired = false,
             )
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient("https://auth.example.test", OkHttpClient()),
+                loginClient = LostFilmLoginClient(OkHttpClient()),
                 sessionStore = sessionStore,
                 sessionVerifier = LostFilmSessionVerifier(
                     probeUrl = verifierServer.url("/").toString(),
@@ -113,6 +113,29 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun getAuthState_keepsSavedSessionForUnrecognizedHtmlAndCoalescesRepeatedChecks() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<html>Checking your browser</html>"))
+            val saved = LostFilmSession(cookies = emptyList())
+            val store = FakeSessionStore(session = saved)
+            val client = OkHttpClient()
+            val repository = AuthRepository(
+                LostFilmLoginClient(client),
+                store,
+                LostFilmSessionVerifier(client, server.url("/").toString()),
+                verificationMaxAttempts = 1,
+            )
+
+            repeat(2) {
+                assertTrue(repository.getAuthState().isAuthenticated)
+                assertFalse(store.expired)
+                assertEquals(saved, store.session)
+            }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun getAuthState_respectsPreviouslyExpiredStoreWithoutRecheckingNetwork() = runTest {
         val sessionStore = FakeSessionStore(
             session = LostFilmSession(cookies = emptyList()),
@@ -122,7 +145,7 @@ class AuthRepositoryTest {
         verifierServer.start()
         try {
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient("https://auth.example.test", OkHttpClient()),
+                loginClient = LostFilmLoginClient(OkHttpClient()),
                 sessionStore = sessionStore,
                 sessionVerifier = LostFilmSessionVerifier(
                     probeUrl = verifierServer.url("/").toString(),
@@ -144,334 +167,90 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun claimAndPersistSession_finalizes_whenVerificationSucceeds() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(204))
-        verifierServer.enqueue(authenticatedProbeResponse())
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
+    fun directLoginSavesOnlyVerifiedSession() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("login"))
+            server.enqueue(
+                MockResponse().setBody("""{"result":"ok","success":true}""")
+                    .addHeader("Set-Cookie", "lf_session=local-test-cookie; Path=/"),
+            )
+            server.enqueue(authenticatedProbeResponse())
+            val store = FakeSessionStore()
+            val client = OkHttpClient()
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
+                loginClient = LostFilmLoginClient(client) { server.url("/").toString() },
+                sessionStore = store,
+                sessionVerifier = LostFilmSessionVerifier(client, server.url("/").toString()),
             )
 
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.Authenticated, result)
-            assertNotNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/finalize", bridgeServer.takeRequest().path)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
+            repository.beginPasswordLogin()
+            assertEquals(PasswordLoginResult.Authenticated, repository.loginWithPassword("viewer@example.test", "test-password", null))
+            assertEquals("local-test-cookie", store.session?.cookies?.single()?.value)
+            assertEquals("/", server.takeRequest().path)
+            assertEquals("/ajaxik.users.php", server.takeRequest().path)
+            assertEquals("/", server.takeRequest().path)
         }
     }
 
     @Test
-    fun claimAndPersistSession_releasesAndClears_whenVerificationFails() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(204))
-        verifierServer.enqueue(anonymousProbeResponse())
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
+    fun captchaRetryKeepsServerCookiesAndUsesSameOrigin() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("login"))
+            server.enqueue(
+                MockResponse().setBody("""{"result":"ok","need_captcha":1}""")
+                    .addHeader("Set-Cookie", "challenge=temporary; Path=/"),
+            )
+            server.enqueue(MockResponse().setBody("test-captcha"))
+            server.enqueue(
+                MockResponse().setBody("""{"result":"ok","success":true}""")
+                    .addHeader("Set-Cookie", "lf_session=local-test-cookie; Path=/"),
+            )
+            server.enqueue(authenticatedProbeResponse())
+            val store = FakeSessionStore()
+            val client = OkHttpClient()
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
+                loginClient = LostFilmLoginClient(client) { server.url("/").toString() },
+                sessionStore = store,
+                sessionVerifier = LostFilmSessionVerifier(client, server.url("/").toString()),
             )
 
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.VerificationFailed, result)
-            assertNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/release", bridgeServer.takeRequest().path)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
+            repository.beginPasswordLogin()
+            assertEquals(PasswordLoginResult.NeedCaptcha, repository.loginWithPassword("viewer@example.test", "test-password", null))
+            assertNull(store.session)
+            assertEquals("test-captcha", repository.loadCaptcha().decodeToString())
+            assertEquals(PasswordLoginResult.Authenticated, repository.loginWithPassword("viewer@example.test", "test-password", "abcd"))
+            repeat(2) { server.takeRequest() }
+            val captcha = server.takeRequest()
+            assertTrue(captcha.path!!.startsWith("/simple_captcha.php"))
+            assertEquals("challenge=temporary", captcha.getHeader("Cookie"))
+            val retry = server.takeRequest()
+            assertEquals("challenge=temporary", retry.getHeader("Cookie"))
+            assertTrue(retry.body.readUtf8().contains("need_captcha=1"))
         }
     }
 
     @Test
-    fun claimAndPersistSession_returnsNetworkError_afterTransientProbeFailures() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(204))
-        verifierServer.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        verifierServer.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        verifierServer.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
+    fun anonymousVerificationRejectsNewSessionAndKeepsExistingOne() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("login"))
+            server.enqueue(
+                MockResponse().setBody("""{"result":"ok","success":true}""")
+                    .addHeader("Set-Cookie", "lf_session=local-test-cookie; Path=/"),
+            )
+            server.enqueue(anonymousProbeResponse())
+            val saved = LostFilmSession(emptyList(), accountId = "existing")
+            val store = FakeSessionStore(saved)
+            val client = OkHttpClient()
             val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
+                loginClient = LostFilmLoginClient(client) { server.url("/").toString() },
+                sessionStore = store,
+                sessionVerifier = LostFilmSessionVerifier(client, server.url("/").toString()),
             )
 
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.NetworkError, result)
-            assertNull(sessionStore.session)
-            assertEquals(3, verifierServer.requestCount)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/release", bridgeServer.takeRequest().path)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
+            assertEquals(PasswordLoginResult.VerificationFailed, repository.loginWithPassword("viewer@example.test", "test-password", null))
+            assertEquals(saved, store.session)
         }
     }
-
-    @Test
-    fun claimAndPersistSession_returnsExpired_whenClaimHasExpired() = runTest {
-        val bridgeServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(
-            MockResponse()
-                .setResponseCode(410)
-                .setBody("expired"),
-        )
-        bridgeServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
-            val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = "https://unused.example.test/",
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
-            )
-
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.Expired, result)
-            assertNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals(2, bridgeServer.requestCount)
-        } finally {
-            bridgeServer.shutdown()
-        }
-    }
-
-    @Test
-    fun claimAndPersistSession_keepsSavedSession_whenFinalizeFails() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(503).setBody("temporary"))
-        bridgeServer.enqueue(MockResponse().setResponseCode(503).setBody("temporary"))
-        bridgeServer.enqueue(MockResponse().setResponseCode(503).setBody("temporary"))
-        verifierServer.enqueue(authenticatedProbeResponse())
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
-            val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
-            )
-
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.Authenticated, result)
-            assertNotNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/finalize", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/finalize", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/finalize", bridgeServer.takeRequest().path)
-            assertEquals(5, bridgeServer.requestCount)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
-        }
-    }
-
-    @Test
-    fun claimAndPersistSession_keepsSavedSession_whenFinalizeDoesNotComplete() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
-        verifierServer.enqueue(authenticatedProbeResponse())
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore()
-            val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
-            )
-
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.Authenticated, result)
-            assertNotNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/finalize", bridgeServer.takeRequest().path)
-            assertEquals(3, bridgeServer.requestCount)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
-        }
-    }
-
-    @Test
-    fun claimAndPersistSession_returnsRecoverableFailure_whenLocalSaveFails() = runTest {
-        val bridgeServer = MockWebServer()
-        val verifierServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(claimResponse())
-        verifierServer.enqueue(authenticatedProbeResponse())
-        bridgeServer.start()
-        verifierServer.start()
-        try {
-            val sessionStore = FakeSessionStore(failOnSave = true)
-            val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = sessionStore,
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = verifierServer.url("/").toString(),
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 3,
-                verificationRetryDelayMillis = 1L,
-            )
-
-            repository.startPairing()
-            val result = repository.claimAndPersistSession()
-
-            assertEquals(AuthCompletionResult.RecoverableFailure(), result)
-            assertNull(sessionStore.session)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/claim", bridgeServer.takeRequest().path)
-            assertEquals(2, bridgeServer.requestCount)
-        } finally {
-            bridgeServer.shutdown()
-            verifierServer.shutdown()
-        }
-    }
-
-    @Test
-    fun cancelPairing_postsCancelAndClearsCurrentPairing() = runTest {
-        val bridgeServer = MockWebServer()
-        bridgeServer.enqueue(pairingCreateResponse())
-        bridgeServer.enqueue(MockResponse().setResponseCode(204))
-        bridgeServer.start()
-        try {
-            val repository = AuthRepository(
-                authBridgeClient = AuthBridgeClient(baseUrl(bridgeServer), OkHttpClient()),
-                sessionStore = FakeSessionStore(),
-                sessionVerifier = LostFilmSessionVerifier(
-                    probeUrl = "https://unused.example.test/",
-                    okHttpClient = OkHttpClient(),
-                ),
-                verificationMaxAttempts = 1,
-                verificationRetryDelayMillis = 1L,
-            )
-
-            repository.startPairing()
-            repository.cancelPairing()
-            val afterCancel = repository.pollPairingStatus()
-
-            assertNull(afterCancel)
-            assertEquals("/api/pairings", bridgeServer.takeRequest().path)
-            assertEquals("/api/pairings/pair-123/cancel", bridgeServer.takeRequest().path)
-            assertEquals(2, bridgeServer.requestCount)
-        } finally {
-            bridgeServer.shutdown()
-        }
-    }
-
-    private fun baseUrl(server: MockWebServer): String = server.url("/").toString().removeSuffix("/")
-
-    private fun pairingCreateResponse(): MockResponse = MockResponse()
-        .setResponseCode(200)
-        .setBody(
-            """
-            {
-              "pairingId": "pair-123",
-              "pairingSecret": "secret-456",
-              "phoneVerifier": "phone-789",
-              "userCode": "ABC123",
-              "verificationUrl": "https://phone-789.auth.example.test/",
-              "status": "pending",
-              "expiresIn": 120,
-              "pollInterval": 5
-            }
-            """.trimIndent(),
-        )
-
-    private fun claimResponse(): MockResponse = MockResponse()
-        .setResponseCode(200)
-        .setBody(
-            """
-            {
-              "cookies": [
-                { "name": "lf_session", "value": "cookie-value", "domain": ".lostfilm.today", "path": "/" },
-                { "name": "uid", "value": "42", "domain": ".lostfilm.today", "path": "/" }
-              ],
-              "accountId": "42"
-            }
-            """.trimIndent(),
-        )
 
     private fun authenticatedProbeResponse(): MockResponse = MockResponse()
         .setResponseCode(200)

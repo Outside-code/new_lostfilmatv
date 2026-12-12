@@ -32,6 +32,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.takeWhile
@@ -58,6 +59,7 @@ private const val FAVORITE_RELEASES_ROOM_FRESH_MS = 15 * 60 * 1000L
 private val LOSTFILM_ZONE: ZoneId = ZoneId.of("Europe/Moscow")
 
 interface FavoritesRepository {
+    fun observeAccountChanges(): Flow<Unit> = emptyFlow()
     fun observeFavoriteReleases(pageNumber: Int = 1): Flow<FavoriteReleasesResult>
     suspend fun loadFavoriteSeries(): FavoriteSeriesResult
     fun observeFavoriteSeries(): Flow<FavoriteSeriesResult> = flow { emit(loadFavoriteSeries()) }
@@ -74,7 +76,9 @@ class FavoritesRepositoryImpl(
     private val favoriteSeriesCache: FavoriteSeriesCache? = null,
     private val activeSessionKey: suspend () -> String? = { null },
     private val catalogPosterIndex: CatalogPosterIndex? = null,
+    private val accountChanges: Flow<Unit> = emptyFlow(),
 ) : FavoritesRepository {
+    override fun observeAccountChanges(): Flow<Unit> = accountChanges
 
     private val favoriteSeriesParser = LostFilmFavoriteSeriesParser()
     private val seasonEpisodesParser = LostFilmSeasonEpisodesParser()
@@ -95,15 +99,20 @@ class FavoritesRepositoryImpl(
     private val watchedMarksCache = ConcurrentHashMap<String, WatchedMarksCacheEntry>()
 
     private data class WatchedMarksCacheEntry(
+        val sessionKey: String?,
         val watchedIds: Set<String>,
         val fetchedAt: Long,
     )
 
     private data class FavoriteReleasesCache(
+        val sessionKey: String?,
         val allItems: List<ReleaseSummary>,
         val favoriteSeriesCount: Int,
         val fetchedAt: Long,
     )
+
+    private suspend fun isCurrentAccount(sessionKey: String?): Boolean =
+        hasAuthenticatedSession() && activeSessionKey() == sessionKey
 
     private data class FavoriteMetadataPage(
         val url: String,
@@ -119,15 +128,25 @@ class FavoritesRepositoryImpl(
     )
 
     override fun observeFavoriteReleases(pageNumber: Int): Flow<FavoriteReleasesResult> = channelFlow {
-        if (!hasAuthenticatedSession()) {
+        val sessionKey = activeSessionKey()
+        if (!hasAuthenticatedSession() || favoriteSeriesCache != null && sessionKey == null) {
             send(FavoriteReleasesResult.Unavailable("Войдите в LostFilm"))
             return@channelFlow
         }
 
         val normalizedPageNumber = pageNumber.coerceAtLeast(1)
+        suspend fun accountChanged(): Boolean {
+            if (isCurrentAccount(sessionKey)) return false
+            send(FavoriteReleasesResult.Unavailable())
+            return true
+        }
 
+        val pageOffset = (normalizedPageNumber - 1) * FAVORITE_RELEASES_PAGE_SIZE
+        var cachedPage: FavoriteReleasesResult.Partial? = null
         try {
-            val cached = favoriteReleasesCacheMutex.withLock { favoriteReleasesCache }
+            val cached = favoriteReleasesCacheMutex.withLock {
+                favoriteReleasesCache?.takeIf { it.sessionKey == sessionKey }
+            }
             val canReuseInMemoryCache = normalizedPageNumber > 1 &&
                 cached != null &&
                 (clock() - cached.fetchedAt) < FAVORITE_RELEASES_CACHE_TTL_MS
@@ -136,13 +155,24 @@ class FavoritesRepositoryImpl(
             val (allItems, favoriteSeriesCount) = if (canReuseInMemoryCache) {
                 cached.allItems to cached.favoriteSeriesCount
             } else {
-                val roomMetadata = releaseDao.getFavoriteReleaseCacheMetadata()
-                val roomCacheFresh = roomMetadata != null &&
-                    (clock() - roomMetadata.fetchedAt) < FAVORITE_RELEASES_ROOM_FRESH_MS
-
-                if (roomMetadata != null) {
-                    val roomItems = releaseDao.getFavoriteReleasesCache().map { it.toModel() }
-                    val pageOffset = (normalizedPageNumber - 1) * FAVORITE_RELEASES_PAGE_SIZE
+                val roomSnapshot = favoriteReleasesCacheMutex.withLock {
+                    if (favoriteSeriesCache != null && favoriteSeriesCache.releaseOwner() != sessionKey) {
+                        null
+                    } else {
+                        releaseDao.getFavoriteReleaseCacheMetadata()?.let { metadata ->
+                            FavoriteReleasesCache(
+                                sessionKey,
+                                releaseDao.getFavoriteReleasesCache().map { it.toModel() },
+                                metadata.favoriteSeriesCount,
+                                metadata.fetchedAt,
+                            )
+                        }
+                    }
+                }
+                if (roomSnapshot != null) {
+                    val roomItems = roomSnapshot.allItems
+                    val roomCacheFresh = roomSnapshot.fetchedAt > 0 &&
+                        clock() - roomSnapshot.fetchedAt < FAVORITE_RELEASES_ROOM_FRESH_MS
                     val pageItems = roomItems
                         .drop(pageOffset)
                         .take(FAVORITE_RELEASES_PAGE_SIZE)
@@ -150,12 +180,9 @@ class FavoritesRepositoryImpl(
                     val enrichedPageItems = tmdbEnrichmentService.enrichSummaries(pageItems)
                         .mapIndexed { index, item -> item.copy(positionInPage = pageOffset + index) }
 
+                    if (accountChanged()) return@channelFlow
                     favoriteReleasesCacheMutex.withLock {
-                        favoriteReleasesCache = FavoriteReleasesCache(
-                            allItems = roomItems,
-                            favoriteSeriesCount = roomMetadata.favoriteSeriesCount,
-                            fetchedAt = roomMetadata.fetchedAt,
-                        )
+                        if (isCurrentAccount(sessionKey)) favoriteReleasesCache = roomSnapshot
                     }
 
                     if (roomCacheFresh) {
@@ -163,37 +190,45 @@ class FavoritesRepositoryImpl(
                             items = enrichedPageItems,
                             pageNumber = normalizedPageNumber,
                             hasNextPage = roomItems.size > pageOffset + FAVORITE_RELEASES_PAGE_SIZE,
-                            favoriteSeriesCount = roomMetadata.favoriteSeriesCount,
+                            favoriteSeriesCount = roomSnapshot.favoriteSeriesCount,
                         ))
                         return@channelFlow
                     }
 
-                    send(FavoriteReleasesResult.Partial(
-                        items = enrichedPageItems,
-                        favoriteSeriesCount = roomMetadata.favoriteSeriesCount,
-                    ))
+                    if (enrichedPageItems.isNotEmpty()) {
+                        val fallback = FavoriteReleasesResult.Partial(enrichedPageItems, roomSnapshot.favoriteSeriesCount)
+                        cachedPage = fallback
+                        send(fallback)
+                    }
                 }
 
-                val fetched = fetchAllFavoriteReleasesStreaming { partialItems, total ->
-                    send(FavoriteReleasesResult.Partial(items = partialItems, favoriteSeriesCount = total))
+                val fetched = fetchAllFavoriteReleasesStreaming(sessionKey) { partialItems, total ->
+                    if (isCurrentAccount(sessionKey)) {
+                        val merged = mergePartialFavorites(partialItems, roomSnapshot?.allItems.orEmpty())
+                            .drop(pageOffset).take(FAVORITE_RELEASES_PAGE_SIZE)
+                        if (merged.isNotEmpty()) send(FavoriteReleasesResult.Partial(merged, total))
+                    }
                 } ?: run {
-                    send(FavoriteReleasesResult.Unavailable())
+                    if (!accountChanged() && cachedPage == null) send(FavoriteReleasesResult.Unavailable())
                     return@channelFlow
                 }
+                val mergedItems = if (fetched.isComplete) fetched.allItems else
+                    mergePartialFavorites(fetched.allItems, roomSnapshot?.allItems.orEmpty())
                 val now = clock()
                 fetchIsComplete = fetched.isComplete
                 favoriteReleasesCacheMutex.withLock {
+                    if (accountChanged()) return@channelFlow
                     favoriteReleasesCache = FavoriteReleasesCache(
-                        allItems = fetched.allItems,
+                        sessionKey = sessionKey,
+                        allItems = mergedItems,
                         favoriteSeriesCount = fetched.favoriteSeriesCount,
                         // Неполный список помечаем устаревшим, чтобы он не жил в кэше как свежий.
                         fetchedAt = if (fetched.isComplete) now else 0L,
                     )
                 }
-                fetched.allItems to fetched.favoriteSeriesCount
+                mergedItems to fetched.favoriteSeriesCount
             }
 
-            val pageOffset = (normalizedPageNumber - 1) * FAVORITE_RELEASES_PAGE_SIZE
             val items = allItems
                 .drop(pageOffset)
                 .take(FAVORITE_RELEASES_PAGE_SIZE)
@@ -202,12 +237,19 @@ class FavoritesRepositoryImpl(
             val enrichedItems = tmdbEnrichmentService.enrichSummaries(items)
                 .mapIndexed { index, item -> item.copy(positionInPage = pageOffset + index) }
 
+            if (accountChanged()) return@channelFlow
             persistFavoriteReleasesToRoom(
+                sessionKey = sessionKey,
                 allItems = allItems,
                 favoriteSeriesCount = favoriteSeriesCount,
                 isComplete = fetchIsComplete,
             )
 
+            if (accountChanged()) return@channelFlow
+            if (!fetchIsComplete && enrichedItems.isNotEmpty()) {
+                send(FavoriteReleasesResult.Partial(enrichedItems, favoriteSeriesCount))
+                return@channelFlow
+            }
             send(FavoriteReleasesResult.Success(
                 items = enrichedItems,
                 pageNumber = normalizedPageNumber,
@@ -218,20 +260,27 @@ class FavoritesRepositoryImpl(
             throw exception
         } catch (e: IOException) {
             Log.w(TAG, "Failed to load favorite releases", e)
-            send(FavoriteReleasesResult.Unavailable())
+            if (isCurrentAccount(sessionKey) && cachedPage == null) send(FavoriteReleasesResult.Unavailable())
         }
     }
 
-    private suspend fun getOrFetchWatchedMarks(serialId: String, refererUrl: String): Set<String> {
+    private fun mergePartialFavorites(fresh: List<ReleaseSummary>, cached: List<ReleaseSummary>): List<ReleaseSummary> =
+        (fresh + cached).distinctBy { it.detailsUrl }
+            .sortedByDescending { parseFavoriteReleaseDate(it.releaseDateRu) ?: LocalDate.MIN }
+
+    private suspend fun getOrFetchWatchedMarks(sessionKey: String?, serialId: String, refererUrl: String): Set<String> {
         val now = clock()
-        val cacheEntry = watchedMarksCache[serialId]
+        val cacheEntry = watchedMarksCache[serialId]?.takeIf { it.sessionKey == sessionKey }
         if (cacheEntry != null && (now - cacheEntry.fetchedAt) < 30 * 60 * 1000L) { // 30 min cache TTL
             return cacheEntry.watchedIds
         }
         return try {
             val marksJson = httpClient.fetchSeasonWatchedEpisodeMarks(refererUrl, serialId)
             val parsedIds = seasonEpisodesParser.parseWatchedEpisodeIds(marksJson)
-            watchedMarksCache[serialId] = WatchedMarksCacheEntry(parsedIds, now)
+                ?: return cacheEntry?.watchedIds.orEmpty()
+            if (isCurrentAccount(sessionKey)) {
+                watchedMarksCache[serialId] = WatchedMarksCacheEntry(sessionKey, parsedIds, now)
+            }
             parsedIds
         } catch (e: IOException) {
             Log.w(TAG, "Failed to fetch watched marks for serialId=$serialId", e)
@@ -240,6 +289,7 @@ class FavoritesRepositoryImpl(
     }
 
     private suspend fun fetchAllFavoriteReleasesStreaming(
+        sessionKey: String?,
         onPartial: suspend (items: List<ReleaseSummary>, favoriteSeriesCount: Int) -> Unit,
     ): AllFavoriteReleasesFetch? {
         val favoritesHtml = httpClient.fetchAccountPage(favoriteSeriesRoute)
@@ -288,7 +338,7 @@ class FavoritesRepositoryImpl(
                         }
 
                         val recentSeriesId = serialId?.takeIf { parsedUncheckedEpisodes.hasRecentRelease() }
-                        var watchedEpisodeIds = recentSeriesId?.let { getOrFetchWatchedMarks(it, seasonsUrl) }.orEmpty()
+                        var watchedEpisodeIds = recentSeriesId?.let { getOrFetchWatchedMarks(sessionKey, it, seasonsUrl) }.orEmpty()
 
                         if (watchedEpisodeIds.isEmpty() && recentSeriesId != null) {
                             try {
@@ -364,9 +414,11 @@ class FavoritesRepositoryImpl(
     }
 
     private suspend fun invalidateFavoriteReleasesCache() {
-        favoriteReleasesCacheMutex.withLock { favoriteReleasesCache = null }
-        releaseDao.deleteAllFavoriteReleasesCache()
-        releaseDao.deleteAllFavoriteReleasesCacheMetadata()
+        favoriteReleasesCacheMutex.withLock {
+            favoriteReleasesCache = null
+            releaseDao.deleteAllFavoriteReleasesCacheMetadata()
+            releaseDao.deleteAllFavoriteReleasesCache()
+        }
     }
 
     override suspend fun invalidateCache() {
@@ -374,6 +426,7 @@ class FavoritesRepositoryImpl(
     }
 
     private suspend fun persistFavoriteReleasesToRoom(
+        sessionKey: String?,
         allItems: List<ReleaseSummary>,
         favoriteSeriesCount: Int,
         isComplete: Boolean = true,
@@ -389,7 +442,16 @@ class FavoritesRepositoryImpl(
             favoriteSeriesCount = favoriteSeriesCount,
             itemCount = allItems.size,
         )
-        releaseDao.replaceFavoriteReleasesCache(cacheEntities, metadata)
+        withContext(Dispatchers.IO) {
+            favoriteReleasesCacheMutex.withLock {
+                if (!isCurrentAccount(sessionKey)) return@withLock
+                val changesOwner = favoriteSeriesCache != null && favoriteSeriesCache.releaseOwner() != sessionKey
+                // Invalidate ownership before replacing rows so an interrupted write cannot expose another account's data.
+                if (changesOwner && favoriteSeriesCache?.writeReleaseOwner(null) != true) return@withLock
+                releaseDao.replaceFavoriteReleasesCache(cacheEntities, metadata)
+                if (changesOwner) favoriteSeriesCache?.writeReleaseOwner(sessionKey)
+            }
+        }
     }
 
     override suspend fun loadFavoriteSeries(): FavoriteSeriesResult = observeFavoriteSeries().last()
@@ -420,6 +482,10 @@ class FavoritesRepositoryImpl(
             }
 
         val savedCards = cached?.items?.withLocalSeriesArtwork()
+        if (!favoriteSeriesMutex.withLock { sessionAndRevisionMatch() }) {
+            emit(FavoriteSeriesResult.Unavailable())
+            return@flow
+        }
         if (savedCards != null) emit(FavoriteSeriesResult.Success(savedCards))
         var hasSnapshot = cached != null
         try {
@@ -478,13 +544,13 @@ class FavoritesRepositoryImpl(
         }
 
     private suspend fun updateFavoriteSeriesCache(detailsUrl: String, isFavorite: Boolean) {
-        val seriesUrl = seriesRootUrlRegex().matchEntire(detailsUrl)?.groupValues?.get(1) ?: return
+        val seriesUrl = seriesRootUrlRegex().matchEntire(resolveUrl(detailsUrl))?.groupValues?.get(1) ?: return
         favoriteSeriesMutex.withLock {
             favoriteSeriesRevision++
             val sessionKey = activeSessionKey() ?: return
             val cached = favoriteSeriesCache?.read(sessionKey) ?: return
             val items = if (isFavorite) cached.items else cached.items.filterNot {
-                seriesRootUrlRegex().matchEntire(it.detailsUrl)?.groupValues?.get(1) == seriesUrl
+                seriesRootUrlRegex().matchEntire(resolveUrl(it.detailsUrl))?.groupValues?.get(1) == seriesUrl
             }
             favoriteSeriesCache.write(cached.copy(fetchedAt = 0, items = items))
         }
@@ -498,10 +564,12 @@ class FavoritesRepositoryImpl(
             return FavoriteMutationResult.RequiresLogin()
         }
 
+        val sessionKey = activeSessionKey()
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         return try {
             val favoritePage = fetchFavoriteMetadataPage(normalizedDetailsUrl)
                 ?: return FavoriteMutationResult.Error("Не удалось обновить избранное")
+            if (!isCurrentAccount(sessionKey)) return FavoriteMutationResult.RequiresLogin()
             val favoriteMetadata = favoritePage.metadata
             persistFavoriteMetadata(normalizedDetailsUrl, favoriteMetadata)
 
@@ -525,6 +593,7 @@ class FavoritesRepositoryImpl(
                     detailsParser.parseFavoriteMetadata(refreshedHtml)?.isFavorite
                 }
             }
+            if (!isCurrentAccount(sessionKey)) return FavoriteMutationResult.RequiresLogin()
             effectiveFavoriteState?.let { state ->
                 persistFavoriteMetadata(normalizedDetailsUrl, favoriteMetadata.copy(isFavorite = state))
             }

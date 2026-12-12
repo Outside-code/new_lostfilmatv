@@ -55,9 +55,10 @@ class ReleaseDaoReplacePageTest {
         )
 
         // Лента перезагрузила страницу: парсер снова принёс её без artwork.
-        dao.replacePage(pageNumber = 1, summaries = listOf(parsed("a"), parsed("b")), metadata = metadata(1))
+        val saved = dao.replacePage(pageNumber = 1, summaries = listOf(parsed("a"), parsed("b")), metadata = metadata(1))
 
         val stored = dao.getSummary("a")!!
+        assertEquals(dao.getPageSummaries(1), saved)
         assertEquals("https://image.tmdb.org/poster-a.jpg", stored.posterUrl)
         assertEquals("https://image.tmdb.org/backdrop-a.jpg", stored.backdropUrl)
         assertEquals("Описание серии", stored.episodeOverviewRu)

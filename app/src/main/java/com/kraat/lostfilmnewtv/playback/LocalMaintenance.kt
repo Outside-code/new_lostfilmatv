@@ -9,8 +9,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import coil.annotation.ExperimentalCoilApi
-import coil.imageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.imageLoader
 import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject

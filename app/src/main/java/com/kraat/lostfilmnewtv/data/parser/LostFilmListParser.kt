@@ -11,6 +11,7 @@ val BASE_URL: String get() = LostFilmBaseUrl.get()
 private val seasonEpisodeRegex = Regex("""(\d+)\s+сезон\s+(\d+)\s+серия""")
 private val specialEpisodeRegex = Regex("""спецэпизод\s+(\d+)""", RegexOption.IGNORE_CASE)
 private val additionalEpisodeUrlRegex = Regex(""".*/additional/episode_(\d+)/?""")
+private val paginatorRegex = Regex("""/new/page_(\d+)""")
 private val yearRegex = Regex("""\b(19|20)\d{2}\b""")
 
 data class ReleaseWatchMarker(
@@ -19,33 +20,59 @@ data class ReleaseWatchMarker(
     val serialId: String,
 )
 
+internal data class ParsedNewReleasesPage(
+    val items: List<ReleaseSummary>,
+    val watchMarkers: List<ReleaseWatchMarker>,
+    val hasReleaseList: Boolean,
+    val hasNextPage: Boolean,
+)
+
 class LostFilmListParser {
     fun parse(
         html: String,
         pageNumber: Int,
         fetchedAt: Long = 0L,
-    ): List<ReleaseSummary> {
-        val document = Jsoup.parse(html, BASE_URL)
+    ): List<ReleaseSummary> =
+        parseRows(Jsoup.parse(html, BASE_URL).select(".serials-list .row"), pageNumber, fetchedAt)
 
-        return document.select(".serials-list .row").mapIndexedNotNull { index, row ->
-            try {
-                parseRow(
-                    row = row,
-                    pageNumber = pageNumber,
-                    positionInPage = index,
-                    fetchedAt = fetchedAt,
-                )
-            } catch (e: Exception) {
-                Log.w("LostFilmListParser", "Skipping malformed row $index", e)
-                null
-            }
+    internal fun parseNewReleasesPage(
+        html: String,
+        pageNumber: Int,
+        fetchedAt: Long,
+        includeWatchMarkers: Boolean,
+    ): ParsedNewReleasesPage {
+        val document = Jsoup.parse(html, BASE_URL)
+        val rows = document.select(".serials-list .row")
+        val items = parseRows(rows, pageNumber, fetchedAt)
+        val highestPageNumber = document.select("a[href*=/new/page_]")
+            .mapNotNull { paginatorRegex.find(it.attr("href"))?.groupValues?.get(1)?.toIntOrNull() }
+            .maxOrNull()
+        return ParsedNewReleasesPage(
+            items = items,
+            watchMarkers = if (includeWatchMarkers) parseWatchMarkers(rows) else emptyList(),
+            hasReleaseList = document.selectFirst(".serials-list") != null,
+            hasNextPage = items.isNotEmpty() && (highestPageNumber == null || pageNumber < highestPageNumber),
+        )
+    }
+
+    private fun parseRows(
+        rows: List<Element>,
+        pageNumber: Int,
+        fetchedAt: Long,
+    ): List<ReleaseSummary> = rows.mapIndexedNotNull { index, row ->
+        try {
+            parseRow(row, pageNumber, index, fetchedAt)
+        } catch (e: Exception) {
+            Log.w("LostFilmListParser", "Skipping malformed row $index", e)
+            null
         }
     }
 
-    fun parseWatchMarkers(html: String): List<ReleaseWatchMarker> {
-        val document = Jsoup.parse(html, BASE_URL)
+    fun parseWatchMarkers(html: String): List<ReleaseWatchMarker> =
+        parseWatchMarkers(Jsoup.parse(html, BASE_URL).select(".serials-list .row"))
 
-        return document.select(".serials-list .row").mapNotNull { row ->
+    private fun parseWatchMarkers(rows: List<Element>): List<ReleaseWatchMarker> =
+        rows.mapNotNull { row ->
             val detailsUrl = row.selectFirst("a[href]:not(.comment-blue-box)")
                 .absoluteUrl("href")
                 .takeIf { it.isNotBlank() }
@@ -68,7 +95,6 @@ class LostFilmListParser {
                 serialId = serialId,
             )
         }
-    }
 
     private fun parseRow(
         row: Element,

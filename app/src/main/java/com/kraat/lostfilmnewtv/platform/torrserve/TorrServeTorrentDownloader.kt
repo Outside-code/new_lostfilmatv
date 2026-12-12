@@ -47,7 +47,11 @@ class TorrServeTorrentDownloader(
             }
 
             val body = response.body ?: throw IOException("Empty torrent response")
-            val bytes = body.bytes()
+            if (body.contentLength() > MAX_TORRENT_BYTES) throw IOException("Torrent file is too large")
+            val bytes = body.source().let { source ->
+                if (source.request(MAX_TORRENT_BYTES + 1)) throw IOException("Torrent file is too large")
+                source.readByteArray()
+            }
             if (!looksLikeTorrent(bytes, body.contentType()?.toString().orEmpty())) {
                 Log.w(TAG, "Torrent download did not return a torrent file")
                 throw IOException("Response is not a torrent file")
@@ -79,6 +83,7 @@ class TorrServeTorrentDownloader(
     private fun String.redactedForLog(): String = substringBefore("?")
 
     private companion object {
+        const val MAX_TORRENT_BYTES = 8L * 1024 * 1024
         const val TAG = "TorrServeDownloader"
     }
 }

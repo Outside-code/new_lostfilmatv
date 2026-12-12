@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
+import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -58,7 +59,8 @@ import com.kraat.lostfilmnewtv.ui.theme.HomeTextSecondary
 import com.kraat.lostfilmnewtv.ui.theme.SelectionSurface
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 
-private val SettingsControlShape = RoundedCornerShape(10.dp)
+private val SettingsControlShape
+    @Composable get() = RoundedCornerShape(LocalLostFilmPalette.current.buttonRadius)
 
 @Composable
 fun SettingsTvButton(

@@ -1,44 +1,64 @@
 package com.kraat.lostfilmnewtv.data.network
 
-import coil.intercept.Interceptor
-import coil.memory.MemoryCache
-import coil.request.ErrorResult
-import coil.request.ImageResult
-import com.kraat.lostfilmnewtv.BuildConfig
+import coil3.intercept.Interceptor
+import coil3.network.HttpException
+import coil3.request.ErrorResult
+import coil3.request.ImageResult
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import java.io.IOException
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal class TmdbImageInterceptor(
-    private val cachePrefix: String = "${BuildConfig.AUTH_BRIDGE_BASE_URL}/api/tmdb/t/p/",
+    private val cachePrefix: String = "tmdb-image/",
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        val url = request.data as? String ?: return chain.proceed(request)
+        val url = request.data as? String ?: return chain.proceed()
         val path = imagePath(url)
         if (path == null) {
             return if (hasUaDomain(url)) ErrorResult(null, request, IOException("Artwork host is disabled"))
-            else chain.proceed(request)
+            else chain.proceed()
         }
 
-        val directUrl = TMDB_DIRECT_IMAGE_PREFIX + path
-        // The old key is kept for disk cache compatibility. Only directUrl goes to the network.
-        val builder = request.newBuilder()
-            .diskCacheKey(request.diskCacheKey ?: cachePrefix + path)
-            .data(directUrl)
-        if (request.memoryCacheKey == null && request.transformations.isEmpty()) {
-            builder.memoryCacheKey(MemoryCache.Key(directUrl))
+        val directRequest = request.directRequest(path)
+        val size = path.substringBefore('/')
+        if (size == "w1920") {
+            val result = chain.withRequest(directRequest).proceed()
+            val status = ((result as? ErrorResult)?.throwable as? HttpException)?.response?.code
+            return if (status == 400 || status == 404 || status == 410) {
+                chain.withRequest(request.directRequest("w1280/${path.substringAfter('/')}")).proceed()
+            } else result
         }
-        val directRequest = builder.build()
-        if (path.substringBefore('/') !in setOf("w185", "w342", "w500")) {
-            return chain.proceed(directRequest)
-        }
-        return withTimeoutOrNull(CDN_THUMBNAIL_TIMEOUT_MS) { chain.proceed(directRequest) }
-            ?: ErrorResult(null, directRequest, IOException("TMDB image request timed out"))
+        if (size !in setOf("w185", "w342", "w500")) return chain.withRequest(directRequest).proceed()
+        val firstResult = withTimeoutOrNull(CDN_THUMBNAIL_TIMEOUT_MS) { chain.withRequest(directRequest).proceed() }
+        val error = (firstResult as? ErrorResult)?.throwable
+        val status = (error as? HttpException)?.response?.code
+        val smallerVariant = size == "w500" && status in listOf(400, 404, 410)
+        val transientError = error is IOException || status == 408 || (status != null && status in 500..599)
+        if (firstResult != null && !smallerVariant && !transientError) return firstResult
+
+        // A timeout can be due to rapid scrolling, even while the CDN is reachable.
+        // Give the visible card a second chance with a smaller download on the same host.
+        val retryRequest = if (size == "w500") {
+            request.directRequest("w342/${path.substringAfter('/')}")
+        } else directRequest
+        return withTimeoutOrNull(CDN_THUMBNAIL_RETRY_TIMEOUT_MS) { chain.withRequest(retryRequest).proceed() }
+            ?: ErrorResult(null, retryRequest, IOException("TMDB image request timed out"))
+    }
+
+    private fun ImageRequest.directRequest(path: String): ImageRequest {
+        val url = TMDB_DIRECT_IMAGE_PREFIX + path
+        // Normalize legacy proxy URLs to the same cache entry and public CDN request.
+        val builder = newBuilder().diskCacheKey(diskCacheKey ?: cachePrefix + path).data(url)
+        if (memoryCacheKey == null && transformations.isEmpty()) builder.memoryCacheKey(url)
+        return builder.build()
     }
 
     companion object {
         private const val CDN_THUMBNAIL_TIMEOUT_MS = 2_500L
+        private const val CDN_THUMBNAIL_RETRY_TIMEOUT_MS = 4_000L
         const val TMDB_DIRECT_IMAGE_PREFIX = "https://image.tmdb.org/t/p/"
         private const val LEGACY_IMAGE_PATH = "/api/tmdb/t/p/"
         private val imageFile = Regex("(?:original|[wh][0-9]+)/[A-Za-z0-9_.-]+[.](?:jpe?g|png|webp)", RegexOption.IGNORE_CASE)

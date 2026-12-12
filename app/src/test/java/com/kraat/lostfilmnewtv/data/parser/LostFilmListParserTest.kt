@@ -85,6 +85,20 @@ class LostFilmListParserTest {
     }
 
     @Test
+    fun parsesReleasesWatchMarkersAndPaginationFromOnePage() {
+        val html = fixture("new-page-1.html")
+        val parser = LostFilmListParser()
+
+        val page = parser.parseNewReleasesPage(html, pageNumber = 1, fetchedAt = 42, includeWatchMarkers = true)
+
+        assertEquals(parser.parse(html, pageNumber = 1, fetchedAt = 42), page.items)
+        assertEquals(parser.parseWatchMarkers(html), page.watchMarkers)
+        assertTrue(page.hasReleaseList)
+        assertTrue(page.hasNextPage)
+        assertTrue(parser.parseNewReleasesPage(html, 1, 42, includeWatchMarkers = false).watchMarkers.isEmpty())
+    }
+
+    @Test
     fun fallsBackToEnglishEpisodeTitle_whenRussianTitleMissingInListRow() {
         val html = """
             <div class="serials-list">

@@ -1,7 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.auth
 
-import android.net.Uri
-import android.provider.Settings
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,7 +17,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.kraat.lostfilmnewtv.R
@@ -26,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kraat.lostfilmnewtv.data.model.PairingSession
+import com.kraat.lostfilmnewtv.data.auth.PhoneLoginServer
 import com.kraat.lostfilmnewtv.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -38,26 +41,16 @@ fun AuthScreen(
     onNavigateBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val deviceId = remember(context) {
-        Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
-    }
-    val leave = {
-        viewModel.cancelAuth()
-        onNavigateBack()
-    }
+    val leave = { onNavigateBack() }
     BackHandler(onBack = leave)
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.leaveAuthScreen() }
+    }
     LaunchedEffect(autoStart) {
-        if (autoStart && state is AuthUiState.Idle) viewModel.startAuth()
+        if (autoStart && state is AuthUiState.Idle) viewModel.startPhoneLoginLan()
     }
     LaunchedEffect(state) {
         if (state is AuthUiState.Authenticated) onAuthComplete()
-    }
-    val pairing = when (val current = state) {
-        is AuthUiState.WaitingForPhoneOpen -> current.pairing
-        is AuthUiState.WaitingForPhoneLogin -> current.pairing
-        is AuthUiState.VerifyingSession -> current.pairing
-        else -> null
     }
 
     Row(
@@ -77,13 +70,15 @@ fun AuthScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.width(240.dp).height(52.dp),
             )
-            Text("Вход с телефона", color = TextPrimary, fontSize = 34.sp,
+            Text("Вход в LostFilm", color = TextPrimary, fontSize = 34.sp,
                 lineHeight = 40.sp, fontWeight = FontWeight.Bold)
-            Text("Любимые сериалы и история просмотра —\nна вашем телевизоре.",
-                color = HomeTextSecondary, fontSize = 16.sp, lineHeight = 24.sp)
-            AuthStep("01", "Наведите камеру на QR-код", "Откройте ссылку на телефоне.")
-            AuthStep("02", "Войдите в аккаунт LostFilm", "Введите данные в браузере телефона.")
-            AuthStep("03", "Продолжайте на телевизоре", "Экран обновится автоматически.")
+            Text(
+                text = "Подключите телефон к той же домашней сети, что и телевизор. " +
+                    "Отсканируйте QR-код и войдите в аккаунт LostFilm.",
+                color = HomeTextSecondary,
+                fontSize = 17.sp,
+                lineHeight = 25.sp,
+            )
         }
         Column(
             Modifier.width(304.dp).verticalScroll(rememberScrollState())
@@ -92,31 +87,33 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (pairing != null) {
-                PairingCode(pairing, deviceId, state)
-                AuthAction("Отменить", state::class, leave)
-            } else when (val current = state) {
+            when (val current = state) {
+                is AuthUiState.WaitingForPhoneLan -> {
+                    PhoneLoginCode(current.url)
+                    AuthAction("Войти на телевизоре", null, viewModel::startCredentialsLogin)
+                    AuthAction("Назад", state::class, leave)
+                }
+                is AuthUiState.EnterCredentials -> CredentialsForm(current, viewModel, leave)
                 AuthUiState.CreatingCode -> {
                     CircularProgressIndicator(color = HomeAccentGold)
                     Text("Создаём QR-код…", color = TextPrimary)
-                    Text("Подключаемся к серверу авторизации", color = HomeTextSecondary)
                     AuthAction("Назад", state::class, leave)
                 }
                 AuthUiState.Authenticated -> Text("Вход выполнен", color = HomeAccentGold)
                 AuthUiState.Idle -> {
-                    Text("Подключите аккаунт", color = TextPrimary, fontSize = 22.sp)
-                    AuthAction("Получить QR-код", state::class, viewModel::startAuth)
+                    AuthAction("Войти с телефона", state::class, viewModel::startPhoneLoginLan)
+                    AuthAction("Войти на телевизоре", null, viewModel::startCredentialsLogin)
                     AuthAction("Назад", null, leave)
                 }
-                else -> {
-                    Text(if (current is AuthUiState.Expired) "Код истёк" else "Не удалось войти",
-                        color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text(when (current) {
-                        is AuthUiState.Expired -> current.message
-                        is AuthUiState.RecoverableError -> current.message
-                        else -> "Попробуйте получить новый код."
-                    }, color = HomeTextSecondary, lineHeight = 22.sp)
-                    AuthAction("Получить новый код", state::class, viewModel::retryAuth)
+                is AuthUiState.Expired, is AuthUiState.RecoverableError -> {
+                    val message = when (current) {
+                        is AuthUiState.Expired -> current.messageRes
+                        is AuthUiState.RecoverableError -> current.messageRes
+                        else -> R.string.auth_error_generic
+                    }
+                    Text(stringResource(message), color = HomeTextSecondary, lineHeight = 22.sp)
+                    AuthAction("Попробовать ещё раз", state::class, viewModel::retryAuth)
+                    AuthAction("Войти на телевизоре", null, viewModel::startCredentialsLogin)
                     AuthAction("Назад", null, leave)
                 }
             }
@@ -125,48 +122,79 @@ fun AuthScreen(
 }
 
 @Composable
-private fun PairingCode(pairing: PairingSession, deviceId: String?, state: AuthUiState) {
-    val qrUrl = remember(pairing.verificationUrl, deviceId) {
-        Uri.parse(pairing.verificationUrl).buildUpon().apply {
-            if (!deviceId.isNullOrBlank()) appendQueryParameter("device_id", deviceId)
-        }.build().toString()
-    }
-    val bitmap = remember(qrUrl) { QrCodeGenerator.generateImageBitmap(qrUrl, 768) }
-    var secondsLeft by remember(pairing.pairingId) { mutableIntStateOf(pairing.expiresIn) }
-    LaunchedEffect(pairing.pairingId, pairing.expiresIn) {
-        secondsLeft = pairing.expiresIn.coerceAtLeast(0)
+private fun PhoneLoginCode(url: String) {
+    val bitmap = remember(url) { QrCodeGenerator.generateImageBitmap(url, 768) }
+    var secondsLeft by remember(url) { mutableIntStateOf((PhoneLoginServer.LOGIN_TTL_MS / 1000).toInt()) }
+    LaunchedEffect(url) {
         while (secondsLeft > 0) {
             delay(1000)
             secondsLeft--
         }
     }
-    Text("СКАНИРУЙТЕ КАМЕРОЙ", color = HomeTextSecondary,
-        fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-    Image(bitmap, "QR-код для входа в LostFilm",
-        Modifier.size(208.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(6.dp))
-    Text(pairing.userCode, color = HomeAccentGold, fontSize = 28.sp,
-        letterSpacing = 5.sp, fontWeight = FontWeight.Bold)
-    Text("Код действует ещё ${secondsLeft / 60}:${(secondsLeft % 60).toString().padStart(2, '0')}",
-        color = HomeTextMuted, fontSize = 12.sp)
-    Text(when (state) {
-        is AuthUiState.WaitingForPhoneLogin -> "Телефон подключён. Завершите вход."
-        is AuthUiState.VerifyingSession -> "Проверяем вход…"
-        else -> "Ожидаем подключения телефона…"
-    }, color = HomeTextSecondary, fontSize = 13.sp)
+    Image(
+        bitmap, "QR-код для входа в LostFilm",
+        Modifier.size(208.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(6.dp),
+    )
+    Text(
+        "Код действует ещё ${secondsLeft / 60}:${(secondsLeft % 60).toString().padStart(2, '0')}",
+        color = HomeTextSecondary,
+        fontSize = 13.sp,
+    )
 }
 
 @Composable
-private fun AuthStep(number: String, title: String, subtitle: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(HomePanelSurfaceStrong, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center) {
-            Text(number, color = HomeAccentGold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = HomeTextMuted, fontSize = 12.sp)
-        }
+private fun CredentialsForm(
+    state: AuthUiState.EnterCredentials,
+    viewModel: AuthViewModel,
+    onBack: () -> Unit,
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var captcha by remember(state.captchaImage) { mutableStateOf("") }
+    val emailFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { emailFocus.requestFocus() }
+    OutlinedTextField(
+        value = email,
+        onValueChange = { email = it },
+        label = { Text("E-mail") },
+        singleLine = true,
+        enabled = !state.submitting,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        modifier = Modifier.fillMaxWidth().focusRequester(emailFocus),
+    )
+    OutlinedTextField(
+        value = password,
+        onValueChange = { password = it },
+        label = { Text("Пароль") },
+        singleLine = true,
+        enabled = !state.submitting,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val bytes = state.captchaImage
+    if (bytes != null) {
+        val image = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        image?.let { Image(it, "Код с картинки", Modifier.height(54.dp)) }
+        OutlinedTextField(
+            value = captcha,
+            onValueChange = { captcha = it },
+            label = { Text("Код с картинки") },
+            singleLine = true,
+            enabled = !state.submitting,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(onClick = viewModel::refreshCaptcha) { Text("Обновить картинку") }
     }
+    state.messageRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    Button(
+        onClick = { viewModel.submitCredentials(email, password, captcha) },
+        enabled = !state.submitting,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (state.submitting) "Входим…" else "Войти")
+    }
+    AuthAction("Назад", null, onBack)
 }
 
 @Composable

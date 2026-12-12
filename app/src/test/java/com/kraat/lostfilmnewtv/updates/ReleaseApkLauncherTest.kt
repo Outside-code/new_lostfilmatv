@@ -151,6 +151,8 @@ private class TestReleaseApkLauncher(
 
     override fun isAllowedDirectDownloadUrl(url: HttpUrl): Boolean = true
 
+    override fun verificationMatchesInstalledApp(file: File): Boolean = file.length() > 0L
+
     override fun startPackageInstaller(apkFile: File): Boolean {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(

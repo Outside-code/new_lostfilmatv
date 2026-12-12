@@ -1,11 +1,14 @@
 package com.kraat.lostfilmnewtv.ui.components
 
+import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
+import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
+import com.kraat.lostfilmnewtv.data.network.portraitRequest
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,14 +42,16 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Border
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
+import coil3.size.Scale
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
-import com.kraat.lostfilmnewtv.data.model.needsCatalogPortrait
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.PREFER_LOSTFILM_PORTRAIT
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
+import com.kraat.lostfilmnewtv.data.parser.lostFilmPlaybackThumbnailUrl
 import com.kraat.lostfilmnewtv.data.poster.catalogArtworkUrl
 import com.kraat.lostfilmnewtv.ui.theme.FocusBackground
 import com.kraat.lostfilmnewtv.ui.theme.FocusBorder
@@ -71,14 +76,19 @@ fun PosterCard(
     hasNewEpisode: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     carouselSelected: Boolean? = null,
+    preferLostFilm: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val palette = LocalLostFilmPalette.current
+    val isClassic = LocalAppearance.current.value == LostFilmAppearance.CLASSIC
+    val shape = RoundedCornerShape(palette.posterRadius)
     val overlayColor = if (isFocused) FocusBackground.copy(alpha = 0.82f) else HomePanelSurface.copy(alpha = 0.62f)
     val requestForPoster = rememberPosterRequestFactory()
-    val source = item.posterSource()
+    val source = item.posterSource(preferLostFilm)
     val posterRequest = remember(source, requestForPoster) {
         source?.let(requestForPoster)
     }
+    val context = LocalContext.current
+    val previewRequest = remember(context, source) { source?.lostFilmPreviewRequest(context) }
     val carouselMotion = if (carouselSelected != null) {
         // Scale around the center without changing the slots used by D-pad focus search.
         val emphasis by animateFloatAsState(if (carouselSelected) 1f else 0f, label = "Carousel card focus")
@@ -110,7 +120,7 @@ fun PosterCard(
                 shape = shape
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.5.dp, FocusBorder),
+                border = BorderStroke(if (isClassic) 2.5.dp else 2.dp, FocusBorder),
                 shape = shape
             )
         ),
@@ -126,6 +136,7 @@ fun PosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 placeholderTitle = item.titleRu,
+                preview = previewRequest,
             )
 
             Box(
@@ -166,7 +177,6 @@ fun PosterCard(
 
             PosterBadges(
                 status = if (hasNewEpisode) "Новая серия" else item.availabilityLabel,
-                rating = tmdbPosterRating(item.tmdbRating, item.posterUrl),
                 isWatched = item.isWatched,
                 isFocused = isFocused,
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -178,12 +188,13 @@ fun PosterCard(
 @Composable
 private fun PosterBadges(
     status: String?,
-    rating: String?,
     isWatched: Boolean,
     isFocused: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (status.isNullOrBlank() && rating == null && !isWatched) return
+    if (status.isNullOrBlank() && !isWatched) return
+    val appearance = LocalAppearance.current.value
+    val palette = LocalLostFilmPalette.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -193,46 +204,64 @@ private fun PosterBadges(
             if (!status.isNullOrBlank()) {
                 Text(
                     text = status,
-                    color = HomeAccentGoldGlow,
+                    color = if (appearance == LostFilmAppearance.CLASSIC) HomeAccentGoldGlow else Color.White,
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.background(BadgeSurface, RoundedCornerShape(999.dp))
+                    modifier = Modifier.background(BadgeSurface, RoundedCornerShape(if (appearance == LostFilmAppearance.RED_LABEL) 4.dp else 999.dp))
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (rating != null) PosterRatingBadge(rating)
-            if (isWatched) {
-                val badgeColor = if (isFocused) HomeAccentGoldGlow else HomePanelSurfaceStrong
-                Text(
-                    text = "✓",
-                    color = if (isFocused) Color(0xFF0D1930) else HomeAccentGoldGlow,
-                    fontSize = 8.25.sp,
-                    lineHeight = 8.25.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .padding(top = if (rating == null) 6.dp else 0.dp, end = 6.dp)
-                        .background(badgeColor.copy(alpha = 0.86f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 4.5.dp, vertical = 2.25.dp),
-                )
+        if (isWatched) {
+            val badgeColor = when {
+                appearance != LostFilmAppearance.CLASSIC -> palette.watched
+                isFocused -> HomeAccentGoldGlow
+                else -> HomePanelSurfaceStrong
             }
+            Text(
+                text = "✓",
+                color = when {
+                    appearance != LostFilmAppearance.CLASSIC -> Color.White
+                    isFocused -> Color(0xFF0D1930)
+                    else -> HomeAccentGoldGlow
+                },
+                fontSize = 8.25.sp,
+                lineHeight = 8.25.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .padding(top = 6.dp, end = 6.dp)
+                    .background(badgeColor.copy(alpha = 0.86f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 4.5.dp, vertical = 2.25.dp),
+            )
         }
     }
 }
 
-internal data class PosterSource(val url: String, val preferSeriesPortrait: Boolean, val detailsUrl: String? = null)
+internal data class PosterSource(
+    val url: String,
+    val preferSeriesPortrait: Boolean,
+    val detailsUrl: String? = null,
+    val preferLostFilm: Boolean = false,
+) {
+    fun lostFilmPreviewRequest(context: android.content.Context): ImageRequest? {
+        if (!preferLostFilm || !preferSeriesPortrait) return null
+        val thumbnail = lostFilmPlaybackThumbnailUrl(url) ?: return null
+        return ImageRequest.Builder(context).data(thumbnail).size(120, 160).build()
+    }
+}
 
-internal fun ReleaseSummary.posterSource(): PosterSource? {
-    if (needsCatalogPortrait()) return null
+internal fun ReleaseSummary.posterSource(preferLostFilm: Boolean = false): PosterSource? {
+    val catalogUrl = catalogArtworkUrl(detailsUrl, kind)
+    val source = posterUrl.ifBlank { catalogUrl }.takeIf(String::isNotBlank) ?: return null
     return PosterSource(
-        posterUrl,
+        url = source,
         preferSeriesPortrait = kind == ReleaseKind.SERIES,
-        detailsUrl = catalogArtworkUrl(detailsUrl, kind),
+        detailsUrl = catalogUrl,
+        preferLostFilm = preferLostFilm,
     )
 }
 
@@ -251,9 +280,12 @@ internal fun rememberPosterRequestFactory(): (PosterSource) -> ImageRequest {
             ImageRequest.Builder(context)
                 .data(TmdbImageInterceptor.thumbnailUrl(poster.url, targetWidthPx, displayWidthPx))
                 .size(targetWidthPx, targetHeightPx)
-                .setParameter(LOSTFILM_COMPACT_ARTWORK, displayWidthPx <= 1920)
-                .setParameter(LOSTFILM_SERIES_PORTRAIT, poster.preferSeriesPortrait)
+                .scale(Scale.FILL)
+                .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, !poster.preferLostFilm && displayWidthPx <= 1920) }
+                .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, poster.preferSeriesPortrait) }
+                .apply { extras.set(PREFER_LOSTFILM_PORTRAIT, poster.preferLostFilm) }
                 .artworkDetailsUrl(poster.detailsUrl)
+                .portraitRequest()
                 .build()
         }
     }

@@ -58,6 +58,8 @@ class SettingsViewModel @Inject constructor(
 
     private var activeRefreshJob: Job? = null
     private var installJob: Job? = null
+    private var mirrorJob: Job? = null
+    private var torrServeSaveJob: Job? = null
     private var torrServeCheckJob: Job? = null
     private var refreshRequestToken: Long = 0
     private var lastCheckTimestamp = 0L
@@ -80,6 +82,7 @@ class SettingsViewModel @Inject constructor(
             torrServeUsername = preferencesStore.readTorrServeUsername(),
             torrServePassword = preferencesStore.readTorrServePassword(),
             lostFilmHost = preferencesStore.readLostFilmBaseUrl(),
+            automaticMirror = preferencesStore.readAutomaticLostFilmMirror(),
             installedVersionText = BuildConfig.VERSION_NAME,
             savedAppUpdate = initialSavedUpdate,
             installUrl = initialSavedUpdate?.apkUrl,
@@ -227,6 +230,7 @@ class SettingsViewModel @Inject constructor(
             torrServeUsername = preferencesStore.readTorrServeUsername(),
             torrServePassword = preferencesStore.readTorrServePassword(),
             lostFilmHost = preferencesStore.readLostFilmBaseUrl(),
+            automaticMirror = preferencesStore.readAutomaticLostFilmMirror(),
             lostFilmHostStatusText = null,
             torrServeStatusText = null,
             isCheckingTorrServe = false,
@@ -331,18 +335,22 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onSaveTorrServeBaseUrlClick() {
-        val normalized = normalizeTorrServeBaseUrl(_uiState.value.torrServeBaseUrl)
+        val draft = _uiState.value
+        val normalized = normalizeTorrServeBaseUrl(draft.torrServeBaseUrl)
         if (normalized == null) {
             _uiState.update { it.copy(torrServeStatusText = "Неверный адрес TorrServe") }
             return
         }
-        preferencesStore.writeTorrServeBaseUrl(normalized)
-        preferencesStore.writeTorrServeCredentials(_uiState.value.torrServeUsername.trim(), _uiState.value.torrServePassword)
-        _uiState.update {
-            it.copy(
-                torrServeBaseUrl = normalized,
-                torrServeStatusText = "Адрес сохранен",
-            )
+        if (torrServeSaveJob?.isActive == true) return
+        torrServeSaveJob = viewModelScope.launch(ioDispatcher) {
+            val saved = preferencesStore.writeTorrServeCredentials(draft.torrServeUsername.trim(), draft.torrServePassword)
+            if (saved) preferencesStore.writeTorrServeBaseUrl(normalized)
+            _uiState.update {
+                it.copy(
+                    torrServeBaseUrl = if (saved && it.torrServeBaseUrl == draft.torrServeBaseUrl) normalized else it.torrServeBaseUrl,
+                    torrServeStatusText = if (saved) "Адрес сохранен" else "Не удалось сохранить данные TorrServe",
+                )
+            }
         }
     }
 
@@ -358,18 +366,32 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onLostFilmMirrorSelected(url: String) {
-        if (url in LostFilmBaseUrl.MIRRORS) applyLostFilmHost(url)
+    fun onAutomaticMirrorChanged(enabled: Boolean) {
+        preferencesStore.writeAutomaticLostFilmMirror(enabled)
+        LostFilmBaseUrl.setAutomatic(enabled)
+        _uiState.update { it.copy(automaticMirror = enabled, lostFilmHostStatusText = null) }
     }
 
-    private fun applyLostFilmHost(normalized: String) {
-        preferencesStore.writeLostFilmBaseUrl(normalized)
-        LostFilmBaseUrl.set(normalized)
-        _uiState.update {
-            it.copy(
-                lostFilmHost = normalized,
-                lostFilmHostStatusText = "Адрес сохранен",
-            )
+    fun onLostFilmMirrorSelected(url: String) {
+        if (url !in LostFilmBaseUrl.MIRRORS || url == preferencesStore.readLostFilmBaseUrl() || mirrorJob?.isActive == true) return
+        mirrorJob = viewModelScope.launch(ioDispatcher) {
+            if (authRepository?.hasSavedSession() == true) {
+                _uiState.update { it.copy(lostFilmHostStatusText = "Чтобы сменить зеркало, выйдите из LostFilm") }
+                return@launch
+            }
+            var saved = preferencesStore.commitLostFilmBaseUrl(url)
+            for (pause in listOf(200L, 400L)) {
+                if (saved) break
+                kotlinx.coroutines.delay(pause)
+                saved = preferencesStore.commitLostFilmBaseUrl(url)
+            }
+            if (saved) LostFilmBaseUrl.set(url)
+            _uiState.update {
+                it.copy(
+                    lostFilmHost = preferencesStore.readLostFilmBaseUrl(),
+                    lostFilmHostStatusText = if (saved) "Адрес сохранен" else "Не удалось сохранить адрес",
+                )
+            }
         }
     }
 
@@ -488,6 +510,10 @@ class SettingsViewModel @Inject constructor(
                 } else {
                     onInstallUpdateFailed()
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                onInstallUpdateFailed()
             } finally {
                 installJob = null
             }

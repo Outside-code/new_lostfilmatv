@@ -6,18 +6,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.kraat.lostfilmnewtv.data.auth.AuthCompletionResult
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.model.AuthState
-import com.kraat.lostfilmnewtv.data.model.PairingSession
-import com.kraat.lostfilmnewtv.data.model.PairingStatus
 import com.kraat.lostfilmnewtv.ui.auth.AuthScreen
 import com.kraat.lostfilmnewtv.ui.auth.AuthViewModel
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
-import kotlinx.coroutines.CompletableDeferred
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -27,150 +22,44 @@ class AuthScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun initialState_showsStartSignInButton() {
-        composeRule.setAuthContent(
-            repository = FakeAuthRepository(
-                startPairingResult = pairing(PairingStatus.PENDING),
-                pollBehavior = FakePollBehavior.Suspend,
-            ),
-        )
-
-        composeRule.onNodeWithText("Получить QR-код").assertIsDisplayed()
+    fun phoneLoginShowsQrAndTvPasswordAlternative() {
+        showAuth()
+        composeRule.onNodeWithText("Войти с телефона").performClick()
+        composeRule.onNodeWithContentDescription("QR-код для входа в LostFilm").assertIsDisplayed()
+        composeRule.onNodeWithText("Войти на телевизоре").performClick()
+        composeRule.onNodeWithText("Пароль").assertIsDisplayed()
     }
 
     @Test
-    fun waitingState_showsApprovedStepsAfterStartingSignIn() {
-        composeRule.setAuthContent(
-            repository = FakeAuthRepository(
-                startPairingResult = pairing(PairingStatus.PENDING),
-                pollBehavior = FakePollBehavior.Suspend,
-            ),
-        )
-
-        composeRule.onNodeWithText("Получить QR-код").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Наведите камеру на QR-код").assertIsDisplayed()
-        composeRule.onNodeWithText("Ожидаем подключения телефона…").assertIsDisplayed()
-        composeRule.onNodeWithText("Отменить").assertIsDisplayed()
-    }
-
-    @Test
-    fun verifyingAndRecoverableErrorStates_showExpectedCopy() {
-        val completionGate = CompletableDeferred<AuthCompletionResult>()
-        composeRule.setAuthContent(
-            repository = FakeAuthRepository(
-                startPairingResult = pairing(PairingStatus.PENDING),
-                pollResults = ArrayDeque(listOf(pairing(PairingStatus.CONFIRMED))),
-                completionResult = completionGate,
-            ),
-        )
-
-        composeRule.onNodeWithText("Получить QR-код").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Проверяем вход…").assertIsDisplayed()
-
-        completionGate.complete(AuthCompletionResult.NetworkError)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Получить новый код").assertIsDisplayed()
-        composeRule.onNodeWithText("Назад").assertIsDisplayed()
+    fun noLanStillOffersTvLogin() {
+        showAuth(autoStart = true, available = false)
+        composeRule.onNodeWithText("Попробовать ещё раз").assertIsDisplayed()
+        composeRule.onNodeWithText("Войти на телевизоре").assertIsDisplayed()
     }
 
     @Test
     fun autoStartShowsScannableCodeWithoutExtraClick() {
-        composeRule.setAuthContent(
-            repository = FakeAuthRepository(
-                startPairingResult = pairing(PairingStatus.PENDING),
-                pollBehavior = FakePollBehavior.Suspend,
-            ),
-            autoStart = true,
-        )
-        composeRule.waitForIdle()
+        showAuth(autoStart = true)
         composeRule.onNodeWithContentDescription("QR-код для входа в LostFilm").assertIsDisplayed()
-        composeRule.onNodeWithText("ABC123").assertIsDisplayed()
-        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val screenshot = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        java.io.File(context.getExternalFilesDir(null), "auth-public-preview.png").outputStream().use {
-            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        composeRule.onNodeWithText("Назад").assertIsDisplayed()
+    }
+
+    private fun showAuth(autoStart: Boolean = false, available: Boolean = true) {
+        val authState = MutableStateFlow(AuthState())
+        val authRepository = object : AuthRepositoryContract {
+            override suspend fun getAuthState() = authState.value
+            override fun observeAuthState() = authState
+            override suspend fun logout() = Unit
+            override suspend fun startPhoneLogin(): String {
+                if (!available) throw IOException("Disconnected")
+                return "http://192.168.10.2:8765/#t=test"
+            }
         }
-        screenshot.recycle()
-    }
-
-    private fun createViewModel(repository: FakeAuthRepository): AuthViewModel {
-        return AuthViewModel(
-            authRepository = repository,
-            ioDispatcher = Dispatchers.Main.immediate,
-        )
-    }
-
-    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.setAuthContent(
-        repository: FakeAuthRepository,
-        autoStart: Boolean = false,
-    ) {
-        val viewModel = createViewModel(repository)
-        setContent {
+        val viewModel = AuthViewModel(authRepository, Dispatchers.Main.immediate)
+        composeRule.setContent {
             LostFilmTheme {
-                AuthScreen(
-                    viewModel = viewModel,
-                    autoStart = autoStart,
-                    onAuthComplete = {},
-                    onNavigateBack = {},
-                )
+                AuthScreen(viewModel, autoStart, onAuthComplete = {}, onNavigateBack = {})
             }
         }
-    }
-
-    private class FakeAuthRepository(
-        authState: AuthState = AuthState(),
-        private val startPairingResult: PairingSession,
-        private val pollBehavior: FakePollBehavior = FakePollBehavior.Queue,
-        private val pollResults: ArrayDeque<PairingSession> = ArrayDeque(),
-        private val completionResult: CompletableDeferred<AuthCompletionResult> = CompletableDeferred(AuthCompletionResult.Authenticated),
-    ) : AuthRepositoryContract {
-        private val authStateFlow = MutableStateFlow(authState)
-
-        override suspend fun getAuthState(): AuthState = authStateFlow.value
-        override fun observeAuthState(): Flow<AuthState> = authStateFlow
-
-        override suspend fun startPairing(): PairingSession = startPairingResult
-
-        override suspend fun pollPairingStatus(): PairingSession? {
-            return when (pollBehavior) {
-                FakePollBehavior.Suspend -> awaitCancellation()
-                FakePollBehavior.Throw -> error("poll failed")
-                FakePollBehavior.Queue -> pollResults.removeFirstOrNull() ?: startPairingResult
-            }
-        }
-
-        override suspend fun claimAndPersistSession(): AuthCompletionResult = completionResult.await()
-
-        override suspend fun cancelPairing() = Unit
-
-        override suspend fun logout() {
-            authStateFlow.value = AuthState()
-        }
-    }
-
-    private enum class FakePollBehavior {
-        Queue,
-        Suspend,
-        Throw,
-    }
-
-    private companion object {
-        fun pairing(
-            status: PairingStatus,
-            pollInterval: Int = 0,
-        ): PairingSession = PairingSession(
-            pairingId = "pair-123",
-            pairingSecret = "secret-456",
-            phoneVerifier = "phone-789",
-            userCode = "ABC123",
-            verificationUrl = "https://auth.example.test/pair/phone-789",
-            status = status,
-            expiresIn = 120,
-            pollInterval = pollInterval,
-        )
     }
 }

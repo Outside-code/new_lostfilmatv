@@ -54,8 +54,8 @@ class HomeScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun movieRail_preloadsOnceWhenVisibleEdgeIsCloseEvenWithFocusOnFirstCard() {
-        val movies = List(12) { index ->
+    fun movieRail_waitsForScrollBeforePreloadingTheNextPage() {
+        val movies = List(20) { index ->
             seededState().items.first().copy(
                 detailsUrl = "https://www.lostfilm.today/movies/movie-$index/",
                 titleRu = "Фильм $index",
@@ -86,7 +86,7 @@ class HomeScreenTest {
                     onOpenDetails = {},
                     onEndReached = { requests++ },
                     modifier = Modifier.requiredWidth(1_000.dp),
-                    pageWarmupDistance = 6,
+                    pageWarmupDistance = MOVIE_POSTER_LOOKAHEAD,
                     nextPage = 2,
                 )
             }
@@ -96,8 +96,10 @@ class HomeScreenTest {
         val first = composeRule.onNodeWithTag(posterTag(HOME_RAIL_MOVIES, movies.first().detailsUrl))
         first.performSemanticsAction(SemanticsActions.RequestFocus)
         first.assertIsFocused()
-        composeRule.runOnIdle { assertEquals(1, requests) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.runOnIdle { assertEquals(0, requests) }
+        repeat(15) {
+            composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        }
         composeRule.runOnIdle { assertEquals(1, requests) }
     }
 
@@ -198,7 +200,7 @@ class HomeScreenTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun resumingWithoutOpeningPoster_focusesMenuAndOpensSchedule() {
+    fun resumingWithoutOpeningPoster_preservesPosterAndMenuRemainsReachable() {
         val owner = object : androidx.lifecycle.LifecycleOwner {
             val registry = androidx.lifecycle.LifecycleRegistry(this)
             override val lifecycle: androidx.lifecycle.Lifecycle get() = registry
@@ -227,6 +229,8 @@ class HomeScreenTest {
             owner.registry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_RESUME)
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).assertIsFocused()
+        composeRule.onRoot().performKeyInput { pressKey(Key.Back) }
         composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionCenter) }
         composeRule.runOnIdle { assertEquals(1, scheduleClicks) }
@@ -1085,6 +1089,9 @@ class HomeScreenTest {
         composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).assertExists()
         composeRule.onNodeWithTag("home-paging-status").assertExists()
         composeRule.onNodeWithText("Не удалось догрузить страницу").assertExists()
+        composeRule.onNodeWithTag(posterTag(firstDetailsUrl)).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("home-paging-retry").assertIsFocused()
     }
 
     @Test

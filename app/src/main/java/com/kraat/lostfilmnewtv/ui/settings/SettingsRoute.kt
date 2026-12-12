@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
 
 @Composable
@@ -32,6 +33,7 @@ fun SettingsRoute(
     onInitialBackupRead: () -> Unit = {},
 ) {
     val state = viewModel.uiState.collectAsStateWithLifecycle()
+    val activeMirror = LostFilmBaseUrl.activeUrl.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val files = remember(context) { SettingsBackupFiles(context.applicationContext) }
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -79,6 +81,9 @@ fun SettingsRoute(
         onTorrServeUsernameChanged = viewModel::onTorrServeUsernameChanged,
         onTorrServePasswordChanged = viewModel::onTorrServePasswordChanged,
         lostFilmHost = state.value.lostFilmHost,
+        activeLostFilmHost = activeMirror.value,
+        automaticMirror = state.value.automaticMirror,
+        onAutomaticMirrorChanged = viewModel::onAutomaticMirrorChanged,
         lostFilmHostStatusText = state.value.lostFilmHostStatusText,
         onLostFilmMirrorSelected = viewModel::onLostFilmMirrorSelected,
         torrServeStatusText = state.value.torrServeStatusText,

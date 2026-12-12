@@ -40,24 +40,14 @@ class LostFilmSeasonEpisodesParser {
             .toSet()
     }
 
-    fun parseWatchedEpisodeIds(response: String): Set<String> {
-        return runCatching {
-            val jsonElement = Json.parseToJsonElement(response)
-            val watchedIds = when (jsonElement) {
-                is JsonArray -> jsonElement
-                else -> jsonElement.jsonObject["data"]?.jsonArray
-            }
-
-            watchedIds
-                ?.mapNotNull { element ->
-                    element.jsonPrimitive.content
-                        .trim()
-                        .takeIf { it.isNotEmpty() }
-                }
-                ?.toSet()
-                .orEmpty()
-        }.getOrDefault(emptySet())
-    }
+    fun parseWatchedEpisodeIds(response: String): Set<String>? = runCatching {
+        val json = Json.parseToJsonElement(response)
+        val ids = if (json is JsonArray) json else json.jsonObject["data"]?.jsonArray ?: return null
+        ids.map { value ->
+            value.jsonPrimitive.content.trim().takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+                ?: return null
+        }.toSet()
+    }.getOrNull()
 
     fun parseGuide(
         html: String,

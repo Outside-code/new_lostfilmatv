@@ -49,8 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kraat.lostfilmnewtv.ui.components.DetailPosterImage
-import com.kraat.lostfilmnewtv.ui.components.PosterRatingBadge
-import com.kraat.lostfilmnewtv.ui.components.tmdbPosterRating
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason
 import com.kraat.lostfilmnewtv.playback.season.isYouTubeTrailer
@@ -169,7 +167,7 @@ private fun GuideLoadingState(state: SeriesGuideUiState) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         if (state.title.isNotBlank()) {
-            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList(), state.seriesUrl)
+            GuideHeroSection(state.title, state.posterUrl, emptyList(), state.seriesUrl)
         } else Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -304,7 +302,7 @@ private fun GuideStatusLayout(state: SeriesGuideUiState, content: @Composable ()
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (state.title.isNotBlank()) {
-            GuideHeroSection(state.title, state.posterUrl, state.tmdbRating, emptyList(), state.seriesUrl)
+            GuideHeroSection(state.title, state.posterUrl, emptyList(), state.seriesUrl)
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             content()
@@ -375,7 +373,7 @@ private fun GuideContent(
             .padding(start = 48.dp, top = 24.dp, end = 48.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        GuideHeroSection(title, posterUrl, actions.tmdbRating, seasons, actions.seriesUrl)
+        GuideHeroSection(title, posterUrl, seasons, actions.seriesUrl)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (resumeEpisodeLabel != null) {
@@ -490,7 +488,6 @@ private fun GuideTrailerButton(label: String, onClick: () -> Unit) {
 private fun GuideHeroSection(
     title: String,
     posterUrl: String?,
-    rating: String?,
     seasons: List<SeriesGuideSeason>,
     seriesUrl: String,
 ) {
@@ -525,9 +522,6 @@ private fun GuideHeroSection(
                 modifier = Modifier.fillMaxSize(),
                 alpha = 0.94f,
             )
-            tmdbPosterRating(rating, posterUrl.orEmpty())?.let { value ->
-                PosterRatingBadge(value, Modifier.align(Alignment.TopEnd))
-            }
         }
 
         Column(
@@ -692,6 +686,7 @@ private fun GuideProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
+    val progressColor = DetailsAccentGold
     val clampedProgress = progress.coerceIn(0f, 1f)
     val shape = RoundedCornerShape(999.dp)
 
@@ -703,7 +698,7 @@ private fun GuideProgressBar(
             modifier = Modifier.fillMaxSize(),
         ) {
             drawRoundRect(
-                color = DetailsAccentGold,
+                color = progressColor,
                 size = size.copy(width = size.width * clampedProgress),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f),
             )
@@ -899,6 +894,7 @@ private fun GuideActionButton(
     }
 }
 
+@Composable
 private fun guideBackgroundBrush(): Brush {
     return Brush.verticalGradient(
         0f to DetailsBackgroundTop,

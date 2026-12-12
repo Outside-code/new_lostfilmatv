@@ -3,7 +3,8 @@ package com.kraat.lostfilmnewtv.di
 import android.content.Context
 import com.kraat.lostfilmnewtv.BuildConfig
 import com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
-import com.kraat.lostfilmnewtv.data.network.AuthBridgeClient
+import com.kraat.lostfilmnewtv.data.network.DescriptionTranslationClient
+import com.kraat.lostfilmnewtv.ui.components.DescriptionTranslator
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.LOSTFILM_MAX_CONCURRENT_REQUESTS
 import com.kraat.lostfilmnewtv.data.network.LostFilmHttpClient
 import com.kraat.lostfilmnewtv.data.network.OkHttpLostFilmHttpClient
@@ -97,13 +98,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAuthBridgeClient(okHttpClient: OkHttpClient): AuthBridgeClient =
-        AuthBridgeClient(BuildConfig.AUTH_BRIDGE_BASE_URL, okHttpClient)
-
-    @Provides
-    @Singleton
-    fun provideDescriptionTranslator(client: com.kraat.lostfilmnewtv.data.network.AuthBridgeClient):
-        com.kraat.lostfilmnewtv.ui.components.DescriptionTranslator =
-        com.kraat.lostfilmnewtv.ui.components.DescriptionTranslator(client::translateEnglishToRussian)
-
+    fun provideDescriptionTranslator(okHttpClient: OkHttpClient): DescriptionTranslator {
+        val client = DescriptionTranslationClient(BuildConfig.DESCRIPTION_TRANSLATION_BASE_URL, okHttpClient)
+        return DescriptionTranslator(client::translateEnglishToRussian)
+    }
 }

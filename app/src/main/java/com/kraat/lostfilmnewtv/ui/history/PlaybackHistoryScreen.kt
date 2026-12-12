@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
@@ -124,14 +124,14 @@ fun PlaybackHistoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            val artwork = remember(context, entry.posterUrl, entry.detailsUrl) {
-                                entry.posterUrl.takeIf(String::isNotBlank)?.let { url ->
-                                    ImageRequest.Builder(context).data(url).size(300)
-                                        .setParameter(LOSTFILM_COMPACT_ARTWORK, true)
-                                        .setParameter(LOSTFILM_SERIES_PORTRAIT, entry.key.startsWith("/series/"))
-                                        .artworkDetailsUrl(entry.detailsUrl)
-                                        .build()
-                                }
+                            val artwork = remember(context, entry.posterUrl, entry.detailsUrl, entry.key) {
+                                ImageRequest.Builder(context)
+                                    .data(entry.posterUrl.ifBlank { entry.detailsUrl })
+                                    .size(300)
+                                    .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
+                                    .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, entry.key.startsWith("/series/")) }
+                                    .artworkDetailsUrl(entry.detailsUrl)
+                                    .build()
                             }
                             PosterImage(
                                 model = artwork,

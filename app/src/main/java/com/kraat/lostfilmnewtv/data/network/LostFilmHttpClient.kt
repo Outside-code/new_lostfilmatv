@@ -2,8 +2,15 @@ package com.kraat.lostfilmnewtv.data.network
 
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
+import com.kraat.lostfilmnewtv.data.model.LostFilmSession
 import android.util.Log
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
+import com.kraat.lostfilmnewtv.data.parser.isOfficialLostFilmHost
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.TimeUnit
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import com.kraat.lostfilmnewtv.data.auth.SessionStore
 import com.kraat.lostfilmnewtv.data.model.FavoriteToggleNetworkResult
@@ -67,20 +74,26 @@ interface LostFilmHttpClient {
 /**
  * Единственная реализация [LostFilmHttpClient].
  *
- * Если [sessionStore] задан — добавляет Cookie-заголовок к каждому запросу
- * (аутентифицированный режим). Если null — работает анонимно.
+ * Персональные запросы идут на сервер сессии, публичные — на выбранное зеркало.
  *
  * До рефакторинга были два почти идентичных класса:
  * [OkHttpLostFilmHttpClient] и [AuthenticatedLostFilmHttpClient]. Они объединены здесь.
  */
 class OkHttpLostFilmHttpClient(
     private val sessionStore: SessionStore? = null,
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
 ) : LostFilmHttpClient {
+    private val okHttpClient = okHttpClient.withLostFilmRedirectProtection()
+    private val mirrorChecker = LostFilmMirrorChecker(okHttpClient)
+    private val automaticClient = this.okHttpClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+
+    private suspend fun activeSession(): LostFilmSession? =
+        sessionStore?.read()?.takeUnless { sessionStore.isExpired() }
+
 
     override suspend fun fetchNewPage(pageNumber: Int): String = withContext(Dispatchers.IO) {
         val url = if (pageNumber <= 1) "$BASE_URL/new/" else "$BASE_URL/new/page_$pageNumber"
-        executeLostFilm(url)
+        executeLostFilm(url, expectReleasePage = pageNumber <= 1)
     }
 
     override suspend fun fetchMoviesPage(pageNumber: Int): String = withContext(Dispatchers.IO) {
@@ -117,7 +130,7 @@ class OkHttpLostFilmHttpClient(
             okHttpClient = okHttpClient,
             refererUrl = resolveUrl(refererUrl),
             serialId = serialId,
-            cookieHeader = sessionStore?.read()?.toCookieString(),
+            session = activeSession(),
         )
     }
 
@@ -141,7 +154,7 @@ class OkHttpLostFilmHttpClient(
             playEpisodeId = playEpisodeId,
             ajaxSessionToken = ajaxSessionToken,
             targetWatched = targetWatched,
-            cookieHeader = sessionStore?.read()?.toCookieString(),
+            session = activeSession(),
         )
     }
 
@@ -155,28 +168,67 @@ class OkHttpLostFilmHttpClient(
             refererUrl = refererUrl,
             favoriteTargetId = favoriteTargetId,
             ajaxSessionToken = ajaxSessionToken,
-            cookieHeader = sessionStore?.read()?.toCookieString(),
+            session = activeSession(),
         )
     }
 
-    private suspend fun executeLostFilm(url: String): String {
-        val parsedUrl = requireLostFilmUrl(url)
-        val cookieHeader = sessionStore?.read()?.toCookieString()?.takeIf { it.isNotBlank() }
-        val requestBuilder = Request.Builder()
-            .url(parsedUrl)
-            .header("User-Agent", USER_AGENT_PUBLIC)
-
-        cookieHeader?.let { requestBuilder.header("Cookie", it) }
-
-        val body = okHttpClient.newCall(requestBuilder.build()).awaitBody(parsedUrl)
-        if (cookieHeader != null && lostFilmResponseLooksAnonymous(body)) {
-            sessionStore?.markExpired()
+    private suspend fun executeLostFilm(url: String, expectReleasePage: Boolean = false): String {
+        val session = activeSession()
+        val parsedUrl = requireLostFilmUrl(url).forSession(session)
+        return withPublicMirrorRetry(parsedUrl, session) { target, client, automatic ->
+            val request = Request.Builder()
+                .url(target)
+                .header("User-Agent", USER_AGENT_PUBLIC)
+                .withLostFilmSession(session)
+                .build()
+            val body = client.newCall(request).awaitBody(target)
+            if (automatic && expectReleasePage && !isLostFilmReleasePage(body)) {
+                throw IOException("LostFilm catalog is unavailable")
+            }
+            body
         }
-        return body
+    }
+
+    private suspend fun withPublicMirrorRetry(
+        url: HttpUrl,
+        session: LostFilmSession?,
+        request: suspend (HttpUrl, OkHttpClient, Boolean) -> String,
+    ): String {
+        val selection = LostFilmBaseUrl.selection
+        if (!selection.automatic || session != null || !url.host.isOfficialLostFilmHost() ||
+            selection.url !in LostFilmBaseUrl.MIRRORS
+        ) {
+            return request(url, okHttpClient, false)
+        }
+        val selected = requireLostFilmUrl(selection.url)
+        try {
+            return request(url.onLostFilmMirror(selected), automaticClient, true)
+        } catch (failure: IOException) {
+            coroutineContext.ensureActive()
+            if (failure is LostFilmHttpFailure && failure.code != 403 && failure.code != 408 &&
+                failure.code != 429 && failure.code !in 500..599
+            ) throw failure
+            val alternative = LostFilmBaseUrl.failoverMutex.withLock {
+                val current = LostFilmBaseUrl.selection
+                if (current !== selection) {
+                    current.url.takeIf { current.revision == selection.revision }
+                } else {
+                    LostFilmBaseUrl.ACCOUNT_MIRRORS.firstOrNull {
+                        it != selection.url && mirrorChecker.isAvailable(it)
+                    }?.takeIf { LostFilmBaseUrl.switchMirror(selection, it) }
+                }
+            } ?: throw failure
+            coroutineContext.ensureActive()
+            return request(url.onLostFilmMirror(requireLostFilmUrl(alternative)), automaticClient, true)
+        }
     }
 
     private suspend fun executePublicTorrentPage(url: String): String {
-        val parsedUrl = requireTorrentPageUrl(url)
+        val source = requireTorrentPageUrl(url)
+        val session = activeSession()
+        val parsedUrl = if (source.host in lostFilmCookieHosts() && session != null) {
+            source.onLostFilmSessionOrigin(session)
+        } else source
         val request = Request.Builder()
             .url(parsedUrl)
             .header("User-Agent", USER_AGENT_PUBLIC)
@@ -185,59 +237,34 @@ class OkHttpLostFilmHttpClient(
         return okHttpClient.newCall(request).awaitBody(parsedUrl)
     }
 
-    private suspend fun Call.awaitBody(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                val body = try {
-                    response.use {
-                        if (!it.isSuccessful) throw IOException("HTTP ${it.code} for ${url.redactedForError()}")
-                        it.body?.string() ?: throw IOException("Empty response body for ${url.redactedForError()}")
-                    }
-                } catch (error: IOException) {
-                    continuation.resumeWithException(error)
-                    return
-                }
-                continuation.resume(body)
-            }
-        })
-    }
-
     private suspend fun executeSeriesCatalogSearch(
         pageNumber: Int,
         sort: CatalogSort = CatalogSort.Added,
         status: SeriesStatus = SeriesStatus.All,
     ): String {
         val offset = ((pageNumber.coerceAtLeast(1) - 1) * SERIES_CATALOG_PAGE_SIZE).coerceAtLeast(0)
-        val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php")
-        val cookieHeader = sessionStore?.read()?.toCookieString()?.takeIf { it.isNotBlank() }
-        val requestBuilder = Request.Builder()
-            .url(ajaxUrl)
-            .header("User-Agent", USER_AGENT_PUBLIC)
-            .header("Accept", "application/json, text/javascript, */*; q=0.01")
-            .header("Referer", "$BASE_URL/series/")
-            .post(
-                FormBody.Builder()
-                    .add("act", "serial")
-                    .add("type", "search")
-                    .add("o", offset.toString())
-                    .add("s", sort.queryValue.toString())
-                    .add("t", status.queryValue.toString())
-                    .build(),
-            )
+        val session = activeSession().takeIf { status == SeriesStatus.Favorites }
+        val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php").forSession(session)
+        return withPublicMirrorRetry(ajaxUrl, session) { target, client, _ ->
+            val referer = requireLostFilmUrl("$BASE_URL/series/").onLostFilmMirror(target)
+            val requestBuilder = Request.Builder()
+                .url(target)
+                .header("User-Agent", USER_AGENT_PUBLIC)
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .header("Referer", referer.toString())
+                .post(
+                    FormBody.Builder()
+                        .add("act", "serial")
+                        .add("type", "search")
+                        .add("o", offset.toString())
+                        .add("s", sort.queryValue.toString())
+                        .add("t", status.queryValue.toString())
+                        .build(),
+                )
 
-        cookieHeader?.let { requestBuilder.header("Cookie", it) }
+            requestBuilder.withLostFilmSession(session)
 
-        okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${ajaxUrl.redactedForError()}")
-            }
-            return response.body?.string()
-                ?: throw IOException("Empty response body for ${ajaxUrl.redactedForError()}")
+            client.newCall(requestBuilder.build()).awaitBody(target)
         }
     }
 
@@ -278,19 +305,19 @@ typealias AuthenticatedLostFilmHttpClient = OkHttpLostFilmHttpClient
 private val markEpisodeResultRegex = Regex(""""result"\s*:\s*"(on|off)"""")
 private val favoriteToggleResultRegex = Regex(""""result"\s*:\s*"(on|off)"""")
 
-private fun executeFetchSeasonWatchedEpisodeMarks(
+private suspend fun executeFetchSeasonWatchedEpisodeMarks(
     okHttpClient: OkHttpClient,
     refererUrl: String,
     serialId: String,
-    cookieHeader: String?,
+    session: LostFilmSession?,
 ): String {
-    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php")
-    val safeRefererUrl = requireLostFilmUrl(refererUrl).toString()
+    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php").forSession(session)
+    val safeRefererUrl = requireLostFilmUrl(refererUrl).forSession(session).toString()
     val requestBuilder = Request.Builder()
         .url(ajaxUrl)
         .header("User-Agent", OkHttpLostFilmHttpClient.USER_AGENT_PUBLIC)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
-        .header("Origin", BASE_URL)
+        .header("Origin", ajaxUrl.resolve("/").toString().trimEnd('/'))
         .header("Referer", safeRefererUrl)
         .header("X-Requested-With", "XMLHttpRequest")
         .post(
@@ -301,33 +328,26 @@ private fun executeFetchSeasonWatchedEpisodeMarks(
                 .build(),
         )
 
-    cookieHeader?.takeIf { it.isNotBlank() }?.let { requestBuilder.header("Cookie", it) }
+    requestBuilder.withLostFilmSession(session)
 
-    okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string().orEmpty()
-            throw IOException("HTTP ${response.code} for ${ajaxUrl.redactedForError()} body=$errorBody")
-        }
-        return response.body?.string()
-            ?: throw IOException("Empty response body for ${ajaxUrl.redactedForError()}")
-    }
+    return okHttpClient.newCall(requestBuilder.build()).awaitBody(ajaxUrl)
 }
 
-private fun executeSetEpisodeWatched(
+private suspend fun executeSetEpisodeWatched(
     okHttpClient: OkHttpClient,
     refererUrl: String,
     playEpisodeId: String,
     ajaxSessionToken: String,
     targetWatched: Boolean,
-    cookieHeader: String?,
+    session: LostFilmSession?,
 ): Boolean {
-    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php")
-    val safeRefererUrl = requireLostFilmUrl(refererUrl).toString()
+    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php").forSession(session)
+    val safeRefererUrl = requireLostFilmUrl(refererUrl).forSession(session).toString()
     val requestBuilder = Request.Builder()
         .url(ajaxUrl)
         .header("User-Agent", OkHttpLostFilmHttpClient.USER_AGENT_PUBLIC)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
-        .header("Origin", BASE_URL)
+        .header("Origin", ajaxUrl.resolve("/").toString().trimEnd('/'))
         .header("Referer", safeRefererUrl)
         .header("X-Requested-With", "XMLHttpRequest")
         .post(
@@ -341,37 +361,28 @@ private fun executeSetEpisodeWatched(
                 .build(),
         )
 
-    cookieHeader?.takeIf { it.isNotBlank() }?.let { requestBuilder.header("Cookie", it) }
+    requestBuilder.withLostFilmSession(session, mutation = true)
 
-    okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string().orEmpty()
-            throw IOException("HTTP ${response.code} for ${ajaxUrl.redactedForError()} body=$errorBody")
-        }
-        val body = response.body?.string()
-            ?: throw IOException("Empty response body for ${ajaxUrl.redactedForError()}")
-        val resultValue = markEpisodeResultRegex.find(body)?.groupValues?.getOrNull(1)
-        if (resultValue == null) {
-            Log.w("LostFilmHttp", "markEpisode: unexpected response body=${body.take(300)}")
-        }
-        return if (targetWatched) resultValue == "on" else resultValue == "off"
-    }
+    val body = okHttpClient.newCall(requestBuilder.build()).awaitBody(ajaxUrl)
+    val resultValue = markEpisodeResultRegex.find(body)?.groupValues?.getOrNull(1)
+    if (resultValue == null) Log.w("LostFilmHttp", "Unexpected watched mutation response")
+    return if (targetWatched) resultValue == "on" else resultValue == "off"
 }
 
-private fun executeToggleFavorite(
+private suspend fun executeToggleFavorite(
     okHttpClient: OkHttpClient,
     refererUrl: String,
     favoriteTargetId: Int,
     ajaxSessionToken: String,
-    cookieHeader: String?,
+    session: LostFilmSession?,
 ): FavoriteToggleNetworkResult {
-    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php")
-    val safeRefererUrl = requireLostFilmUrl(resolveUrl(refererUrl)).toString()
+    val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php").forSession(session)
+    val safeRefererUrl = requireLostFilmUrl(resolveUrl(refererUrl)).forSession(session).toString()
     val requestBuilder = Request.Builder()
         .url(ajaxUrl)
         .header("User-Agent", OkHttpLostFilmHttpClient.USER_AGENT_PUBLIC)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
-        .header("Origin", BASE_URL)
+        .header("Origin", ajaxUrl.resolve("/").toString().trimEnd('/'))
         .header("Referer", safeRefererUrl)
         .header("X-Requested-With", "XMLHttpRequest")
         .post(
@@ -383,22 +394,43 @@ private fun executeToggleFavorite(
                 .build(),
         )
 
-    cookieHeader?.takeIf { it.isNotBlank() }?.let { requestBuilder.header("Cookie", it) }
+    requestBuilder.withLostFilmSession(session, mutation = true)
 
-    okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string().orEmpty()
-            throw IOException("HTTP ${response.code} for ${ajaxUrl.redactedForError()} body=$errorBody")
-        }
-        val body = response.body?.string()
-            ?: throw IOException("Empty response body for ${ajaxUrl.redactedForError()}")
-        return when (favoriteToggleResultRegex.find(body)?.groupValues?.getOrNull(1)) {
-            "on" -> FavoriteToggleNetworkResult.ToggledOn
-            "off" -> FavoriteToggleNetworkResult.ToggledOff
-            else -> FavoriteToggleNetworkResult.Unknown
-        }
+    val body = okHttpClient.newCall(requestBuilder.build()).awaitBody(ajaxUrl)
+    return when (favoriteToggleResultRegex.find(body)?.groupValues?.getOrNull(1)) {
+        "on" -> FavoriteToggleNetworkResult.ToggledOn
+        "off" -> FavoriteToggleNetworkResult.ToggledOff
+        else -> FavoriteToggleNetworkResult.Unknown
     }
 }
+
+private class LostFilmHttpFailure(val code: Int, url: HttpUrl) :
+    IOException("HTTP $code for ${url.redactedForError()}")
+
+internal suspend fun Call.awaitBody(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) {
+            continuation.resumeWithException(e)
+        }
+
+        override fun onResponse(call: Call, response: Response) {
+            val body = try {
+                response.use {
+                    if (!it.isSuccessful) throw LostFilmHttpFailure(it.code, url)
+                    it.body?.string() ?: throw IOException("Empty response body for ${url.redactedForError()}")
+                }
+            } catch (error: IOException) {
+                continuation.resumeWithException(error)
+                return
+            }
+            continuation.resume(body)
+        }
+    })
+}
+
+private fun HttpUrl.forSession(session: LostFilmSession?): HttpUrl =
+    if (session != null) onLostFilmSessionOrigin(session) else this
 
 private fun requireLostFilmUrl(url: String): HttpUrl {
     val parsed = url.toHttpUrlOrNull() ?: throw IOException("Invalid LostFilm URL")

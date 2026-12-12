@@ -1,6 +1,11 @@
 package com.kraat.lostfilmnewtv.ui.home
+import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
+import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
+import com.kraat.lostfilmnewtv.ui.theme.titleFont
+import java.util.Locale
 import androidx.activity.compose.BackHandler
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
+import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -26,7 +31,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
+import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbEpisodeOverviewSource
@@ -80,6 +85,8 @@ import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val HOME_PAGE_PREFETCH_DISTANCE = 16
 
 @Composable
 fun HomeScreen(
@@ -113,6 +120,7 @@ fun HomeScreen(
     isContinuingWatching: Boolean = false,
     playbackHistory: List<PlaybackHistoryEntry> = emptyList(),
     onPosterActionsClick: ((ReleaseSummary) -> Unit)? = null,
+    filterPreferences: PlaybackPreferencesStore? = null,
 ) {
     val focusState by if (focusStateFlow != null) {
         focusStateFlow.collectAsStateWithLifecycle()
@@ -133,9 +141,13 @@ fun HomeScreen(
         emptySet()
     }
     val activeModeData = state.modeData(state.selectedMode)
-    var newWatchFilter by rememberSaveable { mutableStateOf(ReleaseWatchFilter.All) }
-    var favoriteWatchFilter by rememberSaveable { mutableStateOf(ReleaseWatchFilter.All) }
-    var newFavoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var newWatchFilter by rememberSaveable {
+        mutableStateOf(filterPreferences?.readReleaseWatchFilter(HomeFeedMode.AllNew) ?: ReleaseWatchFilter.All)
+    }
+    var favoriteWatchFilter by rememberSaveable {
+        mutableStateOf(filterPreferences?.readReleaseWatchFilter(HomeFeedMode.Favorites) ?: ReleaseWatchFilter.All)
+    }
+    var newFavoritesOnly by rememberSaveable { mutableStateOf(filterPreferences?.readFavoriteSeriesNewOnly() == true) }
     val watchFilter = if (state.selectedMode == HomeFeedMode.Favorites) favoriteWatchFilter else newWatchFilter
     val activeItems = remember(activeModeData.items, state.selectedMode, watchFilter, newFavoritesOnly, seriesWithNewEpisodes) {
         when (state.selectedMode) {
@@ -154,6 +166,7 @@ fun HomeScreen(
     val canFilter = activeModeState !is HomeModeContentState.Loading
     val filterFocusRequester = remember { FocusRequester() }
     val nextPageRequester = remember { FocusRequester() }
+    val pagingRetryRequester = remember { FocusRequester() }
     val filteredPageIsEmpty = activeModeState is HomeModeContentState.Empty && activeModeData.items.isNotEmpty()
     val showNextPage = filteredPageIsEmpty && activeModeData.hasNextPage
     val isAllNewMode by remember(state.selectedMode) {
@@ -198,14 +211,16 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                startupContentFocusPending = false
-                isContentRailFocused = false
-                returningPosterKey = openedPosterKey
-                openedPosterKey = null
-                isHomeMenuFocused = returningPosterKey == null
-                if (returningPosterKey == null) menuReturnFocusRequestVersion += 1
-                initialMenuFocusIgnored = false
-                isSwitchingModeFromRail = false
+                if (openedPosterKey != null || !isContentRailFocused) {
+                    startupContentFocusPending = false
+                    isContentRailFocused = false
+                    returningPosterKey = openedPosterKey
+                    openedPosterKey = null
+                    isHomeMenuFocused = returningPosterKey == null
+                    if (returningPosterKey == null) menuReturnFocusRequestVersion += 1
+                    initialMenuFocusIgnored = false
+                    isSwitchingModeFromRail = false
+                }
                 onResume()
             }
         }
@@ -299,6 +314,7 @@ fun HomeScreen(
         requestFocusWhenReady(startupAuxFocusTarget)
     }
 
+    val appearance = LocalAppearance.current.value
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -310,38 +326,50 @@ fun HomeScreen(
                 ),
             ),
     ) {
+        if (appearance == LostFilmAppearance.NEON_NIGHT) {
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.radialGradient(
+                        listOf(Color(0x736B4DFF), Color(0x2E439CFF), Color.Transparent),
+                        center = Offset(280f, 80f),
+                    ),
+                ),
+            )
+        }
         HomeBackdrop(item = focusedItem)
 
+        val headerPrimaryRequester = modeFocusRequesters.getValue(state.selectedMode)
+        val filters: @Composable () -> Unit = {
+            HomeFilterControls(
+                state = state,
+                watchFilter = watchFilter,
+                onWatchFilterChanged = {
+                    if (state.selectedMode == HomeFeedMode.Favorites) favoriteWatchFilter = it else newWatchFilter = it
+                    filterPreferences?.writeReleaseWatchFilter(state.selectedMode, it)
+                },
+                newFavoritesOnly = newFavoritesOnly,
+                onNewFavoritesOnlyChanged = {
+                    newFavoritesOnly = it
+                    filterPreferences?.writeFavoriteSeriesNewOnly(it)
+                },
+                onSortChanged = onCatalogSortChanged,
+                onStatusChanged = onSeriesStatusChanged,
+                focusRequester = filterFocusRequester,
+                menuRequester = headerPrimaryRequester,
+                contentRequester = filterReturnRequester,
+            )
+        }
+
+        BackHandler(enabled = isContentRailFocused) {
+            focusScope.launch {
+                requestFocusWhenReady(headerPrimaryRequester)
+            }
+        }
+
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 22.dp, top = 22.dp, end = 10.dp, bottom = 14.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 22.dp, top = 22.dp, end = 10.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            val headerPrimaryRequester = modeFocusRequesters.getValue(state.selectedMode)
-            val filters: @Composable () -> Unit = {
-                HomeFilterControls(
-                    state = state,
-                    watchFilter = watchFilter,
-                    onWatchFilterChanged = {
-                        if (state.selectedMode == HomeFeedMode.Favorites) favoriteWatchFilter = it else newWatchFilter = it
-                    },
-                    newFavoritesOnly = newFavoritesOnly,
-                    onNewFavoritesOnlyChanged = { newFavoritesOnly = it },
-                    onSortChanged = onCatalogSortChanged,
-                    onStatusChanged = onSeriesStatusChanged,
-                    focusRequester = filterFocusRequester,
-                    menuRequester = headerPrimaryRequester,
-                    contentRequester = filterReturnRequester,
-                )
-            }
-
-            BackHandler(enabled = isContentRailFocused) {
-                focusScope.launch {
-                    requestFocusWhenReady(headerPrimaryRequester)
-                }
-            }
-
             HomeHeader(
                 selectedMode = state.selectedMode,
                 availableModes = state.availableModes,
@@ -406,10 +434,7 @@ fun HomeScreen(
             )
 
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(top = 8.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (isAllNewMode && state.fullScreenErrorMessage != null && state.items.isNotEmpty()) {
@@ -444,133 +469,138 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .weight(1f),
                             verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        if (canFilter && activeModeState !is HomeModeContentState.Content) {
-                            filters()
-                        }
-                        when (activeModeState) {
-                            is HomeModeContentState.Content -> {
-                                HomeHeroStage(
-                                    item = focusedItem,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                HomeRailSectionHeader(
-                                    selectedMode = state.selectedMode,
-                                    favoriteSeriesCount = state.favoriteSeriesCount,
-                                    filters = filters,
-                                )
-                                HomeRail(
-                                    railId = activeRailId,
-                                    items = activeModeState.items,
-                                    seriesWithNewEpisodes = seriesWithNewEpisodes,
-                                    modifier = Modifier
-                                        .fillMaxWidth(),
-                                    focusedItemKey = focusedItemKey,
-                                    entryFocusRequester = contentEntryRequester,
-                                    cardFocusRequesters = cardFocusRequesters,
-                                    shouldRequestFocus = startupContentFocusPending,
-                                    returnFocusRequestVersion = contentReturnFocusRequestVersion,
-                                    returningPosterKey = returningPosterKey,
-                                    onPosterFocusRestored = { focused ->
-                                        returningPosterKey = null
-                                        if (!focused) menuReturnFocusRequestVersion += 1
-                                    },
-                                    upTargetRequester = filterFocusRequester,
-                                    leftTargetRequester = headerPrimaryRequester,
-                                    firstCardLeftTarget = filterFocusRequester,
-                                    downTargetRequester = null,
-                                    isPaging = activeModeData.isPaging,
-                                    onItemFocused = { detailsUrl ->
-                                        startupContentFocusPending = false
-                                        isHomeMenuFocused = false
-                                        isSwitchingModeFromRail = false
-                                        focusedItemKey = detailsUrl
-                                        onItemFocused(detailsUrl)
-                                    },
-                                    onRailFocusChanged = { isFocused ->
-                                        isContentRailFocused = isFocused
-                                        if (isFocused) {
+                        ) {
+                            if (canFilter && activeModeState !is HomeModeContentState.Content) {
+                                filters()
+                            }
+                            when (activeModeState) {
+                                is HomeModeContentState.Content -> {
+                                    HomeHeroStage(
+                                        item = focusedItem,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    HomeRailSectionHeader(
+                                        selectedMode = state.selectedMode,
+                                        favoriteSeriesCount = state.favoriteSeriesCount,
+                                        filters = filters,
+                                    )
+                                    HomeRail(
+                                        railId = activeRailId,
+                                        items = activeModeState.items,
+                                        seriesWithNewEpisodes = seriesWithNewEpisodes,
+                                        modifier = Modifier
+                                            .fillMaxWidth(),
+                                        focusedItemKey = focusedItemKey,
+                                        entryFocusRequester = contentEntryRequester,
+                                        cardFocusRequesters = cardFocusRequesters,
+                                        shouldRequestFocus = startupContentFocusPending,
+                                        returnFocusRequestVersion = contentReturnFocusRequestVersion,
+                                        returningPosterKey = returningPosterKey,
+                                        onPosterFocusRestored = { focused ->
+                                            returningPosterKey = null
+                                            if (!focused) menuReturnFocusRequestVersion += 1
+                                        },
+                                        upTargetRequester = filterFocusRequester,
+                                        leftTargetRequester = headerPrimaryRequester,
+                                        firstCardLeftTarget = filterFocusRequester,
+                                        downTargetRequester = pagingRetryRequester.takeIf { activeModeData.pagingErrorMessage != null },
+                                        isPaging = activeModeData.isPaging,
+                                        onItemFocused = { detailsUrl ->
+                                            startupContentFocusPending = false
                                             isHomeMenuFocused = false
-                                        }
-                                    },
-                                    onOpenDetails = { detailsUrl ->
-                                        openedPosterKey = detailsUrl
-                                        if (state.selectedMode == HomeFeedMode.Series ||
-                                            state.selectedMode == HomeFeedMode.FavoriteSeries
-                                        ) {
-                                            onOpenSeriesGuide(detailsUrl)
-                                        } else {
-                                            onOpenDetails(detailsUrl)
-                                        }
-                                    },
-                                    onPosterActionsClick = onPosterActionsClick,
-                                    onMoveToNextMode = { switchModeFromRail(offset = 1) },
-                                    onEndReached = onEndReached,
-                                    nextPage = activeModeData.nextPage.takeIf { activeModeData.hasNextPage },
-                                    pageWarmupDistance = when (state.selectedMode) {
-                                        HomeFeedMode.AllNew -> if (watchFilter == ReleaseWatchFilter.All) 8 else 0
-                                        HomeFeedMode.Movies, HomeFeedMode.Series -> 8
-                                        else -> 0
-                                    },
-                                )
+                                            isSwitchingModeFromRail = false
+                                            focusedItemKey = detailsUrl
+                                            onItemFocused(detailsUrl)
+                                        },
+                                        onRailFocusChanged = { isFocused ->
+                                            isContentRailFocused = isFocused
+                                            if (isFocused) {
+                                                isHomeMenuFocused = false
+                                            }
+                                        },
+                                        onOpenDetails = { detailsUrl ->
+                                            openedPosterKey = detailsUrl
+                                            if (state.selectedMode == HomeFeedMode.Series ||
+                                                state.selectedMode == HomeFeedMode.FavoriteSeries
+                                            ) {
+                                                onOpenSeriesGuide(detailsUrl)
+                                            } else {
+                                                onOpenDetails(detailsUrl)
+                                            }
+                                        },
+                                        onPosterActionsClick = onPosterActionsClick,
+                                        onMoveToNextMode = { switchModeFromRail(offset = 1) },
+                                        onEndReached = onEndReached,
+                                        nextPage = activeModeData.nextPage.takeIf { activeModeData.hasNextPage },
+                                        pageWarmupDistance = when (state.selectedMode) {
+                                            HomeFeedMode.AllNew -> if (watchFilter == ReleaseWatchFilter.All) HOME_PAGE_PREFETCH_DISTANCE else 0
+                                            HomeFeedMode.Movies -> MOVIE_POSTER_LOOKAHEAD
+                                            HomeFeedMode.Series -> SERIES_POSTER_LOOKAHEAD
+                                            else -> 0
+                                        },
+                                    )
+                                }
+                                HomeModeContentState.Empty -> {
+                                    HomeActionPanel(
+                                        message = if (filteredPageIsEmpty) "По этому фильтру ничего не найдено"
+                                        else when (state.selectedMode) {
+                                            HomeFeedMode.Favorites -> "Пока нет новых релизов в избранном"
+                                            HomeFeedMode.FavoriteSeries -> "Пока нет избранных сериалов"
+                                            HomeFeedMode.Movies -> "Пока нет фильмов"
+                                            HomeFeedMode.AllNew -> "Пока нет новых релизов"
+                                            HomeFeedMode.Series -> "Пока нет сериалов"
+                                        },
+                                        actionLabel = "Следующая страница".takeIf { showNextPage },
+                                        actionFocusRequester = nextPageRequester,
+                                        onAction = onEndReached,
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                    )
+                                }
+                                is HomeModeContentState.Error -> {
+                                    HomeActionPanel(
+                                        message = activeModeState.message,
+                                        actionLabel = "Повторить",
+                                        actionFocusRequester = retryActionRequester,
+                                        actionTestTag = "home-mode-retry-action",
+                                        onAction = onRetry,
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                    )
+                                }
+                                is HomeModeContentState.LoginRequired -> {
+                                    HomeActionPanel(
+                                        message = activeModeState.message,
+                                        actionLabel = "Войти",
+                                        actionFocusRequester = loginActionRequester,
+                                        actionTestTag = "home-mode-login-action",
+                                        onAction = onAuthClick,
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                    )
+                                }
+                                HomeModeContentState.Loading -> {
+                                    HomeLoadingSkeleton(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                    )
+                                }
                             }
-                            HomeModeContentState.Empty -> {
-                                HomeActionPanel(
-                                    message = if (filteredPageIsEmpty) "По этому фильтру ничего не найдено"
-                                    else when (state.selectedMode) {
-                                        HomeFeedMode.Favorites -> "Пока нет новых релизов в избранном"
-                                        HomeFeedMode.FavoriteSeries -> "Пока нет избранных сериалов"
-                                        HomeFeedMode.Movies -> "Пока нет фильмов"
-                                        HomeFeedMode.AllNew -> "Пока нет новых релизов"
-                                        HomeFeedMode.Series -> "Пока нет сериалов"
-                                    },
-                                    actionLabel = "Следующая страница".takeIf { showNextPage },
-                                    actionFocusRequester = nextPageRequester,
-                                    onAction = onEndReached,
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                )
-                            }
-                            is HomeModeContentState.Error -> {
-                                HomeActionPanel(
-                                    message = activeModeState.message,
+                            val activePagingErrorMessage = activeModeData.pagingErrorMessage
+                            if (activePagingErrorMessage != null) {
+                                HomeStatusPanel(
+                                    tag = "home-paging-status",
+                                    text = activePagingErrorMessage,
+                                    isError = true,
                                     actionLabel = "Повторить",
-                                    actionFocusRequester = retryActionRequester,
-                                    actionTestTag = "home-mode-retry-action",
-                                    onAction = onRetry,
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    actionFocusRequester = pagingRetryRequester,
+                                    onAction = {
+                                        onPagingRetry()
+                                        contentReturnFocusRequestVersion += 1
+                                    },
                                 )
                             }
-                            is HomeModeContentState.LoginRequired -> {
-                                HomeActionPanel(
-                                    message = activeModeState.message,
-                                    actionLabel = "Войти",
-                                    actionFocusRequester = loginActionRequester,
-                                    actionTestTag = "home-mode-login-action",
-                                    onAction = onAuthClick,
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                )
-                            }
-                            HomeModeContentState.Loading -> {
-                                HomeLoadingSkeleton(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                )
-                            }
-                        }
-                        val activePagingErrorMessage = activeModeData.pagingErrorMessage
-                        if (activePagingErrorMessage != null) {
-                            HomeStatusPanel(
-                                tag = "home-paging-status",
-                                text = activePagingErrorMessage,
-                                isError = true,
-                                actionLabel = "Повторить",
-                                onAction = onPagingRetry,
-                            )
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -591,15 +621,18 @@ private fun HomeHeroStage(
     ) {
         ReleaseHeroMetaRow(item)
 
+        val appearance = LocalAppearance.current.value
+        val title = item?.titleRu.orEmpty()
         Text(
-            text = item?.titleRu.orEmpty(),
+            text = if (appearance == LostFilmAppearance.RED_LABEL) title.uppercase(Locale.getDefault()) else title,
+            fontFamily = titleFont,
             color = TextPrimary,
-            fontSize = 34.sp,
-            lineHeight = 38.sp,
+            fontSize = if (appearance == LostFilmAppearance.RED_LABEL && title.length < 24) 48.sp else 34.sp,
+            lineHeight = if (appearance == LostFilmAppearance.RED_LABEL && title.length < 24) 49.sp else 38.sp,
             style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 8f)),
             fontWeight = FontWeight.Bold,
             maxLines = 2,
-            overflow = TextOverflow.Clip,
+            overflow = if (appearance == LostFilmAppearance.CLASSIC) TextOverflow.Clip else TextOverflow.Ellipsis,
         )
 
         item?.episodeTitleRu?.takeIf { it.isNotBlank() && !it.equals(item.titleRu, ignoreCase = true) }?.let { episodeTitle ->
@@ -778,20 +811,22 @@ private fun Int.formatFavoriteSeriesCount(): String {
 
 @Composable
 private fun HomeBackdrop(item: ReleaseSummary?) {
-    val backdropUrl = item?.backdropUrl?.takeIf { it.isNotBlank() }
-    var settledBackdropUrl by remember { mutableStateOf(backdropUrl) }
-    LaunchedEffect(backdropUrl) {
-        if (settledBackdropUrl != backdropUrl) {
+    val nativeBackdrop = item?.posterUrl?.let(::lostFilmBackdropUrl)
+    val backdrop = (item?.backdropUrl?.takeIf(String::isNotBlank) ?: nativeBackdrop) to nativeBackdrop
+    var settledBackdrop by remember { mutableStateOf(backdrop) }
+    LaunchedEffect(backdrop) {
+        if (settledBackdrop != backdrop) {
             // Held D-pad keys should move focus without decoding a full-size backdrop per card.
-            delay(140)
-            settledBackdropUrl = backdropUrl
+            if (settledBackdrop.first != null) delay(140)
+            settledBackdrop = backdrop
         }
     }
-    if (settledBackdropUrl == backdropUrl) {
-        key(backdropUrl) {
-            TvBackdrop(backdropUrl, crossfadeMillis = 150)
-        }
-    }
+    TvBackdrop(
+        settledBackdrop.first,
+        crossfadeMillis = 150,
+        cacheInMemory = false,
+        fallbackUrl = settledBackdrop.second,
+    )
 }
 
 @Composable
@@ -890,6 +925,7 @@ private fun HomeStatusPanel(
     modifier: Modifier = Modifier,
     tag: String? = null,
     actionLabel: String? = null,
+    actionFocusRequester: FocusRequester? = null,
     onAction: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(24.dp)
@@ -915,6 +951,9 @@ private fun HomeStatusPanel(
         if (actionLabel != null && onAction != null) {
             Button(
                 onClick = onAction,
+                modifier = if (actionFocusRequester != null) {
+                    Modifier.focusRequester(actionFocusRequester).testTag("home-paging-retry")
+                } else Modifier,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isError) HomeAccentGold else HomePanelSurface,
                 ),

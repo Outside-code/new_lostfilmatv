@@ -15,7 +15,7 @@ class SettingsBackupTest {
     @Test
     fun settingsRoundTripWithoutCredentialsOrDeviceChannelIds() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val source = PlaybackPreferencesStore(context, "backup-source")
+        val source = testPreferencesWithSecureStorage(context, "backup-source")
         source.writeDefaultQuality(PlaybackQualityPreference.Q720)
         source.writeHomeSeriesEnabled(false)
         source.writeHomeMenuLabelsEnabled(false)
@@ -28,13 +28,25 @@ class SettingsBackupTest {
         assertFalse(encoded.contains("example-user"))
         assertFalse(encoded.contains("example-password"))
 
-        val target = PlaybackPreferencesStore(context, "backup-target")
+        val target = testPreferencesWithSecureStorage(context, "backup-target")
         target.writeAndroidTvChannelId(256L)
         target.writeTorrServeCredentials("previous-user", "previous-password")
         target.restoreSettingsBackup(SettingsBackup.decode(encoded))
         assertEquals(source.settingsBackup(), target.settingsBackup())
         assertEquals(256L, target.readAndroidTvChannelId())
         assertEquals("", target.readTorrServePassword())
+    }
+
+    @Test
+    fun restoresOnlySupportedLostFilmMirrors() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val backup = PlaybackPreferencesStore(context, "backup-mirrors").settingsBackup()
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsBackup.decode(backup.copy(lostFilmUrl = "https://example.test").encode())
+        }
+        for (mirror in com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl.MIRRORS) {
+            assertEquals(mirror, SettingsBackup.decode(backup.copy(lostFilmUrl = mirror).encode()).lostFilmUrl)
+        }
     }
 
     @Test

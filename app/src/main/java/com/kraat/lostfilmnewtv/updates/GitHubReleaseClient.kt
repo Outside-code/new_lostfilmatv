@@ -52,7 +52,6 @@ open class GitHubReleaseClient(
     private data class GitHubLatestReleaseDto(
         @SerialName("tag_name")
         val tagName: String,
-        val name: String,
         val assets: List<GitHubReleaseAssetDto> = emptyList(),
     )
 

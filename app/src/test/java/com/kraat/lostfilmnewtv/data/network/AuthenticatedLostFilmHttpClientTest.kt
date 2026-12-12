@@ -16,6 +16,9 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
@@ -84,7 +87,7 @@ class AuthenticatedLostFilmHttpClientTest {
     }
 
     @Test
-    fun selectedDownloadMirrorServesTheCatalogAndOldDetailsLinks() = runTest {
+    fun selectedDownloadMirrorServesPublicCatalogWhileAccountRequestsUseSessionOrigin() = runTest {
         val savedHost = LostFilmBaseUrl.get()
         val requests = mutableListOf<Request>()
         val client = AuthenticatedLostFilmHttpClient(
@@ -101,15 +104,61 @@ class AuthenticatedLostFilmHttpClientTest {
             LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD)
             client.fetchDetails("https://www.lostfilm.tv/series/Sample/")
             client.fetchSeriesCatalogPage()
+            client.fetchSeriesCatalogPage(1, CatalogSort.Added, SeriesStatus.Favorites)
+            client.fetchTorrentPage("https://www.lostfilm.download/V/?test=1")
 
             assertEquals(
-                listOf("https://www.lostfilm.download/series/Sample/", "https://www.lostfilm.download/ajaxik.php"),
+                listOf(
+                    "https://www.lostfilm.today/series/Sample/",
+                    "https://www.lostfilm.download/ajaxik.php",
+                    "https://www.lostfilm.today/ajaxik.php",
+                    "https://www.lostfilm.today/V/?test=1",
+                ),
                 requests.map { it.url.toString() },
             )
-            assertTrue(requests.all { it.header("Cookie") == "lf_session=test-session" })
+            assertEquals(listOf("lf_session=test-session", null, "lf_session=test-session", null),
+                requests.map { it.header("Cookie") })
             assertEquals("https://www.lostfilm.download/series/", requests[1].header("Referer"))
+            assertEquals("https://www.lostfilm.today/series/", requests[2].header("Referer"))
         } finally {
             LostFilmBaseUrl.set(savedHost)
+        }
+    }
+
+    @Test
+    fun scopedSessionDoesNotSendCookiesToAnUntrustedRedirect() {
+        MockWebServer().use { source ->
+            MockWebServer().use { destination ->
+                source.enqueue(MockResponse().setResponseCode(302).setHeader("Location", destination.url("/")))
+                destination.enqueue(MockResponse().setBody("public"))
+                val session = LostFilmSession(listOf(LostFilmCookie("lf_session", "dummy", ".lostfilm.today")))
+                val request = Request.Builder().url(source.url("/"))
+                    .withLostFilmSession(session).header("Cookie", "lf_session=dummy").build()
+                OkHttpClient().withLostFilmRedirectProtection().newCall(request).execute().use {
+                    assertEquals(200, it.code)
+                }
+                assertEquals(null, source.takeRequest().getHeader("Cookie"))
+                assertEquals(null, destination.takeRequest().getHeader("Cookie"))
+            }
+        }
+    }
+
+    @Test
+    fun authenticatedMutationCannotFollowACrossOriginRedirect() {
+        MockWebServer().use { source ->
+            MockWebServer().use { destination ->
+                source.enqueue(MockResponse().setResponseCode(307).setHeader("Location", destination.url("/")))
+                destination.enqueue(MockResponse().setBody("public"))
+                val request = Request.Builder().url(source.url("/"))
+                    .post("session=dummy".toRequestBody()).withLostFilmSession(null, mutation = true).build()
+                try {
+                    OkHttpClient().withLostFilmRedirectProtection().newCall(request).execute().close()
+                    fail("Expected authenticated redirect to be rejected")
+                } catch (_: IOException) {
+                    assertEquals(1, source.requestCount)
+                    assertEquals(0, destination.requestCount)
+                }
+            }
         }
     }
 
@@ -167,7 +216,7 @@ class AuthenticatedLostFilmHttpClientTest {
     }
 
     @Test
-    fun fetchDetails_marksSessionExpired_whenCookieBackedRequestLooksAnonymous() = runTest {
+    fun fetchDetails_leavesSessionExpiryToTheDedicatedVerifier() = runTest {
         val sessionStore = FakeSessionStore(
             LostFilmSession(
                 cookies = listOf(
@@ -182,7 +231,7 @@ class AuthenticatedLostFilmHttpClientTest {
 
         client.fetchDetails("https://www.lostfilm.today/series/test")
 
-        assertTrue(sessionStore.expired)
+        assertEquals(false, sessionStore.expired)
     }
 
     @Test

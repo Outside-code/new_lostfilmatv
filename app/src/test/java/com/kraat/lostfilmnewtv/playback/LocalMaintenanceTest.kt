@@ -7,11 +7,12 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.ListenableWorker
-import coil.Coil
-import coil.ImageLoader
-import coil.annotation.ExperimentalCoilApi
-import coil.disk.DiskCache
-import coil.imageLoader
+import coil3.SingletonImageLoader
+import coil3.ImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.imageLoader
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
 import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
@@ -57,7 +58,7 @@ class LocalMaintenanceTest {
         preferences.writeHomeMoviesEnabled(false)
         val diskCache = DiskCache.Builder().directory(context.cacheDir.resolve("cleanup-test")).build()
         val oldLoader = context.imageLoader
-        Coil.setImageLoader(ImageLoader.Builder(context).diskCache { diskCache }.build())
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(context).diskCache { diskCache }.build())
         try {
             diskCache.openEditor("test-poster")!!.let { editor ->
                 editor.data.toFile().writeText("image data")
@@ -77,7 +78,7 @@ class LocalMaintenanceTest {
             assertNull(catalog.read(ReleaseKind.MOVIE, BASE_URL, 1L))
             assertEquals(false, preferences.readHomeMoviesEnabled())
         } finally {
-            Coil.setImageLoader(oldLoader)
+            SingletonImageLoader.setUnsafe(oldLoader)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.playback
 
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.settings.normalizeLostFilmHost
 import com.kraat.lostfilmnewtv.ui.settings.normalizeTorrServeBaseUrl
@@ -41,7 +42,7 @@ internal data class SettingsBackup(
             val torrServeUrl = requireNotNull(normalizeTorrServeBaseUrl(backup.torrServeUrl))
             val lostFilmUrl = requireNotNull(normalizeLostFilmHost(backup.lostFilmUrl))
             require(torrServeUrl == torrServeUrl.withoutUserInfo())
-            require(lostFilmUrl == lostFilmUrl.withoutUserInfo())
+            require(lostFilmUrl in LostFilmBaseUrl.MIRRORS)
             return backup.copy(torrServeUrl = torrServeUrl, lostFilmUrl = lostFilmUrl)
         }
     }

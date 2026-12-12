@@ -112,7 +112,6 @@ class SeriesGuideViewModel @Inject constructor(
                 title = preview.titleRu,
                 seriesUrl = it.seriesUrl.ifBlank { preview.detailsUrl },
                 posterUrl = preview.posterUrl,
-                tmdbRating = preview.tmdbRating,
             )
         }
     }
@@ -150,7 +149,6 @@ class SeriesGuideViewModel @Inject constructor(
                                 } else {
                                     guide.posterUrl.preferKnownArtwork(previous.posterUrl)
                                 },
-                                tmdbRating = guide.tmdbRating ?: previous.tmdbRating,
                             )
                         }
                         guideDisplayed = true

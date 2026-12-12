@@ -233,12 +233,11 @@ class LostFilmScheduleParser {
     }
 }
 
-private fun Element.onclickGoToUrl(): String =
+private fun Element.onclickGoToUrl(): String? =
     goToUrlRegex.find(attr("onclick"))
         ?.groupValues
         ?.getOrNull(1)
         ?.let(::resolveUrl)
-        .orEmpty()
 
 private fun String.toCompactEpisodeLabel(): String {
     val normalized = normalizeText()

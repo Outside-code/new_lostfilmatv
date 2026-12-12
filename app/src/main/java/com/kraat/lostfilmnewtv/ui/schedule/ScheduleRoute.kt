@@ -9,15 +9,18 @@ import com.kraat.lostfilmnewtv.data.model.ScheduleItem
 @Composable
 fun ScheduleRoute(
     onOpenItem: (ScheduleItem) -> Unit,
+    isAuthenticated: Boolean = false,
 ) {
     val viewModel: ScheduleViewModel = hiltViewModel()
     val state = viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { viewModel.onStart() }
+    LaunchedEffect(isAuthenticated) { viewModel.onAuthenticationChanged(isAuthenticated) }
 
     ScheduleScreen(
         state = state.value,
         onRetry = viewModel::onRetry,
         onOpenItem = onOpenItem,
+        onToggleFavorites = viewModel::onToggleFavorites,
     )
 }

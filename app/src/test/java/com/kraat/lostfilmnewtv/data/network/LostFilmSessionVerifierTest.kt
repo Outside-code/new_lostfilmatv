@@ -7,15 +7,13 @@ import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
 class LostFilmSessionVerifierTest {
 
     @Test
-    fun verify_returnsTrue_whenProbeLooksAuthenticated() = runTest {
+    fun verify_recognizesExplicitAuthenticationWithoutSendingCookiesToTheProbeHost() = runTest {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
@@ -48,15 +46,15 @@ class LostFilmSessionVerifierTest {
             )
 
             val request = server.takeRequest()
-            assertEquals("lf_session=cookie-value; uid=42", request.getHeader("Cookie"))
-            assertTrue(verified)
+            assertEquals(null, request.getHeader("Cookie"))
+            assertEquals(LostFilmSessionVerification.AUTHENTICATED, verified)
         } finally {
             server.shutdown()
         }
     }
 
     @Test
-    fun verify_returnsTrue_whenAuthenticatedHomeUsesUserPaneWithoutLogoutLink() = runTest {
+    fun verify_returnsAuthenticated_whenAuthenticatedHomeUsesUserPaneWithoutLogoutLink() = runTest {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
@@ -91,14 +89,14 @@ class LostFilmSessionVerifierTest {
                 ),
             )
 
-            assertTrue(verified)
+            assertEquals(LostFilmSessionVerification.AUTHENTICATED, verified)
         } finally {
             server.shutdown()
         }
     }
 
     @Test
-    fun verify_returnsTrue_whenAuthenticatedHomeUsesDefaultNoAvatarMarker() = runTest {
+    fun verify_returnsAuthenticated_whenAuthenticatedHomeUsesDefaultNoAvatarMarker() = runTest {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
@@ -133,14 +131,14 @@ class LostFilmSessionVerifierTest {
                 ),
             )
 
-            assertTrue(verified)
+            assertEquals(LostFilmSessionVerification.AUTHENTICATED, verified)
         } finally {
             server.shutdown()
         }
     }
 
     @Test
-    fun verify_returnsFalse_whenProbeStillLooksAnonymous() = runTest {
+    fun verify_returnsAnonymous_whenProbeStillLooksAnonymous() = runTest {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
@@ -170,7 +168,7 @@ class LostFilmSessionVerifierTest {
                 ),
             )
 
-            assertFalse(verified)
+            assertEquals(LostFilmSessionVerification.ANONYMOUS, verified)
         } finally {
             server.shutdown()
         }

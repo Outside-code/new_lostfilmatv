@@ -1405,16 +1405,6 @@ class HomeViewModelTest {
                     hasNextPage = true,
                     isStale = false,
                 ),
-                // Номер повтора НЕ проверяем: из-за известной проблемы
-                // «retry re-requests the wrong page» (nextPage = pageNumber + 1
-                // после неудачной страницы) он равен 3, а не 2. Здесь нужен лишь
-                // результат, чтобы повторный collect не упал в fake.
-                3 to PageState.Content(
-                    pageNumber = 3,
-                    items = listOf(firstPageItem, cachedSecondPageItem, retriedPageItem),
-                    hasNextPage = false,
-                    isStale = false,
-                ),
             ),
             observePageFlows = mapOf(2 to pageTwoFlow),
         )
@@ -1445,14 +1435,16 @@ class HomeViewModelTest {
         assertEquals(listOf(firstPageItem, cachedSecondPageItem), viewModel.uiState.value.items)
         assertFalse(viewModel.uiState.value.isPaging)
 
-        val callsBeforeRetry = repository.observePageCalls.size
         viewModel.onPagingRetry()
         advanceUntilIdle()
-
-        // Главная проверка: повтор действительно собрал поток заново. Если бы
-        // onPagingRetry вышел по null-сообщению, observePageCalls не вырос бы.
-        assertEquals(callsBeforeRetry + 1, repository.observePageCalls.size)
-        // Повтор дошёл до данных и снял ошибку.
+        assertEquals(listOf(1, 2, 2), repository.observePageCalls)
+        pageTwoFlow.tryEmit(PageState.Content(
+            pageNumber = 2,
+            items = listOf(firstPageItem, cachedSecondPageItem, retriedPageItem),
+            hasNextPage = false,
+            isStale = false,
+        ))
+        advanceUntilIdle()
         assertEquals(
             listOf(firstPageItem, cachedSecondPageItem, retriedPageItem),
             viewModel.uiState.value.items,

@@ -4,12 +4,15 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import androidx.test.core.app.ApplicationProvider
-import coil.intercept.Interceptor
-import coil.request.ErrorResult
-import coil.request.ImageRequest
-import coil.request.ImageResult
-import coil.request.SuccessResult
-import coil.size.Size
+import coil3.intercept.Interceptor
+import coil3.asImage
+import coil3.network.HttpException
+import coil3.network.NetworkResponse
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import coil3.size.Size
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
@@ -53,7 +56,7 @@ class TmdbImageInterceptorTest {
             val chain = FakeChain(request) { req ->
                 urls += req.data.toString()
                 assertEquals(previous + path, req.diskCacheKey)
-                SuccessResult(ColorDrawable(Color.BLUE), req, coil.decode.DataSource.NETWORK)
+                SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
             }
 
             assertTrue(interceptor.intercept(chain) is SuccessResult)
@@ -62,7 +65,24 @@ class TmdbImageInterceptorTest {
     }
 
     @Test
-    fun intercept_returnsCdnErrorWithoutTryingAnotherHost() = runTest {
+    fun intercept_usesSmallerBackdropIfCdnDoesNotOfferFullHdVariant() = runTest {
+        val base = TmdbImageInterceptor.TMDB_DIRECT_IMAGE_PREFIX
+        val request = ImageRequest.Builder(context).data(base + "w1920/backdrop.jpg").build()
+        val urls = mutableListOf<String>()
+        val chain = FakeChain(request) { req ->
+            val url = req.data.toString()
+            urls += url
+            if (url.contains("/w1920/")) {
+                ErrorResult(null, req, HttpException(NetworkResponse(code = 404)))
+            } else SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
+        }
+
+        assertTrue(TmdbImageInterceptor().intercept(chain) is SuccessResult)
+        assertEquals(listOf(base + "w1920/backdrop.jpg", base + "w1280/backdrop.jpg"), urls)
+    }
+
+    @Test
+    fun intercept_retriesTransientErrorOnTheSameHost() = runTest {
         val direct = TmdbImageInterceptor.TMDB_DIRECT_IMAGE_PREFIX + "w342/poster.jpg"
         val saved = "https://auth.example.test/api/tmdb/t/p/w342/poster.jpg"
         val request = ImageRequest.Builder(context).data(saved).build()
@@ -73,19 +93,37 @@ class TmdbImageInterceptorTest {
         }
 
         assertTrue(TmdbImageInterceptor().intercept(chain) is ErrorResult)
-        assertEquals(listOf(direct), urls)
+        assertEquals(listOf(direct, direct), urls)
     }
 
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun intercept_reportsTimeoutWithoutRetryingTheImage() = runTest {
+    fun intercept_retriesSlowLargeThumbnailWithSmallerVariant() = runTest {
+        val direct = TmdbImageInterceptor.TMDB_DIRECT_IMAGE_PREFIX
+        val request = ImageRequest.Builder(context).data(direct + "w500/poster.jpg").build()
+        val urls = mutableListOf<String>()
+        val chain = FakeChain(request) { req ->
+            val url = req.data.toString()
+            urls += url
+            if (url.contains("/w500/")) awaitCancellation()
+            SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
+        }
+
+        assertTrue(TmdbImageInterceptor().intercept(chain) is SuccessResult)
+        assertEquals(listOf(direct + "w500/poster.jpg", direct + "w342/poster.jpg"), urls)
+        assertEquals(2_500L, testScheduler.currentTime)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun intercept_boundsTotalTimeWhenBothAttemptsStall() = runTest {
         val direct = TmdbImageInterceptor.TMDB_DIRECT_IMAGE_PREFIX + "w500/poster.jpg"
         val request = ImageRequest.Builder(context).data(direct).build()
         val chain = FakeChain(request) { awaitCancellation() }
 
         assertTrue(TmdbImageInterceptor().intercept(chain) is ErrorResult)
-        assertEquals(1, chain.callCount)
-        assertEquals(2_500L, testScheduler.currentTime)
+        assertEquals(2, chain.callCount)
+        assertEquals(6_500L, testScheduler.currentTime)
     }
 
     @Test
@@ -115,22 +153,23 @@ class TmdbImageInterceptorTest {
         assertEquals(listOf(url), urls)
     }
 
-    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
     private class FakeChain(
         override val request: ImageRequest,
         override val size: Size = Size.ORIGINAL,
+        private val calls: IntArray = intArrayOf(0),
         private val handler: suspend (ImageRequest) -> ImageResult,
     ) : Interceptor.Chain {
-        var callCount = 0
+        val callCount: Int get() = calls.single()
 
-        override suspend fun proceed(request: ImageRequest): ImageResult {
-            callCount++
+        override suspend fun proceed(): ImageResult {
+            calls[0]++
             return handler(request)
         }
 
         override fun withSize(size: Size): Interceptor.Chain = this
 
         override fun withRequest(request: ImageRequest): Interceptor.Chain =
-            FakeChain(request, size, handler).also { it.callCount = this.callCount }
+            FakeChain(request, size, calls, handler)
     }
 }

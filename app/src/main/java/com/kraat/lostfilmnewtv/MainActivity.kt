@@ -7,6 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.kraat.lostfilmnewtv.ui.components.DescriptionTranslator
 import com.kraat.lostfilmnewtv.ui.components.LocalDescriptionTranslator
 import androidx.core.view.WindowCompat
@@ -14,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kraat.lostfilmnewtv.navigation.AppLaunchTarget
 import com.kraat.lostfilmnewtv.navigation.AppNavGraph
+import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.tvchannel.HomeChannelBackgroundScheduler
 import com.kraat.lostfilmnewtv.updates.AppUpdateBackgroundScheduler
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
@@ -23,6 +28,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject lateinit var playbackPreferencesStore: PlaybackPreferencesStore
     @Inject lateinit var descriptionTranslator: DescriptionTranslator
     @Inject lateinit var homeChannelBackgroundScheduler: HomeChannelBackgroundScheduler
     @Inject lateinit var appUpdateBackgroundScheduler: AppUpdateBackgroundScheduler
@@ -35,8 +41,12 @@ class MainActivity : ComponentActivity() {
         val initialDetailsUrl = AppLaunchTarget.parseDetailsUrl(intent)
         val backupUri = AppLaunchTarget.parseSettingsBackupUri(intent)
         setContent {
+            var appearance by remember { mutableStateOf(playbackPreferencesStore.readAppearance()) }
             CompositionLocalProvider(LocalDescriptionTranslator provides descriptionTranslator) {
-                LostFilmTheme {
+                LostFilmTheme(appearance, onAppearanceSelected = { selected ->
+                    playbackPreferencesStore.writeAppearance(selected)
+                    appearance = selected
+                }) {
                     LostFilmApp(initialDetailsUrl = initialDetailsUrl, backupUri = backupUri)
                 }
             }

@@ -56,6 +56,9 @@ interface ReleaseDao {
     @Query("UPDATE release_summaries SET isWatched = :isWatched WHERE detailsUrl = :detailsUrl")
     suspend fun updateSummaryWatched(detailsUrl: String, isWatched: Boolean)
 
+    @Query("UPDATE release_summaries SET isWatched = 0 WHERE isWatched = 1")
+    suspend fun clearSummaryWatched()
+
     @Query(
         """UPDATE release_summaries SET isWatched = :isWatched
             WHERE detailsUrl = :detailsUrl AND fetchedAt = :fetchedAt AND isWatched = :previousWatched""",
@@ -161,7 +164,7 @@ interface ReleaseDao {
         pageNumber: Int,
         summaries: List<ReleaseSummaryEntity>,
         metadata: PageCacheMetadataEntity,
-    ) {
+    ): List<ReleaseSummaryEntity> {
         // Постеры и описания набираются прогрессивным обогащением уже после
         // разбора страницы. Перезапись страницы их затирала, и карточки, чьё
         // обогащение успело записаться, оставались без картинки — в ленте это
@@ -184,6 +187,8 @@ interface ReleaseDao {
         deleteSummariesForPage(pageNumber)
         upsertSummaries(merged)
         upsertPageMetadata(metadata)
+        // Match Room's last upsert for repeated URLs and the feed's position order.
+        return merged.associateBy { it.detailsUrl }.values.sortedBy { it.positionInPage }
     }
 
     @Query("SELECT * FROM release_summaries WHERE detailsUrl IN (:urls)")

@@ -49,7 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.request.allowRgb565
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SCHEDULE_SEASON
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
@@ -84,6 +86,7 @@ fun ScheduleScreen(
     state: ScheduleUiState,
     onRetry: () -> Unit,
     onOpenItem: (ScheduleItem) -> Unit,
+    onToggleFavorites: () -> Unit = {},
 ) {
     val focusedRow = rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -110,6 +113,18 @@ fun ScheduleScreen(
                     color = DetailsTextSecondary,
                     fontSize = 14.sp,
                 )
+            }
+
+            if (state.canFilterFavorites) {
+                Button(onClick = onToggleFavorites, modifier = Modifier.testTag("schedule-favorites-filter")) {
+                    Text(if (state.favoritesOnly) "Только избранное" else "Все релизы")
+                }
+            }
+            if (state.errorMessage != null && state.schedule != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.errorMessage, color = DetailsTextSecondary)
+                    Button(onClick = onRetry) { Text("Повторить") }
+                }
             }
 
             when {
@@ -141,7 +156,8 @@ fun ScheduleScreen(
                 state.schedule?.days.isNullOrEmpty() -> {
                     ScheduleCenteredStatePanel {
                         Text(
-                            text = "В расписании пока нет релизов",
+                            text = if (state.favoritesOnly) "В избранном пока нет ближайших релизов"
+                            else "В расписании пока нет релизов",
                             color = TextPrimary,
                             fontSize = 18.sp,
                         )
@@ -151,13 +167,13 @@ fun ScheduleScreen(
                 else -> {
                     val days = state.schedule?.days.orEmpty()
                     val todayDate = days.firstOrNull { it.isToday }?.date ?: LocalDate.now()
-                    val (initialDayIndex, initialRowIndex) = remember {
+                    val (initialDayIndex, initialRowIndex) = remember(state.favoritesOnly) {
                         initialFocusPosition(days, todayDate, focusedRow.value)
                     }
                     val initialItemRequester = remember { FocusRequester() }
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialDayIndex)
                     // Poster updates replace the schedule data while the user is moving through it.
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(state.favoritesOnly) {
                         withFrameNanos { }
                         if (listState.layoutInfo.visibleItemsInfo.none { it.index == initialDayIndex }) {
                             listState.scrollToItem(initialDayIndex)
@@ -597,8 +613,8 @@ private fun rememberScheduleImageRequest(posterUrl: String, season: Int?, detail
         ImageRequest.Builder(context)
             .data(TmdbImageInterceptor.smallPosterUrl(posterUrl))
             .size(300)
-            .precision(coil.size.Precision.INEXACT)
-            .setParameter(LOSTFILM_SCHEDULE_SEASON, season ?: 0)
+            .precision(coil3.size.Precision.INEXACT)
+            .apply { extras.set(LOSTFILM_SCHEDULE_SEASON, season ?: 0) }
             .artworkDetailsUrl(detailsUrl)
             .allowRgb565(false)
             .crossfade(true)
@@ -629,6 +645,7 @@ private fun ColumnScope.ScheduleCenteredStatePanel(
     }
 }
 
+@Composable
 private fun scheduleBackgroundBrush(): Brush = Brush.verticalGradient(
     0f to DetailsBackgroundTop,
     0.32f to DetailsBackgroundMid,
