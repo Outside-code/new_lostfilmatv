@@ -14,7 +14,6 @@ import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
 import com.kraat.lostfilmnewtv.data.model.PageState
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.TorrentLink
-import com.kraat.lostfilmnewtv.playback.playbackQuality
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.SeriesGuide
@@ -76,6 +75,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
+
+private class RegionalRestriction : IOException("Недоступно в регионе")
 
 private fun ScheduleItem.seriesOrMovieRoot(): String =
     if (kind == ReleaseKind.SERIES) targetUrl.substringBefore("/season_").trimEnd('/') else targetUrl.trimEnd('/')
@@ -628,7 +629,8 @@ class LostFilmRepositoryImpl(
         val playback = try {
             resolveCardPlayback(details)
         } catch (error: IOException) {
-            emit(DetailsResult.Error(details.detailsUrl, "Не удалось проверить просмотр."))
+            val message = if (error is RegionalRestriction) "Недоступно в регионе" else "Не удалось получить ссылки"
+            emit(DetailsResult.Error(details.detailsUrl, message))
             return@flow
         }
         // A slow description or image lookup must never hold up a playable release.
@@ -1321,19 +1323,23 @@ class LostFilmRepositoryImpl(
             val html = httpClient.fetchTorrentRedirect(episodeId)
             val links = detailsParser.parseTorrentLinks(html)
             val redirect = links.singleOrNull()?.takeIf {
-                it.url.contains("/V/?") && playbackQuality(it.label) == null
+                it.url.contains("/V/?")
             }
             val options = if (redirect == null) {
                 links
             } else {
-                try {
-                    detailsParser.parseTorrentLinks(httpClient.fetchTorrentPage(redirect.url))
+                val page = try {
+                    httpClient.fetchTorrentPage(redirect.url)
                 } catch (error: IOException) {
                     if (attempt == 0) return@repeat
                     throw error
                 }
+                if (page.contains("Контент недоступен на территории", ignoreCase = true)) {
+                    throw RegionalRestriction()
+                }
+                detailsParser.parseTorrentLinks(page)
             }
-            val playable = options.filter { playbackQuality(it.label) != null }
+            val playable = options.filterNot { it.url.contains("/V/?") }
             if (playable.isNotEmpty()) return playable
             if (redirect == null) {
                 throw IOException("LostFilm did not return recognizable playback options")

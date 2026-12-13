@@ -1276,6 +1276,26 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun regionNoticeIsNotAnExpiredLinkOrMissingQuality() = runTest {
+        val url = "$BASE_URL/series/Westworld/season_1/episode_1/"
+        var pages = 0
+        val repository = createRepository(
+            isAuthenticated = true,
+            pageHandler = { error("Unexpected catalog request") },
+            detailsHandler = { fixture("series-details.html") },
+            torrentHandler = { fixture("torrent-redirect.html") },
+            torrentPageHandler = {
+                pages++
+                "<p>Контент недоступен на территории Российской Федерации</p>"
+            },
+        )
+        val preview = repository.loadDetailsPreview(url) as DetailsResult.Success
+        val error = repository.observeDetailsExtras(preview.details).first() as DetailsResult.Error
+        assertEquals("Недоступно в регионе", error.message)
+        assertEquals(1, pages)
+    }
+
+    @Test
     fun westworldExpiredOptionsRetryOnceAndNeverExposeRedirectAsQuality() = runTest {
         val url = "$BASE_URL/series/Westworld/season_1/episode_1/"
         var redirects = 0

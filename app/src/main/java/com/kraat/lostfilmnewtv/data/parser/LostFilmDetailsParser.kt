@@ -109,7 +109,7 @@ class LostFilmDetailsParser {
 
     fun parseTorrentRedirect(html: String): String? {
         val match = torrentRedirectRegex.find(html) ?: return null
-        return resolveUrl(match.value)
+        return resolveUrl(match.value.replace("&amp;", "&"))
     }
 
     fun parseTorrentLinks(html: String): List<TorrentLink> {

@@ -13,7 +13,7 @@ object LostFilmBaseUrl {
     const val DEFAULT = TODAY
 
     val MIRRORS: List<String> = listOf(TODAY, TV, DOWNLOAD)
-    internal val ACCOUNT_MIRRORS = listOf(TODAY, TV)
+    internal val AUTO_MIRRORS = listOf(TODAY, TV)
 
     internal data class Selection(val url: String, val automatic: Boolean, val revision: Long = 0)
 
@@ -41,7 +41,7 @@ object LostFilmBaseUrl {
 
     @Synchronized
     internal fun switchMirror(expected: Selection, url: String): Boolean {
-        if (selection !== expected || !expected.automatic || url !in ACCOUNT_MIRRORS) return false
+        if (selection !== expected || !expected.automatic || url !in AUTO_MIRRORS) return false
         publish(expected.copy(url = url))
         return true
     }

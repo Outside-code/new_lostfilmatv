@@ -49,4 +49,27 @@ class SeasonPlaylistTest {
         assertTrue(url.contains("/stream/episode.mkv"))
     }
 
+    private val westworld = """{"hash":"1234567890123456789012345678901234567890","file_stats":[
+        {"id":5,"path":"Westworld/Westworld.S01E05.1080p.mkv","length":5000},
+        {"id":1,"path":"Westworld/Westworld.S01E01.1080p.mkv","length":3700},
+        {"id":2,"path":"Westworld/Westworld.S01E02.1080p.mkv","length":3300}]}"""
+
+    @Test fun seasonPackUsesRequestedEpisodeInsteadOfLargestFile() = runTest {
+        for (number in listOf(1, 2, 5)) {
+            val url = awaitTorrentStreamUrl("http://127.0.0.1:8090", westworld, 1, number) { error("ready") }
+            assertTrue(url.contains("S01E0$number.1080p"))
+            assertTrue(url.contains("index=$number"))
+        }
+    }
+
+    @Test(expected = IOException::class) fun neverStartWrongSeason() = runTest {
+        awaitTorrentStreamUrl("http://127.0.0.1:8090", westworld, 2, 1) { westworld }
+        Unit
+    }
+    @Test fun videoDimensionsAreNotEpisodeNumbers() = runTest {
+        val response = """{"hash":"1234567890123456789012345678901234567890","file_stats":[
+            {"id":1,"path":"Show.1280x720.mkv","length":1000}]}"""
+        val url = awaitTorrentStreamUrl("http://127.0.0.1:8090", response, 1, 2) { error("ready") }
+        assertTrue(url.contains("index=1"))
+    }
 }

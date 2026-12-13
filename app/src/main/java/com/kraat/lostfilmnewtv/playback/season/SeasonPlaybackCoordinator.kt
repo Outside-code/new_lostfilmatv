@@ -169,7 +169,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
         }
         val endpoint = if (prepared.startsWith("content://")) "/torrent/upload" else "/torrents"
         val result = postTorrServe(baseUrl + endpoint, body, headers)
-        val streamUrl = awaitTorrentStreamUrl(baseUrl, result) { hash ->
+        val streamUrl = awaitTorrentStreamUrl(baseUrl, result, details.seasonNumber, details.episodeNumber) { hash ->
             val request = buildJsonObject {
                 put("action", "get")
                 put("hash", hash)
@@ -201,14 +201,16 @@ class SeasonPlaybackCoordinator @Inject constructor(
 internal suspend fun awaitTorrentStreamUrl(
     baseUrl: String,
     response: String,
+    season: Int? = null,
+    episode: Int? = null,
     loadStatus: suspend (String) -> String,
 ): String {
     val initial = parseTorrentStatus(response)
-    initial.streamUrl(baseUrl)?.let { return it }
+    initial.streamUrl(baseUrl, season, episode)?.let { return it }
     val hash = initial.torrentHash()
     repeat(3) { attempt ->
         delay(500L * (attempt + 1))
-        parseTorrentStatus(loadStatus(hash)).streamUrl(baseUrl)?.let { return it }
+        parseTorrentStatus(loadStatus(hash)).streamUrl(baseUrl, season, episode)?.let { return it }
     }
     throw IOException("В торренте не найден видеофайл")
 }
@@ -224,12 +226,23 @@ private fun JsonObject.torrentHash(): String =
     this["hash"]?.jsonPrimitive?.content?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         ?: throw IOException("TorrServe не вернул хеш торрента")
 
-private fun JsonObject.streamUrl(baseUrl: String): String? {
+private val episodeMarker = Regex("""(?i)(?:s(\d{1,3})[ ._-]*e|(?<!\d)(\d{1,2})x)(\d{1,3})(?!\d)""")
+
+private fun JsonObject.streamUrl(baseUrl: String, season: Int?, episode: Int?): String? {
     val hash = torrentHash()
-    val video = this["file_stats"]?.jsonArray.orEmpty().map { it.jsonObject }
+    val videos = this["file_stats"]?.jsonArray.orEmpty().map { it.jsonObject }
         .filter { file -> file["path"]?.jsonPrimitive?.content.orEmpty().substringAfterLast('.').lowercase() in
             setOf("mkv", "mp4", "m4v", "avi", "ts", "webm", "mov") }
-        .maxByOrNull { it["length"]?.jsonPrimitive?.longOrNull ?: 0L } ?: return null
+    val numbered = videos.mapNotNull { file ->
+        val name = file["path"]!!.jsonPrimitive.content.substringAfterLast('/')
+        val match = episodeMarker.find(name) ?: return@mapNotNull null
+        val seasonNo = match.groupValues[1].ifEmpty { match.groupValues[2] }.toInt()
+        file to (seasonNo to match.groupValues[3].toInt())
+    }
+    val candidates = if (season != null && episode != null && numbered.isNotEmpty()) {
+        numbered.filter { it.second == (season to episode) }.map { it.first }
+    } else videos
+    val video = candidates.maxByOrNull { it["length"]?.jsonPrimitive?.longOrNull ?: 0L } ?: return null
     val id = video["id"]?.jsonPrimitive?.intOrNull ?: throw IOException("TorrServe не вернул номер файла")
     val name = video["path"]!!.jsonPrimitive.content.substringAfterLast('/')
     return baseUrl.toHttpUrl().newBuilder().addPathSegment("stream").addPathSegment(name)

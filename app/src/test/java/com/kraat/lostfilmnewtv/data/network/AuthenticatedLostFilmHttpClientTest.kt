@@ -29,6 +29,30 @@ import java.io.IOException
 class AuthenticatedLostFilmHttpClientTest {
 
     @Test
+    fun downloadLoginKeepsSessionOnOriginalMirrorAndOptionsPublic() = runTest {
+        val saved = LostFilmBaseUrl.get()
+        val requests = mutableListOf<Request>()
+        val client = AuthenticatedLostFilmHttpClient(
+            sessionStore = FakeSessionStore(
+                LostFilmSession(
+                    cookies = listOf(LostFilmCookie("lf_session", "test", ".lostfilm.download")),
+                    origin = LostFilmBaseUrl.DOWNLOAD,
+                ),
+            ),
+            okHttpClient = recordingClient { requests += it; "ok" },
+        )
+        try {
+            LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD)
+            client.fetchTorrentRedirect("670001001")
+            client.fetchTorrentPage("/V/?test=1")
+            assertEquals(listOf("lf_session=test", null), requests.map { it.header("Cookie") })
+            assertTrue(requests.all { it.url.host == "www.lostfilm.download" })
+        } finally {
+            LostFilmBaseUrl.set(saved)
+        }
+    }
+
+    @Test
     fun fetchDetails_addsCookieHeader_whenSessionExists() = runTest {
         var capturedRequest: Request? = null
         val client = AuthenticatedLostFilmHttpClient(
@@ -112,7 +136,7 @@ class AuthenticatedLostFilmHttpClientTest {
                     "https://www.lostfilm.today/series/Sample/",
                     "https://www.lostfilm.download/ajaxik.php",
                     "https://www.lostfilm.today/ajaxik.php",
-                    "https://www.lostfilm.today/V/?test=1",
+                    "https://www.lostfilm.download/V/?test=1",
                 ),
                 requests.map { it.url.toString() },
             )

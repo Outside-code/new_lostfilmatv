@@ -360,7 +360,7 @@ private fun ContentState(
     }
     val choices = remember(supportedRows) {
         PlaybackQualityPreference.entries.reversed().mapNotNull { quality ->
-            resolvePreferredTorrentRow(quality, supportedRows)?.let { quality to it }
+            supportedRows.firstOrNull { it.isTorrServeSupported && com.kraat.lostfilmnewtv.playback.playbackQuality(it.label) == quality }?.let { quality to it }
         }
     }
     var choosing by remember(details?.detailsUrl, isAuthenticated, choices) { mutableStateOf(false) }

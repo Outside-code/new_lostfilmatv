@@ -206,6 +206,7 @@ class DetailsViewModel @Inject constructor(
                 isLoading = true,
                 isCheckingPlayback = hasValidSession,
                 playbackCheckFailed = false,
+                playbackFailureMessage = null,
                 errorMessage = null,
                 isWatchedStateLoading = false,
             ).withWatchedPresentation()
@@ -241,6 +242,7 @@ class DetailsViewModel @Inject constructor(
                                     is DetailsResult.Error -> state.copy(
                                         isCheckingPlayback = false,
                                         playbackCheckFailed = true,
+                                        playbackFailureMessage = refreshed.message,
                                     )
                                 }
                             }

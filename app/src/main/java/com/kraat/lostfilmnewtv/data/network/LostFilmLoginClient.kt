@@ -33,7 +33,7 @@ import okhttp3.Request
 class LostFilmLoginClient(
     okHttpClient: OkHttpClient,
     private val baseUrlProvider: () -> String = {
-        LostFilmBaseUrl.get().takeIf { it in LostFilmBaseUrl.ACCOUNT_MIRRORS } ?: LostFilmBaseUrl.TODAY
+        LostFilmBaseUrl.get().takeIf { it in LostFilmBaseUrl.MIRRORS } ?: LostFilmBaseUrl.TODAY
     },
 ) {
     sealed interface LoginResult {

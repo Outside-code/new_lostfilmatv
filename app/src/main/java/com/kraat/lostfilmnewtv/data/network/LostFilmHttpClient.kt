@@ -213,7 +213,7 @@ class OkHttpLostFilmHttpClient(
                 if (current !== selection) {
                     current.url.takeIf { current.revision == selection.revision }
                 } else {
-                    LostFilmBaseUrl.ACCOUNT_MIRRORS.firstOrNull {
+                    LostFilmBaseUrl.AUTO_MIRRORS.firstOrNull {
                         it != selection.url && mirrorChecker.isAvailable(it)
                     }?.takeIf { LostFilmBaseUrl.switchMirror(selection, it) }
                 }
@@ -224,11 +224,9 @@ class OkHttpLostFilmHttpClient(
     }
 
     private suspend fun executePublicTorrentPage(url: String): String {
-        val source = requireTorrentPageUrl(url)
-        val session = activeSession()
-        val parsedUrl = if (source.host in lostFilmCookieHosts() && session != null) {
-            source.onLostFilmSessionOrigin(session)
-        } else source
+        // A public options page belongs to the selected mirror, not the account origin.
+        // Never attach session cookies to this request.
+        val parsedUrl = requireTorrentPageUrl(url)
         val request = Request.Builder()
             .url(parsedUrl)
             .header("User-Agent", USER_AGENT_PUBLIC)

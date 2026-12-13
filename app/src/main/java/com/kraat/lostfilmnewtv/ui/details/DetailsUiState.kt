@@ -7,6 +7,7 @@ data class DetailsUiState(
     val isLoading: Boolean = false,
     val isCheckingPlayback: Boolean = false,
     val playbackCheckFailed: Boolean = false,
+    val playbackFailureMessage: String? = null,
     val errorMessage: String? = null,
     val isWatched: Boolean? = null,
     val isWatchedStateLoading: Boolean = false,

@@ -29,7 +29,7 @@ class DetailsPlaybackPreferenceResolverTest {
     }
 
     @Test
-    fun resolvePreferredTorrentRow_doesNotSubstituteAnotherQuality() {
+    fun resolvePreferredTorrentRow_prefersHigherWhenEquallyClose() {
         val rows = listOf(
             row("sd", "SD", "https://example.com/sd.torrent"),
             row("fullhd", "1080p", "https://example.com/1080.torrent"),
@@ -37,11 +37,11 @@ class DetailsPlaybackPreferenceResolverTest {
 
         val result = resolvePreferredTorrentRow(PlaybackQualityPreference.Q720, rows)
 
-        assertNull(result)
+        assertEquals("fullhd", result?.rowId)
     }
 
     @Test
-    fun resolvePreferredTorrentRow_rejectsUnverifiedQuality() {
+    fun resolvePreferredTorrentRow_usesFirstSupportedWhenAllQualitiesUnknown() {
         val rows = listOf(
             row("unknown-0", "WEBRip", "https://example.com/webrip.torrent"),
             row("unknown-1", "Dubbed", "https://example.com/dubbed.torrent"),
@@ -49,7 +49,7 @@ class DetailsPlaybackPreferenceResolverTest {
 
         val result = resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, rows)
 
-        assertNull(result)
+        assertEquals("unknown-0", result?.rowId)
     }
 
     @Test
@@ -57,6 +57,18 @@ class DetailsPlaybackPreferenceResolverTest {
         val result = resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, emptyList())
 
         assertNull(result)
+    }
+
+    @Test
+    fun fullHdFallsBackTo720IgnoringRedirectAndUnsupportedSources() {
+        val rows = listOf(
+            row("redirect", "1080p", "https://example.com/V/?id=1"),
+            row("unsupported", "1080p", "invalid").copy(isTorrServeSupported = false),
+            row("sd", "SD", "https://example.com/sd.torrent"),
+            row("hd", "720p", "https://example.com/hd.torrent"),
+        )
+        assertEquals("hd", resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, rows)?.rowId)
+        assertNull(resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, rows.take(2)))
     }
 
     private fun row(rowId: String, label: String, url: String): DetailsTorrentRowUiModel {

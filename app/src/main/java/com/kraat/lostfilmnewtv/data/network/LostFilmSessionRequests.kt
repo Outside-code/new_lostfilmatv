@@ -11,7 +11,7 @@ import okhttp3.Request
 import okhttp3.Response
 
 internal fun LostFilmSession.originUrl(): HttpUrl =
-    (origin?.takeIf { it in LostFilmBaseUrl.ACCOUNT_MIRRORS } ?: LostFilmBaseUrl.TODAY).toHttpUrl()
+    (origin?.takeIf { it in LostFilmBaseUrl.MIRRORS } ?: LostFilmBaseUrl.TODAY).toHttpUrl()
 
 internal fun HttpUrl.onLostFilmSessionOrigin(session: LostFilmSession): HttpUrl =
     onLostFilmMirror(session.originUrl())

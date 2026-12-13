@@ -76,7 +76,7 @@ fun buildDetailsStageUi(
             actionId = "retry-playback",
             rowId = null,
             label = "Повторить",
-            subtitle = "Не удалось получить ссылки",
+            subtitle = state.playbackFailureMessage ?: "Не удалось получить ссылки",
             actionType = DetailsStageActionType.RETRY_PLAYBACK,
         )
         availableTorrentRowsCount > 0 -> DetailsStageActionUiModel(
