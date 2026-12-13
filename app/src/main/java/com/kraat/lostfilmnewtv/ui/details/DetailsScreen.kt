@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -116,7 +117,7 @@ fun DetailsScreen(
         state = state,
         isAuthenticated = isAuthenticated,
         availableTorrentRowsCount = torrentRows.size,
-        playbackRow = torrentRows.firstOrNull(),
+        playbackRow = resolvePreferredTorrentRow(PlaybackQualityPreference.Q1080, torrentRows),
         torrServeMessage = null,
         activeTorrServeRowId = null,
         isTorrServeBusy = false,
@@ -154,6 +155,7 @@ fun DetailsScreen(
     onSeriesGuideClick: () -> Unit = {},
     onAuthClick: () -> Unit = {},
     preferredPlaybackQuality: PlaybackQualityPreference = PlaybackQualityPreference.Q1080,
+    supportedRows: List<DetailsTorrentRowUiModel> = state.details?.toTorrentRows().orEmpty(),
     onOpenTorrServe: (String, String) -> Unit,
 ) {
     when {
@@ -163,7 +165,7 @@ fun DetailsScreen(
             state = state,
             onRetry = onRetry,
             isAuthenticated = isAuthenticated,
-            availableTorrentRowsCount = availableTorrentRowsCount,
+            supportedRows = supportedRows.take(availableTorrentRowsCount),
             playbackRow = playbackRow,
             torrServeMessage = torrServeMessage,
             activeTorrServeRowId = activeTorrServeRowId,
@@ -333,7 +335,7 @@ private fun ContentState(
     state: DetailsUiState,
     onRetry: () -> Unit,
     isAuthenticated: Boolean,
-    availableTorrentRowsCount: Int,
+    supportedRows: List<DetailsTorrentRowUiModel>,
     playbackRow: DetailsTorrentRowUiModel?,
     torrServeMessage: TorrServeMessage?,
     activeTorrServeRowId: String?,
@@ -356,15 +358,27 @@ private fun ContentState(
             visibleMessage = null
         }
     }
+    val choices = remember(supportedRows) {
+        PlaybackQualityPreference.entries.reversed().mapNotNull { quality ->
+            resolvePreferredTorrentRow(quality, supportedRows)?.let { quality to it }
+        }
+    }
+    var choosing by remember(details?.detailsUrl, isAuthenticated, choices) { mutableStateOf(false) }
+    if (choosing && playbackRow == null && choices.isNotEmpty()) {
+        QualityDialog(choices, onDismiss = { choosing = false }) { row ->
+            choosing = false
+            onOpenTorrServe(row.rowId, row.url)
+        }
+    }
     val stageUi = buildDetailsStageUi(
         state = state,
         isAuthenticated = isAuthenticated,
-        availableTorrentRowsCount = availableTorrentRowsCount,
+        availableTorrentRowsCount = choices.size,
         playbackRow = playbackRow,
         activeTorrServeRowId = activeTorrServeRowId,
         isTorrServeBusy = isTorrServeBusy,
         preferredPlaybackQuality = preferredPlaybackQuality,
-        torrServeMessageText = torrServeMessage?.takeIf { it.rowId == playbackRow?.rowId }?.text,
+        torrServeMessageText = torrServeMessage?.takeIf { msg -> supportedRows.any { it.rowId == msg.rowId } || msg.rowId == playbackRow?.rowId }?.text,
     ).let { it.copy(playbackStatus = it.playbackStatus ?: visibleMessage) }
 
     Box(
@@ -383,11 +397,6 @@ private fun ContentState(
                 DetailsStatusPanel(text = "Не удалось загрузить сведения")
                 Button(onClick = onRetry) { Text("Повторить") }
             }
-            if (state.playbackCheckFailed && playbackRow == null) {
-                DetailsStatusPanel(text = "Не удалось проверить просмотр")
-                Button(onClick = onRetry) { Text("Повторить") }
-            }
-
             HeroStage(
                 details = details,
                 stageUi = stageUi,
@@ -397,11 +406,51 @@ private fun ContentState(
                 onSeriesOverviewClick = onSeriesOverviewClick,
                 onSeriesGuideClick = onSeriesGuideClick,
                 onAuthClick = onAuthClick,
-                onOpenTorrServe = {
-                    val row = playbackRow ?: return@HeroStage
-                    onOpenTorrServe(row.rowId, row.url)
+                onPrimaryClick = {
+                    when (stageUi.primaryAction.actionType) {
+                        DetailsStageActionType.RETRY_PLAYBACK -> onRetry()
+                        DetailsStageActionType.CHOOSE_QUALITY -> choosing = true
+                        DetailsStageActionType.OPEN_TORRSERVE -> playbackRow?.let { onOpenTorrServe(it.rowId, it.url) }
+                        else -> Unit
+                    }
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun QualityDialog(
+    choices: List<Pair<PlaybackQualityPreference, DetailsTorrentRowUiModel>>,
+    onDismiss: () -> Unit,
+    onPlay: (DetailsTorrentRowUiModel) -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        LaunchedEffect(first) { requestFocusWhenReady(first) }
+        Column(
+            modifier = Modifier
+                .width(350.dp)
+                .background(DetailsSurfaceCard, RoundedCornerShape(18.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Качество для этого запуска", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Настройка по умолчанию сохранится", color = DetailsTextSecondary, fontSize = 14.sp)
+            choices.forEachIndexed { index, (quality, row) ->
+                androidx.tv.material3.Button(
+                    onClick = { onPlay(row) },
+                    modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                    colors = androidx.tv.material3.ButtonDefaults.colors(
+                        containerColor = DetailsSurfaceSoft,
+                        contentColor = TextPrimary,
+                        focusedContainerColor = LocalLostFilmPalette.current.primaryButton,
+                        focusedContentColor = Color(0xFF080B10),
+                    ),
+                ) {
+                    androidx.tv.material3.Text("Смотреть в ${quality.storageValue}p")
+                }
+            }
         }
     }
 }
@@ -421,7 +470,7 @@ private fun HeroStage(
     onSeriesOverviewClick: () -> Unit,
     onSeriesGuideClick: () -> Unit,
     onAuthClick: () -> Unit,
-    onOpenTorrServe: () -> Unit,
+    onPrimaryClick: () -> Unit,
 ) {
     val primaryActionRequester = remember { FocusRequester() }
     val overflowActions = stageUi.overflowActions
@@ -453,8 +502,8 @@ private fun HeroStage(
         else secondaryActionRequesters[fallbackActionId]
         if (requester != null) {
             withFrameNanos { }
-            val watchIsReady = stageUi.primaryAction.actionType == DetailsStageActionType.OPEN_TORRSERVE &&
-                stageUi.primaryAction.enabled
+            val watchIsReady = stageUi.primaryAction.enabled &&
+                stageUi.primaryAction.actionType != DetailsStageActionType.OPEN_AUTH
             val firstReady = watchIsReady && !watchWasReady && !actionsUsedWithRemote
             if (!actionsHaveFocus || firstReady) requestFocusWhenReady(requester)
             if (watchIsReady) watchWasReady = true
@@ -555,11 +604,7 @@ private fun HeroStage(
             StageButton(
                 label = stageUi.primaryAction.label,
                 subtitle = stageUi.primaryAction.subtitle,
-                onClick = primaryActionClickHandler(
-                    action = stageUi.primaryAction,
-                    onAuthClick = onAuthClick,
-                    onOpenTorrServe = onOpenTorrServe,
-                ),
+                onClick = if (stageUi.primaryAction.actionType == DetailsStageActionType.OPEN_AUTH) onAuthClick else onPrimaryClick,
                 modifier = Modifier
                     .width(242.dp)
                     .focusRequester(primaryActionRequester)
@@ -1221,20 +1266,10 @@ private fun detailsBackgroundBrush(): Brush {
     )
 }
 
-private fun primaryActionTag(action: DetailsStageActionUiModel): String {
-    val rowId = action.rowId ?: return "details-primary-action"
-    return when (action.actionType) {
-        DetailsStageActionType.OPEN_TORRSERVE -> "torrent-torrserve-$rowId"
-        DetailsStageActionType.OPEN_AUTH -> "details-primary-action"
-        DetailsStageActionType.TOGGLE_WATCHED -> "details-primary-action"
-        DetailsStageActionType.TOGGLE_FAVORITE -> "details-primary-action"
-        DetailsStageActionType.OPEN_MOVIE_OVERVIEW -> "details-primary-action"
-        DetailsStageActionType.OPEN_SERIES_OVERVIEW -> "details-primary-action"
-        DetailsStageActionType.OPEN_SERIES_GUIDE -> "details-primary-action"
-        DetailsStageActionType.OPEN_MORE_ACTIONS -> "details-primary-action"
-        DetailsStageActionType.NONE -> "details-primary-action"
-    }
-}
+private fun primaryActionTag(action: DetailsStageActionUiModel): String =
+    if (action.actionType == DetailsStageActionType.OPEN_TORRSERVE && action.rowId != null) {
+        "torrent-torrserve-${action.rowId}"
+    } else "details-primary-action"
 
 private fun secondaryActionTag(action: DetailsStageActionUiModel): String {
     return when (action.actionType) {
@@ -1244,21 +1279,11 @@ private fun secondaryActionTag(action: DetailsStageActionUiModel): String {
         DetailsStageActionType.OPEN_SERIES_OVERVIEW -> "details-series-overview-action"
         DetailsStageActionType.OPEN_SERIES_GUIDE -> "details-series-guide-action"
         DetailsStageActionType.OPEN_MORE_ACTIONS -> "details-more-action"
+        DetailsStageActionType.RETRY_PLAYBACK,
+        DetailsStageActionType.CHOOSE_QUALITY,
         DetailsStageActionType.OPEN_TORRSERVE -> "details-secondary-${action.actionId}"
         DetailsStageActionType.OPEN_AUTH -> "details-secondary-${action.actionId}"
         DetailsStageActionType.NONE -> "details-secondary-${action.actionId}"
-    }
-}
-
-private fun primaryActionClickHandler(
-    action: DetailsStageActionUiModel,
-    onAuthClick: () -> Unit,
-    onOpenTorrServe: () -> Unit,
-): () -> Unit {
-    return when (action.actionType) {
-        DetailsStageActionType.OPEN_AUTH -> onAuthClick
-        DetailsStageActionType.OPEN_TORRSERVE -> onOpenTorrServe
-        else -> ({})
     }
 }
 
@@ -1279,6 +1304,8 @@ private fun detailsActionClickHandler(
         DetailsStageActionType.OPEN_SERIES_GUIDE -> onSeriesGuideClick
         DetailsStageActionType.OPEN_MORE_ACTIONS -> onMoreClick
         DetailsStageActionType.OPEN_TORRSERVE,
+        DetailsStageActionType.RETRY_PLAYBACK,
+        DetailsStageActionType.CHOOSE_QUALITY,
         DetailsStageActionType.OPEN_AUTH,
         DetailsStageActionType.NONE,
         -> ({})

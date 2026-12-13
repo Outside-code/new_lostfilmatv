@@ -178,6 +178,48 @@ class DetailsScreenTest {
     }
 
     @Test
+    fun missingFullHdRequiresExplicitRemoteChoiceAndPlaysOnlyChosenSource() {
+        val launches = mutableListOf<String>()
+        val details = seriesDetails().copy(
+            titleRu = "Мир Дикого Запада",
+            torrentLinks = listOf(
+                TorrentLink("SD", "https://example.com/sd"),
+                TorrentLink("720p", "https://example.com/hd"),
+            ),
+        )
+        composeRule.setDetailsContent(
+            state = DetailsUiState(details = details),
+            playbackRow = null,
+            onOpenTorrServe = { _, url -> launches.add(url) },
+        )
+        fun select(text: String) {
+            composeRule.onNodeWithText(text).assertIsEnabled().assertIsFocused().performKeyInput {
+                keyDown(Key.DirectionCenter)
+                keyUp(Key.DirectionCenter)
+            }
+        }
+        composeRule.onNodeWithText("1080p недоступно").assertIsDisplayed()
+        select("Выбрать качество")
+        composeRule.onNodeWithText("Смотреть в 480p").assertIsDisplayed()
+        composeRule.runOnIdle { assertTrue(launches.isEmpty()) }
+        select("Смотреть в 720p")
+        composeRule.runOnIdle { assertEquals(listOf("https://example.com/hd"), launches) }
+        composeRule.onNodeWithText("Выбрать качество").assertIsFocused()
+    }
+
+    @Test
+    fun optionsFailureFocusesRetryInsteadOfClaimingQualityIsMissing() {
+        var retries = 0
+        composeRule.setDetailsContent(
+            state = DetailsUiState(details = seriesDetails().copy(torrentLinks = emptyList()), playbackCheckFailed = true),
+            onRetry = { retries++ },
+        )
+        composeRule.onNodeWithText("1080p недоступно").assertDoesNotExist()
+        composeRule.onNodeWithText("Повторить").assertIsEnabled().assertIsFocused().performClick()
+        composeRule.runOnIdle { assertEquals(1, retries) }
+    }
+
+    @Test
     fun detailsScreen_showsDisabledPrimaryActionWhenNoPlaybackRowExists() {
         composeRule.setDetailsContent(
             state = DetailsUiState(details = seriesDetails().copy(torrentLinks = emptyList())),

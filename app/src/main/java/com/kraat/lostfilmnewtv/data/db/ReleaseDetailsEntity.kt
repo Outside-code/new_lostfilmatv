@@ -6,9 +6,6 @@ import androidx.room.PrimaryKey
 import com.kraat.lostfilmnewtv.data.model.FavoriteTargetKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
-import com.kraat.lostfilmnewtv.data.model.TorrentLink
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 @Entity(
     tableName = "release_details",
@@ -47,7 +44,6 @@ data class ReleaseDetailsEntity(
         backdropUrl = backdropUrl,
         fetchedAt = fetchedAt,
         playEpisodeId = playEpisodeId,
-        torrentLinks = torrentLinksJson.decodeTorrentLinks(),
         seriesStatusRu = seriesStatusRu,
         favoriteTargetId = favoriteTargetId,
         favoriteTargetKind = favoriteTargetKind?.let { value ->
@@ -73,7 +69,8 @@ data class ReleaseDetailsEntity(
             backdropUrl = model.backdropUrl,
             fetchedAt = model.fetchedAt,
             playEpisodeId = model.playEpisodeId,
-            torrentLinksJson = model.torrentLinks.encodeTorrentLinks(),
+            // Kept for Room schema compatibility. Signed links belong to the current session only.
+            torrentLinksJson = null,
             seriesStatusRu = model.seriesStatusRu,
             favoriteTargetId = model.favoriteTargetId,
             favoriteTargetKind = model.favoriteTargetKind?.name,
@@ -85,20 +82,4 @@ data class ReleaseDetailsEntity(
             originalReleaseYear = model.originalReleaseYear,
         )
     }
-}
-
-private fun String?.decodeTorrentLinks(): List<TorrentLink> {
-    if (this.isNullOrBlank()) {
-        return emptyList()
-    }
-    return runCatching {
-        Json.decodeFromString<List<TorrentLink>>(this)
-    }.getOrDefault(emptyList())
-}
-
-private fun List<TorrentLink>.encodeTorrentLinks(): String? {
-    if (isEmpty()) {
-        return null
-    }
-    return Json.encodeToString(this)
 }

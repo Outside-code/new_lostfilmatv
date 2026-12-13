@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kraat.lostfilmnewtv.playback.PlaybackQualityPreference
+import com.kraat.lostfilmnewtv.playback.playbackQuality
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
@@ -63,7 +64,7 @@ fun DetailsRoute(
                 url = link.url,
                 isTorrServeSupported = linkBuilder.supportsSource(link.url),
             )
-        }.filter { it.isTorrServeSupported }
+        }.filter { it.isTorrServeSupported && playbackQuality(it.label) != null }
     }
     val playbackRow = remember(supportedTorrentRows, preferredPlaybackQuality) {
         resolvePreferredTorrentRow(preferredPlaybackQuality, supportedTorrentRows)
@@ -167,6 +168,7 @@ fun DetailsRoute(
         state = state,
         isAuthenticated = isAuthenticated,
         availableTorrentRowsCount = supportedTorrentRows.size,
+        supportedRows = supportedTorrentRows,
         preferredPlaybackQuality = preferredPlaybackQuality,
         playbackRow = playbackRow,
         torrServeMessage = torrServeMessage,

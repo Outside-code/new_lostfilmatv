@@ -5,6 +5,7 @@ import com.kraat.lostfilmnewtv.data.model.FavoriteTargetKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.TorrentLink
+import com.kraat.lostfilmnewtv.playback.playbackQuality
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
@@ -116,10 +117,8 @@ class LostFilmDetailsParser {
         val linksFromOptionsPage = document
             .select(".inner-box--item")
             .mapIndexedNotNull { index, item ->
-                val mainLink = item.selectFirst(".inner-box--link.main a")
-                val href = item.selectFirst(".inner-box--link.main a")
-                    ?.absUrl("href")
-                    .orEmpty()
+                val mainLink = item.selectFirst(".inner-box--link.main a[href]") ?: return@mapIndexedNotNull null
+                val href = mainLink.absUrl("href")
                 if (href.isBlank()) {
                     return@mapIndexedNotNull null
                 }
@@ -130,7 +129,7 @@ class LostFilmDetailsParser {
                         .orEmpty()
                         .normalizeTorrentLabel(
                             index = index,
-                            fallbackText = mainLink?.text().orEmpty(),
+                            fallbackText = mainLink.text() + " " + mainLink.attr("title"),
                         ),
                     url = href,
                 )
@@ -291,24 +290,13 @@ private fun Document.playEpisodeId(): String? {
 
 private fun String.normalizeTorrentLabel(index: Int, fallbackText: String = ""): String {
     val normalized = normalizeText()
-    return when {
-        normalized.isBlank() -> "Вариант ${index + 1}"
-        normalized.equals("эту ссылку", ignoreCase = true) -> "Вариант ${index + 1}"
-        normalized.equals("this link", ignoreCase = true) -> "Вариант ${index + 1}"
-        normalized.equals("скачать", ignoreCase = true) -> "Вариант ${index + 1}"
-        normalized.equals("download", ignoreCase = true) -> "Вариант ${index + 1}"
-        normalized == "1080" -> "1080p"
-        normalized == "MP4" -> fallbackText.extractQualityFromTitle() ?: "720p"
+    if (normalized.equals("SD", ignoreCase = true)) return "SD"
+    val quality = playbackQuality(normalized.takeUnless { it.equals("MP4", ignoreCase = true) }.orEmpty())
+        ?: playbackQuality(fallbackText)
+        ?: playbackQuality(normalized)
+    if (quality != null) return "${quality.storageValue}p"
+    return when (normalized.lowercase()) {
+        "", "эту ссылку", "this link", "скачать", "download" -> "Вариант ${index + 1}"
         else -> normalized
     }
-}
-
-private fun String.extractQualityFromTitle(): String? {
-    val normalized = normalizeText()
-    return Regex("""\b(\d{3,4}p)\b""", RegexOption.IGNORE_CASE)
-        .find(normalized)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.lowercase()
-        ?.replaceFirstChar { it.uppercase() }
 }

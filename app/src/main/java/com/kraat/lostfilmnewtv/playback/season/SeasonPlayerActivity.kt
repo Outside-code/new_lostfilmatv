@@ -36,6 +36,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal fun canSendTorrServeHeaders(isTrailer: Boolean, baseUrl: String, urls: List<String>): Boolean {
+    if (isTrailer || urls.isEmpty()) return false
+    val server = baseUrl.toHttpUrlOrNull() ?: return false
+    return urls.all { url ->
+        val stream = url.toHttpUrlOrNull() ?: return@all false
+        stream.scheme == server.scheme && stream.host == server.host && stream.port == server.port &&
+            stream.encodedPath.startsWith(server.encodedPath.trimEnd('/') + "/stream/")
+    }
+}
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -158,7 +169,9 @@ class SeasonPlayerActivity : ComponentActivity() {
     private fun startBuiltInPlayer() {
         if (player != null || urls.isEmpty() || isFinishing) return
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setDefaultRequestProperties(preferences.torrServeHeaders())
+        if (canSendTorrServeHeaders(isTrailer, preferences.readTorrServeBaseUrl(), urls)) {
+            http.setDefaultRequestProperties(preferences.torrServeHeaders())
+        }
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
             androidx.media3.datasource.DefaultDataSource.Factory(this, http),
         )

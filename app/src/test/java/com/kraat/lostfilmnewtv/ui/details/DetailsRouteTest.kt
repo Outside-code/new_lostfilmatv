@@ -520,11 +520,13 @@ class DetailsRouteTest {
     fun route_updatesFavoriteActionWhenAuthenticationStateChanges() {
         val detailsUrl = "https://www.lostfilm.today/series/auth-sync"
         var isAuthenticated by mutableStateOf(false)
-        val repository = RouteFakeDetailsRepository.success(
-            detailsUrl = detailsUrl,
-            details = details(detailsUrl).copy(
-                favoriteTargetId = 915,
-                isFavorite = false,
+        val signedIn = details(detailsUrl).copy(favoriteTargetId = 915, isFavorite = false)
+        val repository = RouteFakeDetailsRepository(
+            detailsResults = mapOf(
+                detailsUrl to mutableListOf(
+                    DetailsResult.Success(signedIn.copy(torrentLinks = emptyList()), false),
+                    DetailsResult.Success(signedIn, false),
+                ),
             ),
         ).apply {
             favoriteResults += FavoriteMutationResult.Updated
@@ -561,6 +563,8 @@ class DetailsRouteTest {
             isAuthenticated = true
         }
 
+        composeRule.waitForNodeWithText("1080p")
+        assertEquals(listOf(detailsUrl, detailsUrl), repository.loadedDetailsUrls)
         composeRule.waitForNodeWithText("В избранное")
         composeRule.onNodeWithTag("details-favorite-action")
             .performSemanticsAction(SemanticsActions.OnClick)

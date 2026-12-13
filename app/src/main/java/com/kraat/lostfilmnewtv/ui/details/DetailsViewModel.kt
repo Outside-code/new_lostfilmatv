@@ -62,22 +62,17 @@ class DetailsViewModel @Inject constructor(
             return
         }
 
-        val needsFavoriteRefresh = isAuthenticated && authStateChanged && _uiState.value.details?.let { details ->
-            details.favoriteTargetId == null || details.isFavorite == null
-        } == true
-        val needsWatchedRefresh = isAuthenticated && authStateChanged && _uiState.value.details?.playEpisodeId != null
-
-        if (needsFavoriteRefresh) {
+        if (authStateChanged) {
+            _uiState.update { state ->
+                state.copy(
+                    details = state.details?.copy(torrentLinks = emptyList()),
+                    isWatched = null,
+                )
+            }
+            // Even a cached favorite needs fresh playback links after login.
             loadDetails()
         } else {
             _uiState.update { it.withFavoritePresentation().withWatchedPresentation() }
-            if (needsWatchedRefresh) {
-                refreshWatchedState(
-                    requestToken = loadRequestToken,
-                    detailsUrl = _uiState.value.details?.detailsUrl.orEmpty(),
-                    playEpisodeId = _uiState.value.details?.playEpisodeId,
-                )
-            }
         }
     }
 

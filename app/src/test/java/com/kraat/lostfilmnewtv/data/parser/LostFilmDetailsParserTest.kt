@@ -214,6 +214,23 @@ class LostFilmDetailsParserTest {
     }
 
     @Test
+    fun readsQualityFromSourceTextAndDimensionsWithoutGuessingFromFileSize() {
+        val links = LostFilmDetailsParser().parseTorrentLinks(
+            """
+            <div class="inner-box--item"><div class="inner-box--label">WEB-DL</div>
+              <div class="inner-box--link main"><a href="/a">Westworld.S01E01.1080p.WEB-DL</a></div></div>
+            <div class="inner-box--item"><div class="inner-box--label">Full HD</div>
+              <div class="inner-box--link main"><a href="/b">WEBRip</a></div></div>
+            <div class="inner-box--item"><div class="inner-box--link main">
+              <a href="/c" title="1280×720">Скачать</a></div></div>
+            <div class="inner-box--item"><div class="inner-box--label">SD</div>
+              <div class="inner-box--link main"><a href="/d">1080 МБ</a></div></div>
+            """.trimIndent(),
+        )
+        assertEquals(listOf("1080p", "1080p", "720p", "SD"), links.map { it.label })
+    }
+
+    @Test
     fun parsesTorrentRedirectLink() {
         val link = LostFilmDetailsParser().parseTorrentRedirect(
             fixture("torrent-redirect.html"),

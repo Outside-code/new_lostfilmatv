@@ -500,6 +500,29 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun loginRefreshesPlaybackEvenWhenFavoriteStateWasCached() = runTest(dispatcher) {
+        val cached = details(ReleaseKind.SERIES, "Мир Дикого Запада", 1, 1, "15.06.2022").copy(
+            favoriteTargetId = 670, isFavorite = true, playEpisodeId = "670001001",
+        )
+        val link = com.kraat.lostfilmnewtv.data.model.TorrentLink("1080p", "https://example.com/episode")
+        val repository = ReloadingDetailsRepository(listOf(
+            DetailsResult.Success(cached, false),
+            DetailsResult.Success(cached.copy(torrentLinks = listOf(link)), false),
+        ))
+        val viewModel = DetailsViewModel(
+            repository, repository, SavedStateHandle(mapOf(
+                AppDestination.Details.detailsUrlArg to cached.detailsUrl,
+                AppDestination.Details.isAuthenticatedArg to false,
+            )), dispatcher,
+        )
+        viewModel.onStart()
+        advanceUntilIdle()
+        viewModel.onAuthenticationChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(link), viewModel.uiState.value.details?.torrentLinks)
+    }
+
+    @Test
     fun onAuthenticationChanged_reloadsDetailsWhenFavoriteMetadataBecomesAvailable() = runTest(dispatcher) {
         val detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/"
         val repository = ReloadingDetailsRepository(

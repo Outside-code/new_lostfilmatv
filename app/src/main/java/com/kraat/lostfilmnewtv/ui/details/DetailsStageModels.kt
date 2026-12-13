@@ -64,24 +64,34 @@ fun buildDetailsStageUi(
             isBusy = isBusy,
             isAuthenticated = isAuthenticated,
         )
-        state.isCheckingPlayback || state.playbackCheckFailed -> DetailsStageActionUiModel(
+        state.isCheckingPlayback -> DetailsStageActionUiModel(
             actionId = "checking-playback",
             rowId = null,
-            label = if (state.playbackCheckFailed) "Смотреть" else "Проверяем просмотр…",
+            label = "Проверяем просмотр…",
             subtitle = "",
             actionType = DetailsStageActionType.NONE,
             enabled = false,
+        )
+        state.playbackCheckFailed -> DetailsStageActionUiModel(
+            actionId = "retry-playback",
+            rowId = null,
+            label = "Повторить",
+            subtitle = "Не удалось получить ссылки",
+            actionType = DetailsStageActionType.RETRY_PLAYBACK,
+        )
+        availableTorrentRowsCount > 0 -> DetailsStageActionUiModel(
+            actionId = "choose-quality",
+            rowId = null,
+            label = "Выбрать качество",
+            subtitle = "${preferredPlaybackQuality.storageValue}p недоступно",
+            actionType = DetailsStageActionType.CHOOSE_QUALITY,
+            enabled = !isTorrServeBusy,
         )
         else -> DetailsStageActionUiModel(
             actionId = "empty-primary",
             rowId = null,
             label = "Смотреть",
-            subtitle = if (availableTorrentRowsCount > 0) {
-                "${preferredPlaybackQuality.storageValue}p недоступно"
-            } else {
-                "Недоступно"
-            },
-            qualityLabel = null,
+            subtitle = "Недоступно",
             actionType = DetailsStageActionType.NONE,
             enabled = false,
         )
@@ -170,7 +180,7 @@ fun buildDetailsStageUi(
         heroEpisodeTitle = buildHeroEpisodeTitle(details = details),
         heroMetaLine = heroMetaLine,
         heroStatusLine = heroStatusLine,
-        playbackStatus = torrServeMessageText?.takeIf { isAuthenticated && playbackRow != null }
+        playbackStatus = torrServeMessageText?.takeIf { isAuthenticated }
             ?: "Открываем видео…".takeIf { isBusy && playbackRow != null },
         primaryAction = primaryAction,
         secondaryActions = if (isAuthenticated) {
@@ -263,6 +273,8 @@ private fun DetailsTorrentRowUiModel.toPrimaryAction(
 
 enum class DetailsStageActionType {
     OPEN_TORRSERVE,
+    CHOOSE_QUALITY,
+    RETRY_PLAYBACK,
     OPEN_AUTH,
     TOGGLE_WATCHED,
     TOGGLE_FAVORITE,

@@ -13,6 +13,8 @@ import com.kraat.lostfilmnewtv.data.model.FavoriteMetadata
 import com.kraat.lostfilmnewtv.data.model.LostFilmSearchItem
 import com.kraat.lostfilmnewtv.data.model.PageState
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
+import com.kraat.lostfilmnewtv.data.model.TorrentLink
+import com.kraat.lostfilmnewtv.playback.playbackQuality
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.SeriesGuide
@@ -82,6 +84,7 @@ private fun ScheduleMonth.mapScheduleItems(transform: (ScheduleItem) -> Schedule
     copy(days = days.map { day -> day.copy(items = day.items.map(transform)) })
 
 private const val TAG = "LostFilmRepository"
+private const val PLAYBACK_CACHE_MS = 10 * 60 * 1000L
 private const val FRESH_WINDOW_MS = 6 * 60 * 60 * 1000L
 private const val RETENTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000L
 
@@ -147,8 +150,11 @@ class LostFilmRepositoryImpl(
     private var lastCleanupAt = 0L
     // Кеш (isWatched, ajaxSessionToken) после последнего loadWatchedState — позволяет
     // setEpisodeWatched не делать повторный fetchDetails ради получения токена.
-    private data class WatchedPageKey(val url: String, val sessionKey: String?)
-    private val watchedPageCache = LruCache<WatchedPageKey, Pair<Boolean?, String?>>(64)
+    private data class SessionPageKey(val url: String, val sessionKey: String?)
+    private data class PlaybackKey(val page: SessionPageKey, val episodeId: String)
+    private data class PlaybackOptions(val links: List<TorrentLink>, val checkedAt: Long)
+    private val playbackOptions = LruCache<PlaybackKey, PlaybackOptions>(48)
+    private val watchedPageCache = LruCache<SessionPageKey, Pair<Boolean?, String?>>(64)
     private val pendingFeedWatch = LruCache<Int, FeedWatchBatch>(16)
     private val watchedMarksSlots = Semaphore(WATCHED_MARKS_LOAD_CONCURRENCY)
 
@@ -492,7 +498,9 @@ class LostFilmRepositoryImpl(
             val html = httpClient.fetchDetails(normalizedDetailsUrl)
             val parsed = enrichWithSummaryEpisodeTitle(
                 refreshFavoriteMetadataIfNeeded(
-                    enrichWithTorrentLinks(parseDetails(html, normalizedDetailsUrl, now)),
+                    parseDetails(html, normalizedDetailsUrl, now).let {
+                        if (hasAuthenticatedSession()) enrichWithTorrentLinks(it) else it
+                    },
                 ),
             )
             val tmdbUrls = tmdbResolver.resolve(
@@ -613,15 +621,7 @@ class LostFilmRepositoryImpl(
 
     private suspend fun resolveCardPlayback(details: ReleaseDetails): ReleaseDetails =
         cardPlaybackRequests.withLock(details.detailsUrl) {
-            val cached = releaseDao.getReleaseDetails(details.detailsUrl)?.toModel()
-            val latest = if (cached != null && cached.fetchedAt >= details.fetchedAt &&
-                (details.playEpisodeId == null || cached.playEpisodeId == details.playEpisodeId)
-            ) {
-                details.copy(playEpisodeId = cached.playEpisodeId, torrentLinks = cached.torrentLinks)
-            } else {
-                details
-            }
-            refreshCachedTorrentLinksIfNeeded(latest, reportNetworkFailure = true)
+            refreshCachedTorrentLinksIfNeeded(details, reportNetworkFailure = true)
         }
 
     override fun observeDetailsExtras(details: ReleaseDetails): Flow<DetailsResult> = flow {
@@ -932,7 +932,7 @@ class LostFilmRepositoryImpl(
 
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         ensureWatchedOwner()
-        val pageKey = WatchedPageKey(normalizedDetailsUrl, feedSessionKey())
+        val pageKey = SessionPageKey(normalizedDetailsUrl, feedSessionKey())
         return try {
             val detailsHtml = httpClient.fetchDetails(normalizedDetailsUrl)
             val watchedState = detailsParser.parseWatchedState(detailsHtml)
@@ -964,7 +964,7 @@ class LostFilmRepositoryImpl(
 
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
         ensureWatchedOwner()
-        val pageKey = WatchedPageKey(normalizedDetailsUrl, feedSessionKey())
+        val pageKey = SessionPageKey(normalizedDetailsUrl, feedSessionKey())
         return try {
             val cached = watchedPageCache.get(pageKey)
             val (currentWatched, ajaxSessionToken) = if (cached != null) {
@@ -1295,83 +1295,71 @@ class LostFilmRepositoryImpl(
         details: ReleaseDetails,
         reportNetworkFailure: Boolean = false,
     ): ReleaseDetails {
-        val cachedExpanded = expandGenericTorrentLinks(details)
-        if (cachedExpanded != null) {
-            return cachedExpanded
+        val episodeId = details.playEpisodeId ?: return details
+        val key = PlaybackKey(SessionPageKey(details.detailsUrl, feedSessionKey()), episodeId)
+        val cached = playbackOptions.get(key)
+        if (cached != null && clock() - cached.checkedAt in 0 until PLAYBACK_CACHE_MS) {
+            return details.copy(torrentLinks = cached.links)
         }
-
-        val playEpisodeId = details.playEpisodeId ?: return details
+        val empty = details.copy(torrentLinks = emptyList())
         return try {
-            val redirectHtml = httpClient.fetchTorrentRedirect(playEpisodeId)
-            val torrentLinks = detailsParser.parseTorrentLinks(redirectHtml)
-            val expandedLinks = if (torrentLinks.size == 1 && torrentLinks.first().label == "Вариант 1") {
-                try {
-                    val torrentPageHtml = httpClient.fetchTorrentPage(torrentLinks.first().url)
-                    detailsParser.parseTorrentLinks(torrentPageHtml).ifEmpty { torrentLinks }
-                } catch (e: IOException) {
-                    Log.w(TAG, "Failed to expand single-variant torrent link", e)
-                    torrentLinks
-                }
-            } else {
-                torrentLinks
-            }
-
-            if (expandedLinks.isEmpty()) {
-                return details
-            }
-            details.copy(
-                torrentLinks = expandedLinks,
-            )
+            val links = fetchPlaybackOptions(episodeId)
+            if (key.page.sessionKey != feedSessionKey()) throw IOException("Playback session changed")
+            playbackOptions.put(key, PlaybackOptions(links, clock()))
+            empty.copy(torrentLinks = links)
         } catch (e: IOException) {
             if (reportNetworkFailure) throw e
-            Log.w(TAG, "Failed to fetch torrent redirect", e)
-            details
+            Log.w(TAG, "Failed to get playback options")
+            empty
         }
+    }
+
+    private suspend fun fetchPlaybackOptions(episodeId: String): List<TorrentLink> {
+        // A signed /V/ page is a short-lived navigation step, never a playable source.
+        // Renew it once on a failed or expired options page, without retrying a valid SD-only list.
+        repeat(2) { attempt ->
+            val html = httpClient.fetchTorrentRedirect(episodeId)
+            val links = detailsParser.parseTorrentLinks(html)
+            val redirect = links.singleOrNull()?.takeIf {
+                it.url.contains("/V/?") && playbackQuality(it.label) == null
+            }
+            val options = if (redirect == null) {
+                links
+            } else {
+                try {
+                    detailsParser.parseTorrentLinks(httpClient.fetchTorrentPage(redirect.url))
+                } catch (error: IOException) {
+                    if (attempt == 0) return@repeat
+                    throw error
+                }
+            }
+            val playable = options.filter { playbackQuality(it.label) != null }
+            if (playable.isNotEmpty()) return playable
+            if (redirect == null) {
+                throw IOException("LostFilm did not return recognizable playback options")
+            }
+        }
+        throw IOException("LostFilm playback options expired")
     }
 
     private suspend fun refreshCachedTorrentLinksIfNeeded(
         details: ReleaseDetails,
         reportNetworkFailure: Boolean = false,
     ): ReleaseDetails {
-        if (details.playEpisodeId == null) {
-            if (!hasAuthenticatedSession()) {
-                return details
-            }
-            val refreshed = try {
-                val html = httpClient.fetchDetails(resolveUrl(details.detailsUrl))
-                val pid = detailsParser.parsePlayEpisodeId(html)
-                if (pid != null) details.copy(playEpisodeId = pid) else null
+        val empty = details.copy(torrentLinks = emptyList())
+        if (!hasAuthenticatedSession()) return empty
+        val refreshed = if (details.playEpisodeId == null) {
+            val html = try {
+                httpClient.fetchDetails(resolveUrl(details.detailsUrl))
             } catch (error: IOException) {
                 if (reportNetworkFailure) throw error
-                Log.w(TAG, "Failed to refresh playback details", error)
-                null
+                return empty
             }
-            if (refreshed == null) {
-                return details
-            }
-            releaseDao.upsertDetails(refreshed.toEntity())
-            val enriched = enrichWithTorrentLinks(refreshed, reportNetworkFailure)
-            if (enriched.torrentLinks.isNotEmpty()) {
-                releaseDao.upsertDetails(enriched.toEntity())
-            }
-            return enriched
-        }
-
-        if (details.torrentLinks.isNotEmpty() && details.torrentLinks.none { it.label == "Вариант 1" }) {
-            return details
-        }
-
-        if (details.torrentLinks.isEmpty() && !hasAuthenticatedSession()) {
-            return details
-        }
-
-        val enriched = enrichWithTorrentLinks(details, reportNetworkFailure)
-        if (enriched.torrentLinks.isNotEmpty()) {
-            releaseDao.upsertDetails(enriched.toEntity())
-        }
-        return enriched
+            val episodeId = detailsParser.parsePlayEpisodeId(html) ?: return empty
+            empty.copy(playEpisodeId = episodeId).also { releaseDao.upsertDetails(it.toEntity()) }
+        } else empty
+        return enrichWithTorrentLinks(refreshed, reportNetworkFailure)
     }
-
 
     private suspend fun enrichWithSummaryEpisodeTitle(details: ReleaseDetails): ReleaseDetails {
         if (
@@ -1428,26 +1416,6 @@ class LostFilmRepositoryImpl(
         }
         return enriched
     }
-
-    private suspend fun expandGenericTorrentLinks(details: ReleaseDetails): ReleaseDetails? {
-        val singleGenericLink = details.torrentLinks.singleOrNull()
-            ?.takeIf { it.label == "Вариант 1" && it.url.contains("/V/?") }
-            ?: return null
-
-        return try {
-            val torrentPageHtml = httpClient.fetchTorrentPage(singleGenericLink.url)
-            val parsedLinks = detailsParser.parseTorrentLinks(torrentPageHtml)
-            if (parsedLinks.isEmpty()) {
-                details
-            } else {
-                details.copy(torrentLinks = parsedLinks)
-            }
-        } catch (e: IOException) {
-            Log.w(TAG, "Failed to expand generic torrent links", e)
-            details
-        }
-    }
-
 
     private fun favoriteMetadataPageUrl(detailsUrl: String): String {
         val normalizedDetailsUrl = resolveUrl(detailsUrl)
