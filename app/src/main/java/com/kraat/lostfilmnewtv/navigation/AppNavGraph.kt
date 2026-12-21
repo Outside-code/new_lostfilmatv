@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.navigation
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.playback.season.EpisodePlaybackFailure
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
 import com.kraat.lostfilmnewtv.playback.history.prepareEpisodeResume
 import com.kraat.lostfilmnewtv.playback.history.releaseKey
+import com.kraat.lostfilmnewtv.playback.history.forViewer
 import com.kraat.lostfilmnewtv.playback.history.toPlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.season.SeasonPlayerActivity
 import com.kraat.lostfilmnewtv.playback.season.openSeriesTrailer
@@ -77,10 +80,13 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
     ): Boolean {
         return try {
             val playlist = appGraphEntryPoint.seasonPlaybackCoordinator().prepareEpisode(details, torrent)
-            context.startActivity(SeasonPlayerActivity.createIntent(context, playlist, startPositionMs, autoAdvance = true))
+            context.startActivity(SeasonPlayerActivity.episodeIntent(context, playlist, startPositionMs))
             true
         } catch (error: CancellationException) {
             throw error
+        } catch (failure: EpisodePlaybackFailure) {
+            if (SERIES_ONLY) throw failure
+            false
         } catch (_: Exception) {
             false
         }
@@ -91,6 +97,9 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val isAuthenticated = authState is AuthUiState.Authenticated
     val historyStore = appGraphEntryPoint.playbackHistoryStore()
+    val viewer by authViewModel.watchOwner.collectAsStateWithLifecycle()
+    val storedHistory by historyStore.entries.collectAsStateWithLifecycle()
+    val playbackHistory = remember(storedHistory, viewer) { storedHistory.forViewer(viewer) }
     var isContinuingWatching by remember { mutableStateOf(false) }
     var pendingBackupUri by remember(backupUri) { mutableStateOf(backupUri) }
     var cardPreview by remember { mutableStateOf<ReleaseDetails?>(null) }
@@ -106,7 +115,9 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         }
     }
 
-    suspend fun resumeWatching(entry: PlaybackHistoryEntry) {
+    suspend fun resumeWatching(entry: PlaybackHistoryEntry, report: (String) -> Unit = {
+        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+    }) {
         if (isContinuingWatching) return
         if (authState !is AuthUiState.Authenticated) {
             navController.navigate(AppDestination.Auth.createRoute(autoStart = true))
@@ -124,6 +135,8 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                     val details = next.details
                     if (openEpisodePlayer(details, next.torrent, next.positionMs)) {
                         null
+                    } else if (SERIES_ONLY) {
+                        "Не удалось открыть выбранную серию. Проверьте TorrServe."
                     } else when (appGraphEntryPoint.torrServeActionHandler().open(
                         context, next.torrent.url, details.titleRu, details.posterUrl,
                     )) {
@@ -141,17 +154,19 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             }
         } catch (error: CancellationException) {
             throw error
+        } catch (failure: EpisodePlaybackFailure) {
+            failure.displayText
         } catch (_: Exception) {
             "Не удалось продолжить просмотр"
         } finally {
             isContinuingWatching = false
         }
-        if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        if (message != null) report(message)
     }
 
     LaunchedEffect(initialDetailsUrl) {
-        initialDetailsUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            navController.navigate(AppDestination.Details.createRoute(url, isAuthenticated)) {
+        initialDetailsUrl?.takeIf { it.isNotBlank() && (!SERIES_ONLY || it.releaseKey().startsWith("/series/")) }?.let { url ->
+            navController.navigate(releaseRoute(url, isAuthenticated)) {
                 launchSingleTop = true
             }
         }
@@ -165,7 +180,6 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             val state by homeViewModel.uiState.collectAsStateWithLifecycle()
             val savedAppUpdate by homeViewModel.savedAppUpdate.collectAsStateWithLifecycle()
             val selectedNavItem by homeViewModel.selectedNavItem.collectAsStateWithLifecycle()
-            val playbackHistory by historyStore.entries.collectAsStateWithLifecycle()
             val homeScope = rememberCoroutineScope()
             var quickActionsItem by remember { mutableStateOf<ReleaseSummary?>(null) }
             var quickActionJob by remember { mutableStateOf<Job?>(null) }
@@ -220,7 +234,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                     cardPreview = state.modeData(state.selectedMode).items
                         .firstOrNull { it.detailsUrl == url }?.toCardPreview()
                     homeViewModel.onNavItemSelected(NavItem.HOME)
-                    navController.navigate(AppDestination.Details.createRoute(url, isAuthenticated))
+                    navController.navigate(releaseRoute(url, isAuthenticated))
                 },
                 onOpenSeriesGuide = { url ->
                     cardPreview = state.modeData(state.selectedMode).items
@@ -392,7 +406,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                 navArgument(AppDestination.SeriesOverview.detailsUrlArg) { type = NavType.StringType },
             ),
         ) { entry ->
-            val history by historyStore.entries.collectAsStateWithLifecycle()
+            val history = playbackHistory
             val routeScope = rememberCoroutineScope()
             SeriesOverviewRoute(
                 initialPreview = previewFor(entry.arguments?.getString(AppDestination.SeriesOverview.detailsUrlArg)),
@@ -417,13 +431,17 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         // ── Series Guide ──────────────────────────────────────────────────────
         composable(
             route = AppDestination.SeriesGuide.route,
+            enterTransition = { androidx.compose.animation.EnterTransition.None },
             arguments = listOf(
                 navArgument(AppDestination.SeriesGuide.detailsUrlArg) { type = NavType.StringType },
             ),
         ) { entry ->
-            val history by historyStore.entries.collectAsStateWithLifecycle()
+            val history = playbackHistory
             val routeScope = rememberCoroutineScope()
+            var launchMessage by remember { mutableStateOf<String?>(null) }
             SeriesGuideRoute(
+                launchMessage = launchMessage,
+                clearMessage = { launchMessage = null },
                 isAuthenticated = isAuthenticated,
                 initialPreview = previewFor(entry.arguments?.getString(AppDestination.SeriesGuide.detailsUrlArg)),
                 playbackHistory = history,
@@ -434,7 +452,14 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
                     navController.previousBackStackEntry?.savedStateHandle?.set(HOME_FAVORITE_CHANGED_DETAILS_URL_KEY, url)
                     navController.previousBackStackEntry?.savedStateHandle?.set(HOME_FAVORITE_CHANGED_STATE_KEY, isFav)
                 },
-                onOpenDetails = { url -> navController.navigate(AppDestination.Details.createRoute(url, isAuthenticated)) },
+                onHome = { navController.popBackStack(AppDestination.Home.route, false) },
+                onPlayEpisode = { url ->
+                    val saved = history.firstOrNull { it.key == url.releaseKey() && !it.completed }
+                    val episode = saved?.copy(detailsUrl = url)
+                        ?: PlaybackHistoryEntry(detailsUrl = url, title = "", startedAt = System.currentTimeMillis())
+                    launchMessage = null
+                    routeScope.launch { resumeWatching(episode) { launchMessage = it } }
+                },
             )
         }
 
@@ -473,9 +498,15 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         }
 
         composable(AppDestination.PlaybackHistory.route) {
-            val entries by appGraphEntryPoint.playbackHistoryStore().entries.collectAsStateWithLifecycle()
-            PlaybackHistoryScreen(entries = entries) { url ->
-                navController.navigate(AppDestination.Details.createRoute(url, isAuthenticated))
+            val entries = playbackHistory
+            val visibleEntries = remember(entries) {
+                if (SERIES_ONLY) entries.filter { it.key.startsWith("/series/") } else entries
+            }
+            PlaybackHistoryScreen(
+                entries = visibleEntries,
+                guideCache = if (SERIES_ONLY) appGraphEntryPoint.catalogPageCache() else null,
+            ) { url ->
+                navController.navigate(releaseRoute(url, isAuthenticated))
             }
         }
 

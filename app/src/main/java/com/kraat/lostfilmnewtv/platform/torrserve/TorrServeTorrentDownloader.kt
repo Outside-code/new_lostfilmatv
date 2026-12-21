@@ -31,6 +31,18 @@ class TorrServeTorrentDownloader(
             return rawUrl
         }
 
+        val bytes = downloadBytes(rawUrl)
+        val torrentsDir = File(context.cacheDir, "torrents").apply { mkdirs() }
+        val torrentFile = File(torrentsDir, "${rawUrl.sha256().take(24)}.torrent")
+        torrentFile.writeBytes(bytes)
+
+        val authority = "${context.packageName}.fileprovider"
+        val uri = FileProvider.getUriForFile(context, authority, torrentFile).toString()
+        Log.d(TAG, "Prepared torrent file uri=$uri size=${bytes.size}")
+        return uri
+    }
+
+    internal fun downloadBytes(rawUrl: String): ByteArray {
         val request = Request.Builder()
             .url(rawUrl)
             .header("User-Agent", OkHttpLostFilmHttpClient.USER_AGENT_PUBLIC)
@@ -56,15 +68,7 @@ class TorrServeTorrentDownloader(
                 Log.w(TAG, "Torrent download did not return a torrent file")
                 throw IOException("Response is not a torrent file")
             }
-
-            val torrentsDir = File(context.cacheDir, "torrents").apply { mkdirs() }
-            val torrentFile = File(torrentsDir, "${rawUrl.sha256().take(24)}.torrent")
-            torrentFile.writeBytes(bytes)
-
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, torrentFile).toString()
-            Log.d(TAG, "Prepared torrent file uri=$uri size=${bytes.size}")
-            return uri
+            return bytes
         }
     }
 

@@ -318,7 +318,6 @@ class SettingsViewModelTest {
         assertEquals(
             listOf(
                 HomeFeedMode.FavoriteSeries to false,
-                HomeFeedMode.Movies to false,
                 HomeFeedMode.Series to false,
             ),
             events,

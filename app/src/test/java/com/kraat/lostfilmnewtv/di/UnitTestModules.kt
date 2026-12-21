@@ -90,7 +90,10 @@ object UnitTestNetworkModule {
     @Provides
     fun provideTorrentDownloader(): com.kraat.lostfilmnewtv.platform.torrserve.TorrServeTorrentDownloader =
         com.kraat.lostfilmnewtv.platform.torrserve.TorrServeTorrentDownloader(
-            OkHttpClient.Builder().addInterceptor { throw java.io.IOException("No torrent server in unit tests") }.build(),
+            OkHttpClient.Builder().addInterceptor {
+                UnitTestAppOverrides.torrentRequests.add(it.request().url.toString())
+                throw java.io.IOException("No torrent server in unit tests")
+            }.build(),
         )
 
     @Provides

@@ -60,12 +60,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_WIDTH
+import androidx.compose.ui.platform.LocalContext
+import coil3.imageLoader
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.ui.guide.guideFrameUrl
+import com.kraat.lostfilmnewtv.ui.components.rememberBackdropImageRequest
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbEpisodeOverviewSource
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
+import com.kraat.lostfilmnewtv.playback.history.releaseKey
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
 import java.time.LocalDate
 import com.kraat.lostfilmnewtv.updates.SavedAppUpdate
@@ -131,11 +137,14 @@ fun HomeScreen(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val resumeEpisode = remember(playbackHistory) { playbackHistory.latestUnfinishedSeriesEpisode() }
+    val markedKeys = remember(playbackHistory) {
+        playbackHistory.filter { it.watchedBy != null }.mapTo(hashSetOf()) { it.key }
+    }
     val seriesWithNewEpisodes = if (state.selectedMode == HomeFeedMode.FavoriteSeries) {
         val today = LocalDate.now()
         remember(state.items, playbackHistory, today) {
             val completed = playbackHistory.filter { it.completed }.mapTo(mutableSetOf()) { it.key }
-            state.items.seriesWithNewEpisodes(today, completed)
+            state.items.seriesWithNewEpisodes(today, completed + markedKeys)
         }
     } else {
         emptySet()
@@ -149,9 +158,14 @@ fun HomeScreen(
     }
     var newFavoritesOnly by rememberSaveable { mutableStateOf(filterPreferences?.readFavoriteSeriesNewOnly() == true) }
     val watchFilter = if (state.selectedMode == HomeFeedMode.Favorites) favoriteWatchFilter else newWatchFilter
-    val activeItems = remember(activeModeData.items, state.selectedMode, watchFilter, newFavoritesOnly, seriesWithNewEpisodes) {
+    val activeItems = remember(activeModeData.items, state.selectedMode, watchFilter, newFavoritesOnly, seriesWithNewEpisodes, markedKeys) {
         when (state.selectedMode) {
-            HomeFeedMode.AllNew, HomeFeedMode.Favorites -> watchFilter.apply(activeModeData.items)
+            HomeFeedMode.AllNew, HomeFeedMode.Favorites -> {
+                val releases = if (markedKeys.isEmpty()) activeModeData.items else activeModeData.items.map {
+                    if (!it.isWatched && it.detailsUrl.releaseKey() in markedKeys) it.copy(isWatched = true) else it
+                }
+                watchFilter.apply(releases)
+            }
             HomeFeedMode.FavoriteSeries -> if (newFavoritesOnly) {
                 activeModeData.items.filter { it.detailsUrl.seriesSlug() in seriesWithNewEpisodes }
             } else activeModeData.items
@@ -266,13 +280,13 @@ fun HomeScreen(
         linkedMapOf<String, FocusRequester>()
     }
     val focusScope = rememberCoroutineScope()
-    val activeItemFocusKeys = remember(activeRailId, itemKeys) {
-        itemKeys.map { detailsUrl -> homeItemKey(activeRailId, detailsUrl) }
-    }
-    val activeItemFocusKeySet = remember(activeItemFocusKeys) { activeItemFocusKeys.toSet() }
-    cardFocusRequesters.keys.retainAll(activeItemFocusKeySet)
-    activeItemFocusKeys.forEach { itemKey ->
-        cardFocusRequesters.getOrPut(itemKey) { FocusRequester() }
+    val focusTargets = remember(activeRailId, itemKeys) {
+        val targets = itemKeys.associate { url ->
+            val key = homeItemKey(activeRailId, url)
+            key to cardFocusRequesters.getOrPut(key) { FocusRequester() }
+        }
+        cardFocusRequesters.keys.retainAll(targets.keys)
+        targets
     }
     val headerDownTarget = when (activeModeState) {
         is HomeModeContentState.Content -> contentEntryRequester
@@ -283,9 +297,10 @@ fun HomeScreen(
     }
     val railItems = (activeModeState as? HomeModeContentState.Content)?.items ?: activeItems
     val filterReturnRequester = focusedItemKey
-        ?.let { cardFocusRequesters[homeItemKey(activeRailId, it)] }
+        ?.let { focusTargets[homeItemKey(activeRailId, it)] }
         ?: headerDownTarget
-    val focusedItem = railItems.firstOrNull { it.detailsUrl == focusedItemKey }
+    val itemByUrl = remember(railItems) { railItems.associateBy { it.detailsUrl } }
+    val focusedItem = focusedItemKey?.let(itemByUrl::get)
         ?: state.selectedItem?.takeIf { selected -> railItems.any { it.detailsUrl == selected.detailsUrl } }
         ?: railItems.firstOrNull()
     fun switchModeFromRail(offset: Int) {
@@ -337,6 +352,20 @@ fun HomeScreen(
             )
         }
         HomeBackdrop(item = focusedItem)
+        if (SERIES_ONLY && isAllNewMode) {
+            val frame = remember(focusedItem?.detailsUrl, focusedItem?.posterUrl, focusedItem?.backdropUrl) {
+                focusedItem?.guideFrameUrl()
+            }
+            if (frame != null) {
+                val loader = LocalContext.current.imageLoader
+                val request = rememberBackdropImageRequest(frame)
+                LaunchedEffect(loader, request) {
+                    // Warm just the selected episode. Moving focus cancels the pending request.
+                    delay(450)
+                    loader.execute(request)
+                }
+            }
+        }
 
         val headerPrimaryRequester = modeFocusRequesters.getValue(state.selectedMode)
         val filters: @Composable () -> Unit = {
@@ -492,7 +521,7 @@ fun HomeScreen(
                                             .fillMaxWidth(),
                                         focusedItemKey = focusedItemKey,
                                         entryFocusRequester = contentEntryRequester,
-                                        cardFocusRequesters = cardFocusRequesters,
+                                        cardFocusRequesters = focusTargets,
                                         shouldRequestFocus = startupContentFocusPending,
                                         returnFocusRequestVersion = contentReturnFocusRequestVersion,
                                         returningPosterKey = returningPosterKey,
@@ -520,9 +549,7 @@ fun HomeScreen(
                                         },
                                         onOpenDetails = { detailsUrl ->
                                             openedPosterKey = detailsUrl
-                                            if (state.selectedMode == HomeFeedMode.Series ||
-                                                state.selectedMode == HomeFeedMode.FavoriteSeries
-                                            ) {
+                                            if (state.selectedMode.opensGuide()) {
                                                 onOpenSeriesGuide(detailsUrl)
                                             } else {
                                                 onOpenDetails(detailsUrl)
@@ -811,7 +838,7 @@ private fun Int.formatFavoriteSeriesCount(): String {
 
 @Composable
 private fun HomeBackdrop(item: ReleaseSummary?) {
-    val nativeBackdrop = item?.posterUrl?.let(::lostFilmBackdropUrl)
+    val nativeBackdrop = remember(item?.posterUrl) { item?.posterUrl?.let(::lostFilmBackdropUrl) }
     val backdrop = (item?.backdropUrl?.takeIf(String::isNotBlank) ?: nativeBackdrop) to nativeBackdrop
     var settledBackdrop by remember { mutableStateOf(backdrop) }
     LaunchedEffect(backdrop) {

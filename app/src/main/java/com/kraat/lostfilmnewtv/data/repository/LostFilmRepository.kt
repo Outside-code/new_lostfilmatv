@@ -111,6 +111,7 @@ interface LostFilmRepository {
     suspend fun restoreCardPreview(detailsUrl: String): ReleaseDetails? = null
 
     suspend fun prefetchCardPlayback(detailsUrl: String) = Unit
+    suspend fun prefetchEpisodePlayback(details: ReleaseDetails) = prefetchCardPlayback(details.detailsUrl)
 
     suspend fun enrichCardArtwork(details: ReleaseDetails): ReleaseDetails = details
 
@@ -120,6 +121,8 @@ interface LostFilmRepository {
     fun observeDetailsExtras(details: ReleaseDetails): Flow<DetailsResult> = flow {
         emit(refreshDetailsExtras(details))
     }
+
+    suspend fun prefetchSeriesGuide(detailsUrl: String) = Unit
 
     suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult
 

@@ -427,9 +427,9 @@ class SettingsViewModel @Inject constructor(
                     result.normalizedBaseUrl == null -> "Неверный адрес TorrServe"
                     result.requiresAuthentication -> "TorrServe требует логин и пароль"
                     result.credentialsRejected -> "TorrServe отклонил сохранённый логин или пароль"
-                    result.isAppInstalled && result.isEndpointReachable -> "TorrServe доступен"
+                    result.unexpectedResponse -> "Ответ не похож на TorrServe. Проверьте адрес и порт"
+                    result.isEndpointReachable -> "TorrServe доступен" + (result.elapsedMs?.let { " · $it мс" } ?: "")
                     result.isAppInstalled -> "Приложение найдено, HTTP недоступен"
-                    result.isEndpointReachable -> "HTTP доступен, приложение не найдено"
                     else -> "TorrServe недоступен"
                 }
                 it.copy(

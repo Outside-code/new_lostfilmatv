@@ -25,7 +25,7 @@ class LostFilmDetailsParser {
         fetchedAt: Long = 0L,
     ): ReleaseDetails {
         val document = Jsoup.parse(html, BASE_URL)
-        val favoriteMetadata = parseFavoriteMetadata(html)
+        val favoriteMetadata = parseFavoriteMetadata(document)
         val absoluteDetailsUrl = resolveUrl(detailsUrl)
         val (seasonNumber, episodeNumber) = checkNotNull(parseSeriesNumbers(absoluteDetailsUrl)) {
             "Cannot parse season/episode from '$detailsUrl'"
@@ -35,6 +35,9 @@ class LostFilmDetailsParser {
             detailsUrl = absoluteDetailsUrl,
             kind = ReleaseKind.SERIES,
             titleRu = document.selectFirst(".breadcrumbs-pane a[href^=/series/]").textOrEmpty(),
+            episodeOverviewRu = document.selectFirst("meta[property=og:description]")
+                ?.attr("content")?.normalizeText()?.takeIf { it.isNotBlank() }
+                ?: document.movieDescriptionRu(),
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             releaseDateRu = document.releaseDateRu(),
@@ -70,7 +73,7 @@ class LostFilmDetailsParser {
         fetchedAt: Long = 0L,
     ): ReleaseDetails {
         val document = Jsoup.parse(html, BASE_URL)
-        val favoriteMetadata = parseFavoriteMetadata(html)
+        val favoriteMetadata = parseFavoriteMetadata(document)
 
         return ReleaseDetails(
             detailsUrl = resolveUrl(detailsUrl),
@@ -208,8 +211,9 @@ class LostFilmDetailsParser {
         }
     }
 
-    fun parseFavoriteMetadata(html: String): FavoriteMetadata? {
-        val document = Jsoup.parse(html, BASE_URL)
+    fun parseFavoriteMetadata(html: String): FavoriteMetadata? = parseFavoriteMetadata(Jsoup.parse(html, BASE_URL))
+
+    internal fun parseFavoriteMetadata(document: Document): FavoriteMetadata? {
         val favoriteElement = document.selectFirst("[onClick*=FollowSerial]")
             ?: return null
         val onClick = favoriteElement.attr("onClick")

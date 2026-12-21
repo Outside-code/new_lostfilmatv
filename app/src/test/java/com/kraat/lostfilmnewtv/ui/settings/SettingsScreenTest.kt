@@ -4,6 +4,7 @@ import com.kraat.lostfilmnewtv.BuildConfig
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -30,6 +31,39 @@ import org.robolectric.RobolectricTestRunner
 class SettingsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun torrServeCheckKeepsFocusWhileWaitingAndShowsResult() {
+        val busy = androidx.compose.runtime.mutableStateOf(false)
+        val result = androidx.compose.runtime.mutableStateOf<String?>(null)
+        var requests = 0
+        composeRule.setContent {
+            LostFilmTheme {
+                SettingsScreen(
+                    currentSection = SettingsSection.TORRSERVE,
+                    selectedQuality = PlaybackQualityPreference.Q1080, onQualitySelected = {},
+                    selectedUpdateMode = UpdateCheckMode.MANUAL, selectedChannelMode = AndroidTvChannelMode.UNWATCHED,
+                    installedVersionText = "1", latestVersionText = null, statusText = "",
+                    isCheckingForUpdates = false, installUrl = null, onUpdateModeSelected = {},
+                    onChannelModeSelected = {}, onCheckForUpdatesClick = {}, onInstallUpdateClick = {},
+                    isCheckingTorrServe = busy.value, torrServeStatusText = result.value,
+                    onCheckTorrServeClick = { requests++; busy.value = true },
+                )
+            }
+        }
+        val check = composeRule.onNodeWithTag("settings-torrserve-check")
+        check.performSemanticsAction(SemanticsActions.RequestFocus)
+        check.performSemanticsAction(SemanticsActions.OnClick)
+        check.assertIsFocused()
+        check.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.runOnIdle {
+            assertEquals(1, requests)
+            result.value = "TorrServe доступен · 14 мс"
+            busy.value = false
+        }
+        check.assertIsFocused()
+        check.assert(androidx.compose.ui.test.hasText("TorrServe доступен · 14 мс"))
+    }
 
     @Test
     fun settingsScreen_defaultsToPlaybackSection_showsRailSummaries_andSwitchesVisiblePanel() {
@@ -353,7 +387,10 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithTag("settings-section-home-screen").assertExists()
         composeRule.onNodeWithTag("settings-section-home-screen-summary", useUnmergedTree = true)
-            .assertTextEquals("Избранное вкл · фильмы вкл · сериалы вкл · подписи вкл")
+            .assertTextEquals(
+                if (com.kraat.lostfilmnewtv.SERIES_ONLY) "Избранное вкл · сериалы вкл · подписи вкл"
+                else "Избранное вкл · фильмы вкл · сериалы вкл · подписи вкл",
+            )
 
         composeRule.onNodeWithTag("settings-section-home-screen")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -389,7 +426,10 @@ class SettingsScreenTest {
         }
 
         composeRule.onNodeWithTag("settings-section-home-screen-summary", useUnmergedTree = true)
-            .assertTextEquals("Избранное вкл · фильмы вкл · сериалы вкл · подписи вкл")
+            .assertTextEquals(
+                if (com.kraat.lostfilmnewtv.SERIES_ONLY) "Избранное вкл · сериалы вкл · подписи вкл"
+                else "Избранное вкл · фильмы вкл · сериалы вкл · подписи вкл",
+            )
 
         composeRule.onNodeWithTag("settings-section-home-screen")
             .performSemanticsAction(SemanticsActions.OnClick)

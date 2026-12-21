@@ -1,6 +1,8 @@
 package com.kraat.lostfilmnewtv.playback.history
 
 import android.content.Context
+import com.kraat.lostfilmnewtv.data.model.LostFilmSession
+import okio.ByteString.Companion.encodeUtf8
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,11 +23,19 @@ data class PlaybackHistoryEntry(
     val startedAt: Long,
     val completed: Boolean = false,
     val positionMs: Long? = null,
+    // A check mark must not remove an interrupted episode from Continue Watching.
+    val watchedBy: String? = null,
 ) {
     // The same release can be opened through different LostFilm mirrors.
     val key: String
         get() = detailsUrl.releaseKey()
 }
+
+internal fun LostFilmSession.watchOwner(): String =
+    (accountId?.takeIf { it.isNotBlank() } ?: toCookieString()).encodeUtf8().sha256().hex()
+
+internal fun List<PlaybackHistoryEntry>.forViewer(owner: String?): List<PlaybackHistoryEntry> =
+    map { if (it.watchedBy == null || it.watchedBy == owner) it else it.copy(watchedBy = null) }
 
 internal fun String.releaseKey(): String =
     toHttpUrlOrNull()?.encodedPath?.trimEnd('/')
@@ -46,6 +56,7 @@ class PlaybackHistoryStore @Inject constructor(@ApplicationContext context: Cont
         val completed = entry.completed || existing?.completed == true
         val latest = entry.copy(
             completed = completed,
+            watchedBy = entry.watchedBy ?: existing?.watchedBy,
             positionMs = if (completed) null else entry.positionMs ?: existing?.positionMs,
         )
         val next = listOf(latest) + state.value.filterNot { it.key == key }
@@ -58,6 +69,13 @@ class PlaybackHistoryStore @Inject constructor(@ApplicationContext context: Cont
         val entry = state.value.firstOrNull { it.key == key } ?: return
         if (positionMs < 0 || entry.completed || entry.positionMs == positionMs) return
         save(state.value.map { if (it.key == key) it.copy(positionMs = positionMs) else it })
+    }
+
+    @Synchronized
+    fun markWatched(detailsUrl: String, owner: String) {
+        val key = detailsUrl.releaseKey()
+        if (state.value.none { it.key == key && it.watchedBy != owner }) return
+        save(state.value.map { if (it.key == key) it.copy(watchedBy = owner) else it })
     }
 
     @Synchronized

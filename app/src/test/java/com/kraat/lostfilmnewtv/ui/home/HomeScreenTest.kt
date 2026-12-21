@@ -54,6 +54,41 @@ class HomeScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun seriesRailReturnsToTheFirstPosterAfterFourBatchesInEachDirection() {
+        val shows = List(36) { i ->
+            seededState().items.first().copy(
+                detailsUrl = "https://www.lostfilm.today/series/Show_$i/",
+                titleRu = "Сериал $i",
+                kind = ReleaseKind.SERIES,
+            )
+        }
+        composeRule.setContent {
+            val requesters = remember {
+                shows.associate { homeItemKey(HOME_RAIL_SERIES, it.detailsUrl) to FocusRequester() }
+            }
+            LostFilmTheme {
+                HomeRail(
+                    railId = HOME_RAIL_SERIES, items = shows, focusedItemKey = null,
+                    entryFocusRequester = remember { FocusRequester() }, cardFocusRequesters = requesters,
+                    shouldRequestFocus = false, returnFocusRequestVersion = 0,
+                    upTargetRequester = null, leftTargetRequester = null, downTargetRequester = null,
+                    isPaging = false, onItemFocused = {}, onRailFocusChanged = {},
+                    onOpenDetails = {}, onEndReached = {}, modifier = Modifier.requiredWidth(900.dp),
+                )
+            }
+        }
+        fun poster(i: Int) = composeRule.onNodeWithTag(posterTag(HOME_RAIL_SERIES, shows[i].detailsUrl))
+        poster(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        for (direction in listOf(Key.DirectionRight, Key.DirectionLeft)) {
+            repeat(4) { batch ->
+                repeat(6) { composeRule.onRoot().performKeyInput { pressKey(direction) } }
+                val steps = (batch + 1) * 6
+                poster(if (direction == Key.DirectionRight) steps else 24 - steps).assertIsFocused()
+            }
+        }
+    }
+
+    @Test
     fun movieRail_waitsForScrollBeforePreloadingTheNextPage() {
         val movies = List(20) { index ->
             seededState().items.first().copy(

@@ -1,6 +1,16 @@
 package com.kraat.lostfilmnewtv.navigation
 
 import android.net.Uri
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.playback.history.releaseKey
+
+// Keep the full episode URL so the guide can select the saved season and episode.
+internal fun releaseRoute(detailsUrl: String, isAuthenticated: Boolean): String =
+    if (SERIES_ONLY && detailsUrl.releaseKey().startsWith("/series/")) {
+        AppDestination.SeriesGuide.createRoute(detailsUrl)
+    } else {
+        AppDestination.Details.createRoute(detailsUrl, isAuthenticated)
+    }
 
 sealed interface AppDestination {
     val route: String

@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.playback
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -133,7 +134,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun readHomeMoviesEnabled(): Boolean {
-        return prefs.getBoolean(KEY_HOME_MOVIES_ENABLED, true)
+        return !SERIES_ONLY && prefs.getBoolean(KEY_HOME_MOVIES_ENABLED, true)
     }
 
     fun writeHomeMoviesEnabled(value: Boolean) {

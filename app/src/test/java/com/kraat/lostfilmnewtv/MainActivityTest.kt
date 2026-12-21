@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv
 
 import android.content.Context
+import com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
 import android.content.Intent
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
@@ -158,11 +159,7 @@ annotation class AppUpdateWorkManager
 object MainActivityTestAppModule {
     @Provides
     @Singleton
-    fun provideSeasonPlaybackPreparer(): com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer =
-        com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer { _, _, _, _ ->
-            error("Season playback is not used by app shell tests")
-        }
-
+    fun provideEncryptedSessionStore(@ApplicationContext context: Context) = EncryptedSessionStore(context)
 
     private val homeWM: WorkManager = mock(WorkManager::class.java)
     private val appUpdateWM: WorkManager = mock(WorkManager::class.java)

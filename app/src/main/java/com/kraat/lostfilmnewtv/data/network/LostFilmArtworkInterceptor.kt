@@ -1,6 +1,10 @@
 package com.kraat.lostfilmnewtv.data.network
 
 import android.os.SystemClock
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
+import com.kraat.lostfilmnewtv.data.parser.isOfficialLostFilmHost
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.LruCache
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -32,6 +36,7 @@ internal val PREFER_LOSTFILM_PORTRAIT = Extras.Key(false)
 internal val LOSTFILM_COMPACT_ARTWORK = Extras.Key(false)
 internal val LOSTFILM_SCHEDULE_SEASON = Extras.Key<Int?>(null)
 private val PORTRAIT_REQUEST = Extras.Key(false)
+private val guideFramePath = Regex("""/Static/Images/[0-9]+/Posters/e_[0-9]+_[0-9]+\.jpg""")
 private val BACKDROP_REQUEST = Extras.Key<BackdropRequest?>(null)
 private val ARTWORK_DETAILS_URL = Extras.Key<String?>(null)
 private const val MAX_REMEMBERED_MISSES = 512
@@ -55,10 +60,39 @@ internal class LostFilmArtworkInterceptor(
     private data class PreferredPortrait(val url: String, val expiresAt: Long)
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        if (SERIES_ONLY && !chain.request.getExtra(PORTRAIT_REQUEST)) {
+            val url = (chain.request.data as? String)?.toHttpUrlOrNull()
+            if (url != null && url.isHttps && url.host.isOfficialLostFilmHost() &&
+                guideFramePath.matches(url.encodedPath)
+            ) {
+                return loadFrame(chain, url.encodedPath, url.host.removePrefix("www."))
+            }
+        }
         chain.request.getExtra(BACKDROP_REQUEST)?.let { return loadBackdrop(chain, it.fallbackUrl) }
         if (!chain.request.getExtra(PORTRAIT_REQUEST)) return loadArtwork(chain)
         return withTimeoutOrNull(PORTRAIT_TIMEOUT_MS) { loadArtwork(chain) }
             ?: ErrorResult(null, chain.request, SocketTimeoutException("Portrait request timed out"))
+    }
+
+    // A wide episode still is never a portrait. A busy host must not leave the rail blank.
+    private suspend fun loadFrame(chain: Interceptor.Chain, path: String, host: String): ImageResult {
+        val request = chain.request
+        val primary = withTimeoutOrNull(BACKDROP_ATTEMPT_TIMEOUT_MS) { chain.proceed() }
+        if (primary is SuccessResult) return primary
+
+        // Recreate only the public static path. No URL parameters, cookies or account headers.
+        val mirror = LostFilmBaseUrl.MIRRORS.first { !it.endsWith(".$host") }
+        val retry = request.newBuilder().data(mirror + path).build()
+        val second = withTimeoutOrNull(5500L) { chain.withRequest(retry).proceed() }
+        if (second is SuccessResult) return second
+
+        val banner = request.getExtra(BACKDROP_REQUEST)?.fallbackUrl
+        if (!banner.isNullOrBlank() && banner != request.data) {
+            val fallback = request.newBuilder().data(banner).build()
+            withTimeoutOrNull(BACKDROP_ATTEMPT_TIMEOUT_MS) { chain.withRequest(fallback).proceed() }
+                ?.let { return it }
+        }
+        return second ?: primary ?: ErrorResult(null, request, SocketTimeoutException("Episode frame timed out"))
     }
 
     private suspend fun loadBackdrop(chain: Interceptor.Chain, fallbackUrl: String?): ImageResult {

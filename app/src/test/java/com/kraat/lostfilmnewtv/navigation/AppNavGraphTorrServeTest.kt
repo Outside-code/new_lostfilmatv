@@ -96,6 +96,7 @@ class AppNavGraphTorrServeTest {
     val composeRule = createAndroidComposeRule<TestHiltActivity>()
 
     // Hilt инжектирует те же синглтоны, что зарегистрированы в UnitTestDataModule
+    @Inject lateinit var sessionStore: com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
     @Inject lateinit var fakeRepository: LostFilmRepository
     @Inject lateinit var fakeAuthRepository: AuthRepositoryContract
 
@@ -144,12 +145,17 @@ class AppNavGraphTorrServeTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+        // Robolectric has no AndroidKeyStore. Give this test a fresh, empty session.
+        val testContext = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = testContext.getSharedPreferences("guide-test-session", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        org.robolectric.util.ReflectionHelpers.setField(sessionStore, "_prefs", prefs)
         torrServeOpenCalls.set(0)
         UnitTestAppOverrides.reset()
         (fakeRepository as UnitTestFakeRepository).apply {
             pageState = PageState.Content(pageNumber = 1, items = listOf(TEST_SUMMARY), hasNextPage = false, isStale = false)
             detailsResult = DetailsResult.Success(TEST_DETAILS, false)
-            seriesGuideResult = SeriesGuideResult.Error("not needed")
+            seriesGuideResult = SeriesGuideResult.Success(testSeriesGuide(TEST_SUMMARY.detailsUrl))
             favoriteReleasesResult = FavoriteReleasesResult.Unavailable()
         }
         (fakeAuthRepository as UnitTestFakeAuthRepository).authState = AuthState(isAuthenticated = false, session = null)
@@ -210,8 +216,18 @@ class AppNavGraphTorrServeTest {
 
     // ── Тесты ──────────────────────────────────────────────────────────────
 
+    private fun checkGuideLaunch(url: String, expectedTorrent: String) {
+        val tag = "series-guide-row-$url"
+        composeRule.waitForTag(tag)
+        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForText("Не удалось получить торрент выбранной серии с LostFilm.")
+        composeRule.onNodeWithTag(tag).assertExists()
+        assertEquals(expectedTorrent, UnitTestAppOverrides.torrentRequests.first())
+        assertEquals(0, torrServeOpenCalls.get())
+    }
+
     @Test
-    fun details_quality_pill_shows_torrserve_feedback_when_opened_from_real_nav_graph() {
+    fun guide_displays_download_error_without_falling_back_to_a_playlist() {
         (fakeAuthRepository as UnitTestFakeAuthRepository).authState = AuthState(isAuthenticated = true, session = null)
         setContentWithNavGraph()
 
@@ -219,22 +235,15 @@ class AppNavGraphTorrServeTest {
         composeRule.onNodeWithTag(posterTag(TEST_SUMMARY.detailsUrl))
             .performSemanticsAction(SemanticsActions.OnClick)
 
-        composeRule.waitForText(TEST_DETAILS.titleRu)
-        val clickedTag = composeRule.clickExistingTorrServeButton(
-            preferredTag = routeTorrServeTag(TEST_SUMMARY.detailsUrl, 0),
-            fallbackTag = legacyTorrServeTag(0),
-        )
-        assertEquals(routeTorrServeTag(TEST_SUMMARY.detailsUrl, 0), clickedTag)
-        composeRule.waitUntil(timeoutMillis = 5_000) { torrServeOpenCalls.get() == 1 }
-        assertEquals(1, torrServeOpenCalls.get())
+        checkGuideLaunch(TEST_SUMMARY.detailsUrl, TEST_TORRENT_URL)
     }
 
     @Test
-    fun initialDetailsUrl_opens_details_without_home_click() {
+    fun initialDetailsUrl_opens_guide_without_home_click() {
         setContentWithNavGraph(initialDetailsUrl = TEST_SUMMARY.detailsUrl)
 
-        composeRule.waitForText(TEST_DETAILS.titleRu)
-        assertEquals(1, composeRule.onAllNodesWithText(TEST_DETAILS.titleRu).fetchSemanticsNodes().size)
+        composeRule.waitForTag("series-guide-row-${TEST_SUMMARY.detailsUrl}")
+        composeRule.waitForText("Третий лишний")
     }
 
     @Test
@@ -249,7 +258,7 @@ class AppNavGraphTorrServeTest {
     }
 
     @Test
-    fun detailsGuideAction_opensGuide_andGuideRowNavigatesToEpisodeDetails() {
+    fun detailsGuideAction_playsEpisodeDirectly_andKeepsGuideOnFailure() {
         (fakeAuthRepository as UnitTestFakeAuthRepository).authState = AuthState(isAuthenticated = true, session = null)
         val targetEpisodeUrl = "https://www.lostfilm.today/series/Ted/season_2/episode_7/"
         val targetDetails = TEST_DETAILS.copy(
@@ -269,13 +278,7 @@ class AppNavGraphTorrServeTest {
         composeRule.waitForTag(posterTag(TEST_SUMMARY.detailsUrl))
         composeRule.onNodeWithTag(posterTag(TEST_SUMMARY.detailsUrl))
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForTag("details-series-guide-action")
-        composeRule.onNodeWithTag("details-series-guide-action")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForText("Третий лишний")
-        composeRule.onNodeWithTag("series-guide-row-$targetEpisodeUrl")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForText(targetDetails.titleRu)
+        checkGuideLaunch(targetEpisodeUrl, TEST_TORRENT_URL)
     }
 
     @Test
@@ -364,12 +367,7 @@ class AppNavGraphTorrServeTest {
 
         composeRule.waitForTag(posterTag(TEST_SUMMARY.detailsUrl))
         composeRule.onNodeWithTag(posterTag(TEST_SUMMARY.detailsUrl)).performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForText(TEST_DETAILS_WITH_MULTIPLE_QUALITIES.titleRu)
-        val clickedTag = composeRule.clickExistingTorrServeButton(
-            preferredTag = routeTorrServeTag(TEST_SUMMARY.detailsUrl, 1),
-            fallbackTag = legacyTorrServeTag(0),
-        )
-        assertEquals(routeTorrServeTag(TEST_SUMMARY.detailsUrl, 1), clickedTag)
+        checkGuideLaunch(TEST_SUMMARY.detailsUrl, "https://example.com/file-720.torrent")
     }
 
     @Test
@@ -464,22 +462,6 @@ private fun ComposeContentTestRule.openSettingsSection(sectionTag: String, ready
     onNodeWithTag(sectionTag).performSemanticsAction(SemanticsActions.OnClick)
     waitForText(readyText)
 }
-
-private fun ComposeContentTestRule.clickExistingTorrServeButton(
-    preferredTag: String,
-    fallbackTag: String,
-): String {
-    waitUntil(timeoutMillis = 5_000) {
-        onAllNodesWithTag(preferredTag).fetchSemanticsNodes().isNotEmpty() ||
-            onAllNodesWithTag(fallbackTag).fetchSemanticsNodes().isNotEmpty()
-    }
-    val tag = if (onAllNodesWithTag(preferredTag).fetchSemanticsNodes().isNotEmpty()) preferredTag else fallbackTag
-    onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
-    return tag
-}
-
-private fun routeTorrServeTag(detailsUrl: String, index: Int) = "torrent-torrserve-$detailsUrl-$index"
-private fun legacyTorrServeTag(index: Int) = "torrent-torrserve-torrent-row-$index"
 
 // ── Фейки ─────────────────────────────────────────────────────────────────
 

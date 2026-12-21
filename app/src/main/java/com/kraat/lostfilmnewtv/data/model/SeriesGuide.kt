@@ -9,6 +9,7 @@ data class SeriesGuide(
     val isFavorite: Boolean? = null,
     val trailerUrl: String? = null,
     val tmdbRating: String? = null,
+    val artworkId: String? = null,
 )
 
 data class SeriesGuideSeason(

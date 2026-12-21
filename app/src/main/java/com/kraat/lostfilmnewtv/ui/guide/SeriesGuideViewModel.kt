@@ -6,13 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.data.model.FavoriteMutationResult
+import com.kraat.lostfilmnewtv.data.model.SeriesGuide
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.preferKnownArtwork
 import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
-import com.kraat.lostfilmnewtv.playback.CardPlaybackPrefetch
-import com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer
-import com.kraat.lostfilmnewtv.playback.season.SeasonLoginRequired
-import kotlinx.coroutines.CancellationException
+import com.kraat.lostfilmnewtv.data.repository.DetailsResult
+import com.kraat.lostfilmnewtv.playback.history.releaseKey
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import com.kraat.lostfilmnewtv.data.repository.SeriesGuideResult
 import com.kraat.lostfilmnewtv.navigation.AppDestination
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,11 +33,10 @@ class SeriesGuideViewModel @Inject constructor(
     private val repository: LostFilmRepository,
     private val savedStateHandle: SavedStateHandle,
     private val favoritesRepository: FavoritesRepository,
-    private val seasonPlaybackPreparer: SeasonPlaybackPreparer,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SeriesGuideUiState())
+    private val _uiState = MutableStateFlow(SeriesGuideUiState(isLoading = true))
     val uiState: StateFlow<SeriesGuideUiState> = _uiState.asStateFlow()
 
     private var started = false
@@ -50,9 +50,33 @@ class SeriesGuideViewModel @Inject constructor(
         loadGuide()
     }
 
-    private val cardPlaybackPrefetch = CardPlaybackPrefetch(viewModelScope, repository, ioDispatcher)
+    private var previewJob: Job? = null
 
-    internal fun onEpisodeFocused(url: String?) = cardPlaybackPrefetch.select(url)
+    internal fun onEpisodeFocused(url: String?, authenticated: Boolean) {
+        val firstFocus = previewJob == null
+        previewJob?.cancel()
+        if (url == null) return
+        previewJob = viewModelScope.launch(ioDispatcher) {
+            if (!firstFocus) delay(150)
+            val details = (repository.loadDetailsPreview(url) as? DetailsResult.Success)?.details ?: return@launch
+            ensureActive()
+            _uiState.update { state ->
+                state.copy(
+                    previewUrl = url,
+                    overview = details.episodeOverviewRu ?: state.overview.takeIf { state.previewUrl == url },
+                    backdropUrl = state.backdropUrl?.takeIf(String::isNotBlank) ?: details.backdropUrl,
+                    posterUrl = state.posterUrl?.takeIf(String::isNotBlank) ?: details.posterUrl,
+                )
+            }
+            if (authenticated) {
+                try {
+                    repository.prefetchEpisodePlayback(details)
+                } catch (_: java.io.IOException) {
+                    // Playback retries when the user confirms the episode.
+                }
+            }
+        }
+    }
 
     fun onRetry() = loadGuide()
 
@@ -82,28 +106,6 @@ class SeriesGuideViewModel @Inject constructor(
         }
     }
 
-    fun onPlaySeasonClick() {
-        val state = _uiState.value
-        if (state.isPreparingSeason || state.seasons.isEmpty()) return
-        val season = state.seasons[state.selectedSeasonIndex.coerceIn(state.seasons.indices)]
-        _uiState.update { it.copy(isPreparingSeason = true, actionMessage = "Готовим сезон…") }
-        viewModelScope.launch(ioDispatcher) {
-            try {
-                val playlist = seasonPlaybackPreparer.prepare(season, state.title, state.posterUrl.orEmpty()) { message ->
-                    _uiState.update { it.copy(actionMessage = message) }
-                }
-                _uiState.update { it.copy(seasonPlaylist = playlist, actionMessage = null) }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: SeasonLoginRequired) {
-                _uiState.update { it.copy(requiresLogin = true, actionMessage = null) }
-            } catch (error: Exception) {
-                _uiState.update { it.copy(actionMessage = error.message ?: "Не удалось подготовить сезон") }
-            } finally { _uiState.update { it.copy(isPreparingSeason = false) } }
-        }
-    }
-
-    fun consumePlaylist() { _uiState.update { it.copy(seasonPlaylist = null) } }
     fun consumeLoginRequest() { _uiState.update { it.copy(requiresLogin = false) } }
 
     private fun showPreview(preview: ReleaseDetails) {
@@ -112,6 +114,9 @@ class SeriesGuideViewModel @Inject constructor(
                 title = preview.titleRu,
                 seriesUrl = it.seriesUrl.ifBlank { preview.detailsUrl },
                 posterUrl = preview.posterUrl,
+                backdropUrl = preview.backdropUrl,
+                previewUrl = preview.detailsUrl,
+                overview = preview.episodeOverviewRu,
             )
         }
     }
@@ -133,10 +138,24 @@ class SeriesGuideViewModel @Inject constructor(
                 if (loadRequestToken != requestToken) return@collect
                 when (result) {
                     is SeriesGuideResult.Success -> {
-                        val guide = result.guide
+                        val guide = result.guide.copy(seasons = result.guide.seasons.visibleSeasons())
                         _uiState.update { previous ->
-                            val listed = if (guideDisplayed) previous else SeriesGuideUiState(
+                            val listed = if (guideDisplayed) {
+                                val selected = previous.seasons.getOrNull(previous.selectedSeasonIndex)?.seasonNumber
+                                previous.copy(
+                                    seasons = guide.seasons,
+                                    selectedSeasonIndex = guide.seasons.indexOfFirst { it.seasonNumber == selected }.coerceAtLeast(0),
+                                    isFavorite = if (previous.favoriteContentVersion > 0) previous.isFavorite else guide.isFavorite,
+                                    trailerUrl = guide.trailerUrl,
+                                    artworkId = guide.artworkId ?: previous.artworkId,
+                                )
+                            } else SeriesGuideUiState(
                                 title = guide.seriesTitleRu,
+                                artworkId = guide.artworkId,
+                                previewUrl = previous.previewUrl,
+                                overview = previous.overview,
+                                backdropUrl = previous.backdropUrl,
+                                selectedSeasonIndex = guide.initialSeasonIndex(),
                                 seriesUrl = guide.seriesUrl,
                                 isFavorite = guide.isFavorite,
                                 trailerUrl = guide.trailerUrl,
@@ -153,10 +172,19 @@ class SeriesGuideViewModel @Inject constructor(
                         }
                         guideDisplayed = true
                     }
-                    is SeriesGuideResult.Error ->
+                    is SeriesGuideResult.Error -> if (!guideDisplayed)
                         _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
                 }
             }
         }
     }
+}
+
+internal fun SeriesGuide.initialSeasonIndex(): Int {
+    val target = selectedEpisodeDetailsUrl?.releaseKey()
+    if (target != null && "/episode_" in target) {
+        val exact = seasons.indexOfFirst { season -> season.episodes.any { it.detailsUrl.releaseKey() == target } }
+        if (exact >= 0) return exact
+    }
+    return seasons.indexOfFirst { season -> season.episodes.any { it.isAvailable } }.coerceAtLeast(0)
 }

@@ -208,7 +208,7 @@ class PlaybackPreferencesStoreTest {
         val store = PlaybackPreferencesStore(context, prefsName = prefsName)
 
         assertEquals(true, store.readHomeFavoriteSeriesEnabled())
-        assertEquals(true, store.readHomeMoviesEnabled())
+        assertEquals(!com.kraat.lostfilmnewtv.SERIES_ONLY, store.readHomeMoviesEnabled())
         assertEquals(true, store.readHomeSeriesEnabled())
 
         store.writeHomeFavoriteSeriesEnabled(false)

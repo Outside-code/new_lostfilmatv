@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.home
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
@@ -60,7 +61,7 @@ class HomeViewModel @Inject constructor(
         }
 
     private val initialFavoritesRailVisible: Boolean
-        get() = preferencesStore.readHomeFavoritesRailEnabled()
+        get() = !SERIES_ONLY && preferencesStore.readHomeFavoritesRailEnabled()
 
     private val initialFavoriteSeriesModeVisible: Boolean
         get() = preferencesStore.readHomeFavoriteSeriesEnabled()
@@ -279,21 +280,33 @@ class HomeViewModel @Inject constructor(
 
     private val cardPlaybackPrefetch = CardPlaybackPrefetch(viewModelScope, repository, ioDispatcher)
 
+    private var guideWarmup: Job? = null
+
     internal suspend fun prefetchSelectedCard(isAuthenticated: Boolean) {
-        if (!isAuthenticated) {
-            cardPlaybackPrefetch.select(null)
-            return
-        }
         combine(uiState, focusState) { home, focus ->
             val mode = home.selectedMode
             val items = home.modeData(mode).items
             val focused = preferredDetailsUrl(focus.selectedItemKey)
             val item = items.firstOrNull { it.detailsUrl == focused } ?: items.firstOrNull()
-            item?.detailsUrl?.takeIf {
-                mode != HomeFeedMode.Series && mode != HomeFeedMode.FavoriteSeries &&
-                    !item.availabilityLabel.equals("Скоро", ignoreCase = true)
+            val guide = mode.opensGuide()
+            guide to item?.detailsUrl?.takeIf {
+                guide || (isAuthenticated && !item.availabilityLabel.equals("Скоро", ignoreCase = true))
             }
-        }.distinctUntilChanged().collect(cardPlaybackPrefetch::select)
+        }.distinctUntilChanged().collect { (guide, url) ->
+            cardPlaybackPrefetch.select(url.takeUnless { guide })
+            guideWarmup?.cancel()
+            if (guide && url != null) guideWarmup = viewModelScope.launch(ioDispatcher) {
+                // Ignore intermediate posters during repeated D-pad presses.
+                delay(if (SERIES_ONLY) 350L else 950L)
+                try {
+                    repository.prefetchSeriesGuide(url)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The guide retries explicitly on entry.
+                }
+            }
+        }
     }
 
     fun onItemFocused(itemKey: String) {
@@ -358,6 +371,7 @@ class HomeViewModel @Inject constructor(
 
     fun onHomeModeVisibilityChanged(mode: HomeFeedMode, isVisible: Boolean) {
         if (mode == HomeFeedMode.AllNew) return
+        if (SERIES_ONLY && (mode == HomeFeedMode.Movies || mode == HomeFeedMode.Favorites)) return
         if (_uiState.value.modeData(mode).isVisible == isVisible) return
 
         when (mode) {
@@ -1054,7 +1068,7 @@ private fun availableModes(
     add(HomeFeedMode.AllNew)
     // The former episode favorites feed is retired; favorites contains series only.
     if (isFavoriteSeriesVisible) add(HomeFeedMode.FavoriteSeries)
-    if (isMoviesVisible) add(HomeFeedMode.Movies)
+    if (isMoviesVisible && !SERIES_ONLY) add(HomeFeedMode.Movies)
     if (isSeriesVisible) add(HomeFeedMode.Series)
 }
 

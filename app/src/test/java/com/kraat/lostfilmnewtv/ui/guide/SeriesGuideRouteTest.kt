@@ -1,6 +1,8 @@
 package com.kraat.lostfilmnewtv.ui.guide
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.compose.runtime.mutableStateOf
+import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -44,12 +46,24 @@ class SeriesGuideRouteTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun catalogSkipsUpcomingSeasonButExplicitEpisodeStillWins() {
+        val guide = testGuide("https://www.lostfilm.today/series/Ted/")
+        val future = guide.seasons.first().episodes.first().copy(
+            detailsUrl = "https://www.lostfilm.today/series/Ted/season_3/episode_1/",
+            seasonNumber = 3, episodeNumber = 1, isAvailable = false,
+        )
+        val catalog = guide.copy(seasons = listOf(SeriesGuideSeason(3, listOf(future))) + guide.seasons)
+        assertEquals(1, catalog.initialSeasonIndex())
+        assertEquals(0, catalog.copy(selectedEpisodeDetailsUrl = future.detailsUrl).initialSeasonIndex())
+    }
+
+    @Test
     fun route_favoriteButtonAddsSeriesAndReflectsSavedState() {
         val url = "https://www.lostfilm.today/series/Ted/season_2/episode_8/"
         val repository = FakeSeriesGuideRepository.success(url).apply { favoriteResult = FavoriteMutationResult.Updated }
         var changed = false
         composeRule.setContent {
-            SeriesGuideRoute(onOpenDetails = {}, onFavoriteChanged = { _, favorite -> changed = favorite },
+            SeriesGuideRoute(onPlayEpisode = {}, onFavoriteChanged = { _, favorite -> changed = favorite },
                 viewModel = routeViewModel(url, repository))
         }
         composeRule.waitForText("Третий лишний")
@@ -64,7 +78,7 @@ class SeriesGuideRouteTest {
 
         composeRule.setContent {
             SeriesGuideRoute(
-                onOpenDetails = {},
+                onPlayEpisode = {},
                 viewModel = routeViewModel(
                     currentEpisodeUrl,
                     FakeSeriesGuideRepository.success(currentEpisodeUrl),
@@ -77,12 +91,29 @@ class SeriesGuideRouteTest {
     }
 
     @Test
+    fun watchMarkUpdatesOpenGuideWithoutDroppingResumeOrMovingSelection() {
+        val url = "https://www.lostfilm.today/series/Ted/season_2/episode_8/"
+        val vm = routeViewModel(url, FakeSeriesGuideRepository.success(url))
+        val history = mutableStateOf(emptyList<PlaybackHistoryEntry>())
+        composeRule.setContent {
+            SeriesGuideRoute(onPlayEpisode = {}, viewModel = vm, playbackHistory = history.value)
+        }
+        composeRule.waitForText("Просмотрено 1 из 2")
+        history.value = listOf(PlaybackHistoryEntry(
+            url.replace(".today", ".download"), "Тед", startedAt = 1, positionMs = 62_000, watchedBy = "viewer",
+        ))
+        composeRule.waitForText("Просмотрено 2 из 2")
+        composeRule.onNodeWithTag("series-guide-row-$url").assertIsSelected()
+        composeRule.onNodeWithTag("series-guide-resume").assertExists()
+    }
+
+    @Test
     fun route_focusesCurrentEpisodeRow_afterFirstComposition() {
         val currentEpisodeUrl = "https://www.lostfilm.today/series/Ted/season_2/episode_8/"
 
         composeRule.setContent {
             SeriesGuideRoute(
-                onOpenDetails = {},
+                onPlayEpisode = {},
                 viewModel = routeViewModel(
                     currentEpisodeUrl,
                     FakeSeriesGuideRepository.success(currentEpisodeUrl),
@@ -107,7 +138,7 @@ class SeriesGuideRouteTest {
 
         composeRule.setContent {
             SeriesGuideRoute(
-                onOpenDetails = {},
+                onPlayEpisode = {},
                 viewModel = routeViewModel(
                     currentEpisodeUrl,
                     FakeSeriesGuideRepository.error(currentEpisodeUrl, "offline"),
@@ -120,14 +151,14 @@ class SeriesGuideRouteTest {
     }
 
     @Test
-    fun route_callsOnOpenDetails_whenEpisodeRowIsClicked() {
+    fun route_callsOnPlayEpisode_whenEpisodeRowIsClicked() {
         val currentEpisodeUrl = "https://www.lostfilm.today/series/Ted/season_2/episode_8/"
         val targetEpisodeUrl = "https://www.lostfilm.today/series/Ted/season_2/episode_7/"
         var openedUrl: String? = null
 
         composeRule.setContent {
             SeriesGuideRoute(
-                onOpenDetails = { openedUrl = it },
+                onPlayEpisode = { openedUrl = it },
                 viewModel = routeViewModel(
                     currentEpisodeUrl,
                     FakeSeriesGuideRepository.success(currentEpisodeUrl),
@@ -161,7 +192,6 @@ private fun routeViewModel(
 ): SeriesGuideViewModel = SeriesGuideViewModel(
     repository = repository,
     favoritesRepository = repository as FavoritesRepository,
-    seasonPlaybackPreparer = com.kraat.lostfilmnewtv.playback.season.SeasonPlaybackPreparer { _, _, _, _ -> error("Unused") },
     savedStateHandle = SavedStateHandle(
         mapOf(AppDestination.SeriesGuide.detailsUrlArg to detailsUrl),
     ),
@@ -182,7 +212,7 @@ private class FakeSeriesGuideRepository(
     }
 
     override suspend fun loadDetails(detailsUrl: String): DetailsResult {
-        error("Details loading is not used in guide route tests")
+        return DetailsResult.Error(detailsUrl, "Нет описания")
     }
 
     override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult {
@@ -229,6 +259,7 @@ private class FakeSeriesGuideRepository(
 private fun testGuide(selectedEpisodeUrl: String): SeriesGuide {
     return SeriesGuide(
         seriesTitleRu = "Третий лишний",
+        seriesUrl = "https://www.lostfilm.today/series/Ted/",
         posterUrl = "https://www.lostfilm.today/Static/Images/810/Posters/image.jpg",
         selectedEpisodeDetailsUrl = selectedEpisodeUrl,
         seasons = listOf(

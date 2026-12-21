@@ -336,6 +336,32 @@ class LostFilmArtworkInterceptorTest {
         assertEquals(listOf(url, url), chain.urls)
     }
 
+    @Test fun guideFrameRetriesTheSameEpisodeWithoutPortraitOrPrivateQuery() = runTest {
+        val path = "/Static/Images/790/Posters/e_2_8.jpg"
+        val first = LostFilmBaseUrl.TODAY + path + "?ref=test"
+        val model = ImageRequest.Builder(context).data(first).backdropRequest(null).build()
+        val chain = RecordingChain(model, handler = {
+            if (it.data == first) httpError(it, 503) else success(it, 80, 40)
+        })
+        val result = LostFilmArtworkInterceptor().intercept(chain)
+        if (com.kraat.lostfilmnewtv.SERIES_ONLY) {
+            assertTrue(result is SuccessResult)
+            assertEquals(listOf(first, LostFilmBaseUrl.TV + path), chain.urls)
+        } else assertEquals(listOf(first, first), chain.urls)
+    }
+
+    @Test fun missingEpisodeFrameFallsBackToTheSeriesBanner() = runTest {
+        val path = "/Static/Images/790/Posters/"
+        val frame = LostFilmBaseUrl.TV + path + "e_2_8.jpg"
+        val banner = LostFilmBaseUrl.TV + path + "poster.jpg"
+        val model = ImageRequest.Builder(context).data(frame).backdropRequest(banner).build()
+        val chain = RecordingChain(model, handler = {
+            if (it.data == banner) success(it, 80, 40) else httpError(it, 404)
+        })
+        assertEquals(banner, LostFilmArtworkInterceptor().intercept(chain).request.data)
+        assertEquals(if (com.kraat.lostfilmnewtv.SERIES_ONLY) 3 else 2, chain.urls.size)
+    }
+
     private fun recordingChain(handler: (ImageRequest) -> ImageResult): RecordingChain =
         RecordingChain(
             ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}$sourcePath")

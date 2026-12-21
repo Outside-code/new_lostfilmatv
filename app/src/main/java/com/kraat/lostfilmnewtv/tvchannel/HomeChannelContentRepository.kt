@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.tvchannel
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.db.ReleaseDao
 import com.kraat.lostfilmnewtv.data.db.ReleaseSummaryEntity
 import com.kraat.lostfilmnewtv.data.model.FavoriteReleasesResult
@@ -43,7 +44,7 @@ class HomeChannelContentRepository(
             AndroidTvChannelMode.DISABLED -> return emptyList()
         }
 
-        return mapEntityRows(rows)
+        return mapEntityRows(if (SERIES_ONLY) rows.filter { it.kind == ReleaseKind.SERIES.name } else rows)
     }
 
     override suspend fun loadFavoritePrograms(limit: Int): List<HomeChannelProgram> {
@@ -53,7 +54,7 @@ class HomeChannelContentRepository(
             is FavoriteReleasesResult.Unavailable -> return emptyList()
         }
 
-        return mapSummaryRows(items)
+        return mapSummaryRows(if (SERIES_ONLY) items.filter { it.kind == ReleaseKind.SERIES } else items)
     }
 
     private suspend fun mapEntityRows(rows: List<ReleaseSummaryEntity>): List<HomeChannelProgram> {

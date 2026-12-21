@@ -164,7 +164,7 @@ class DetailsRouteTest {
     @Test
     fun route_suppresses_repeated_torrserve_clicks_while_busy() {
         val detailsUrl = "https://www.lostfilm.today/series/busy"
-        val result = CompletableDeferred<TorrServeOpenResult>()
+        val result = CompletableDeferred<Boolean>()
         val launchCount = AtomicInteger(0)
         val activeLaunches = AtomicInteger(0)
 
@@ -174,7 +174,7 @@ class DetailsRouteTest {
                 viewModel = routeViewModel(detailsUrl, RouteFakeDetailsRepository.success(detailsUrl)),
                 actionHandler = succeedingActionHandler(),
                 linkBuilder = TorrServeLinkBuilder(TorrServeConfig()),
-                openTorrServe = { _, _, _, _ ->
+                openEpisodePlayer = { _, _ ->
                     launchCount.incrementAndGet()
                     activeLaunches.incrementAndGet()
                     try {
@@ -196,7 +196,7 @@ class DetailsRouteTest {
 
         assertEquals(1, launchCount.get())
 
-        result.complete(TorrServeOpenResult.Success)
+        result.complete(true)
         composeRule.waitUntil(timeoutMillis = 5_000) { activeLaunches.get() == 0 }
         composeRule.onNodeWithTag(torrServeButtonTag(routeRowId(detailsUrl, 0))).assertIsEnabled()
     }
@@ -397,7 +397,8 @@ class DetailsRouteTest {
     }
 
     @Test
-    fun route_marksEpisodeWatchedAfterSuccessfulTorrServeOpen_andNotifiesHome() {
+    fun route_doesNotMarkEpisodeWatchedAtLaunch() {
+        val launchCount = AtomicInteger(0)
         val detailsUrl = "https://www.lostfilm.today/series/mark"
         val repository = RouteFakeDetailsRepository.success(detailsUrl)
         val watchedDetailsUrls = CopyOnWriteArrayList<String>()
@@ -411,18 +412,19 @@ class DetailsRouteTest {
                 linkBuilder = TorrServeLinkBuilder(TorrServeConfig()),
                 onMarkedWatched = { watchedDetailsUrls += it },
                 onChannelContentChanged = { channelSyncCalls.incrementAndGet() },
-                openTorrServe = { _, _, _, _ -> TorrServeOpenResult.Success },
+                openEpisodePlayer = { _, _ -> launchCount.incrementAndGet(); true },
             )
         }
 
         composeRule.waitForNodeWithTag(torrServeButtonTag(routeRowId(detailsUrl, 0)))
         composeRule.onNodeWithTag(torrServeButtonTag(routeRowId(detailsUrl, 0)))
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 5_000) { channelSyncCalls.get() == 1 }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchCount.get() == 1 }
+        composeRule.waitForIdle()
 
-        assertEquals(listOf(detailsUrl to "362009013"), repository.markedEpisodes)
-        assertEquals(listOf(detailsUrl), watchedDetailsUrls)
-        assertEquals(1, channelSyncCalls.get())
+        assertEquals(0, repository.markedEpisodes.size)
+        assertEquals(0, watchedDetailsUrls.size)
+        assertEquals(0, channelSyncCalls.get())
     }
 
     @Test

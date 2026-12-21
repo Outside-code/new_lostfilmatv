@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.di
 
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryStore
@@ -17,6 +18,7 @@ import dagger.hilt.components.SingletonComponent
 interface AppGraphEntryPoint {
     fun lostFilmRepository(): LostFilmRepository
     fun playbackPreferencesStore(): PlaybackPreferencesStore
+    fun catalogPageCache(): CatalogPageCache
     fun playbackHistoryStore(): PlaybackHistoryStore
     fun seasonPlaybackCoordinator(): SeasonPlaybackCoordinator
     fun torrServeActionHandler(): TorrServeActionHandler

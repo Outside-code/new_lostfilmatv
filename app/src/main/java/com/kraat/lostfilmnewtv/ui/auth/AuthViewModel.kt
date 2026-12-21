@@ -3,6 +3,7 @@ package com.kraat.lostfilmnewtv.ui.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.R
+import com.kraat.lostfilmnewtv.playback.history.watchOwner
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.auth.PasswordLoginResult
 import com.kraat.lostfilmnewtv.data.auth.PhoneLoginServer
@@ -31,6 +32,8 @@ class AuthViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+    private val _watchOwner = MutableStateFlow<String?>(null)
+    internal val watchOwner = _watchOwner.asStateFlow()
     private var authJob: Job? = null
     private var lastMode = Mode.LAN
 
@@ -43,6 +46,7 @@ class AuthViewModel @Inject constructor(
     private fun observeAuthState() {
         viewModelScope.launch(ioDispatcher) {
             authRepository.observeAuthState().collect { authState ->
+                _watchOwner.value = authState.session?.takeIf { authState.isAuthenticated }?.watchOwner()
                 when {
                     authState.isAuthenticated -> _uiState.value = AuthUiState.Authenticated
                     _uiState.value is AuthUiState.Authenticated ||

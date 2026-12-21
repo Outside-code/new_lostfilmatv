@@ -60,6 +60,21 @@ class TorrServeEndpointCheckerTest {
         }
     }
 
+    @Test
+    fun rejectsHtmlAndDisconnectedServer() = runTest {
+        val preferences = testPreferencesWithSecureStorage(ApplicationProvider.getApplicationContext())
+        val probe = checker(preferences)
+        val server = MockWebServer()
+        val address = server.url("/").toString()
+        server.use {
+            server.enqueue(MockResponse().setBody("<html>sign in</html>"))
+            val result = probe.check(address)
+            assertFalse(result.isEndpointReachable)
+            assertTrue(result.unexpectedResponse)
+        }
+        assertFalse(probe.check(address).isEndpointReachable)
+    }
+
     private fun checker(preferences: PlaybackPreferencesStore) = OkHttpTorrServeEndpointChecker(
         OkHttpClient(),
         object : TorrServeAvailabilityChecker {

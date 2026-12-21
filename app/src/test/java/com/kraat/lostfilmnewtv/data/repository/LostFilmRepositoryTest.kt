@@ -64,6 +64,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -76,6 +77,43 @@ private const val SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000L
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LostFilmRepositoryTest {
+    @Test
+    fun previewNewReleasesFilterMoviesAndOpenSelectedEpisodeWithoutNetwork() = runTest {
+        val repo = createRepository(
+            pageHandler = { fixture("new-page-1.html") },
+            detailsHandler = { kotlinx.coroutines.awaitCancellation() },
+        )
+        val preview = com.kraat.lostfilmnewtv.SERIES_ONLY
+        val page = repo.observePage(1).first() as PageState.Content
+        assertEquals(!preview, page.items.any { it.kind == ReleaseKind.MOVIE })
+        val selected = page.items.first { "/9-1-1/" in it.detailsUrl }
+        val root = selected.detailsUrl.substringBefore("season_")
+        val expected = checkNotNull(null.forRelease(root, selected))
+        assertEquals(9, expected.seasons.single().seasonNumber)
+        assertEquals(13, expected.seasons.single().episodes.single().episodeNumber)
+        assertEquals(expected, expected.forRelease(root, selected))
+        if (preview) {
+            val result = withContext(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeout(1500L) { repo.observeSeriesGuide(selected.detailsUrl).first() }
+            }
+            assertEquals(expected, (result as SeriesGuideResult.Success).guide)
+            val cached = repo.observePage(1).first() as PageState.Content
+            assertTrue(cached.items.all { it.kind == ReleaseKind.SERIES })
+        }
+    }
+
+    @Test
+    fun previewReleaseDoesNotMixShowsOrSeasonPacks() = runTest {
+        val repo = createRepository(pageHandler = { fixture("new-page-1.html") })
+        val page = repo.observePage(1).first() as PageState.Content
+        val item = page.items.first { "/9-1-1/" in it.detailsUrl }
+        val root = item.detailsUrl.substringBefore("season_")
+        assertNull(null.forRelease(root, item.copy(availabilityLabel = "Скоро")))
+        assertNull(null.forRelease(root, item.copy(kind = ReleaseKind.MOVIE)))
+        assertNull(null.forRelease(root + "other/", item))
+        assertNull(null.forRelease(root, item.copy(detailsUrl = root + "season_9/episode_999/", episodeNumber = 999)))
+    }
+
     private lateinit var database: LostFilmDatabase
     private lateinit var releaseDao: ReleaseDao
     private lateinit var tmdbPosterDao: TmdbPosterDao
@@ -410,46 +448,50 @@ class LostFilmRepositoryTest {
     @Test
     fun observePage_usesIndexedPortraitOnFirstEmissionFromFreshRoomCache() = runTest {
         val fetchedAt = NOW - 60_000
-        val movie = LostFilmListParser().parse(fixture("movies-rail.html"), 1, fetchedAt).first()
+        val episode = LostFilmListParser().parse(fixture("new-page-1.html"), 1, fetchedAt)
+            .first { "/series/9-1-1/" in it.detailsUrl }
+            .copy(posterUrl = "", backdropUrl = "https://www.lostfilm.today/Static/Images/362/Posters/poster.jpg")
         releaseDao.replacePage(
             pageNumber = 1,
-            summaries = listOf(ReleaseSummaryEntity.fromModel(movie)),
+            summaries = listOf(ReleaseSummaryEntity.fromModel(episode)),
             metadata = PageCacheMetadataEntity(1, fetchedAt, 1, false),
         )
         val index = CatalogPosterIndex {
-            """{"entries":{"/movies/Hopeu":{"tmdbId":12,"posterPath":"/hope-portrait.jpg"}}}"""
+            """{"entries":{"/series/9-1-1":{"tmdbId":12,"posterPath":"/hope-portrait.jpg"}}}"""
         }
         val repository = createRepository(
             pageHandler = { error("Fresh Room cache should prevent a LostFilm request") },
             catalogPosterIndex = index,
         )
 
-        val movieFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
+        val episodeFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
 
-        assertEquals("https://image.tmdb.org/t/p/w780/hope-portrait.jpg", movieFromCache.posterUrl)
-        assertEquals(movie.backdropUrl, movieFromCache.backdropUrl)
+        assertEquals("https://image.tmdb.org/t/p/w780/hope-portrait.jpg", episodeFromCache.posterUrl)
+        assertEquals(episode.backdropUrl, episodeFromCache.backdropUrl)
     }
 
     @Test
     fun observePage_replacesCachedLostFilmBannerWithIndexedTmdbFrame() = runTest {
         val fetchedAt = NOW - 60_000
-        val movie = LostFilmListParser().parse(fixture("movies-rail.html"), 1, fetchedAt).first()
+        val episode = LostFilmListParser().parse(fixture("new-page-1.html"), 1, fetchedAt)
+            .first { "/series/9-1-1/" in it.detailsUrl }
+            .copy(posterUrl = "", backdropUrl = "https://www.lostfilm.today/Static/Images/362/Posters/poster.jpg")
         releaseDao.replacePage(
             pageNumber = 1,
-            summaries = listOf(ReleaseSummaryEntity.fromModel(movie)),
+            summaries = listOf(ReleaseSummaryEntity.fromModel(episode)),
             metadata = PageCacheMetadataEntity(1, fetchedAt, 1, false),
         )
         val index = CatalogPosterIndex {
-            """{"entries":{"/movies/Hopeu":{"tmdbId":12,"posterPath":"/hope-portrait.jpg","backdropPath":"/hope-frame.jpg"}}}"""
+            """{"entries":{"/series/9-1-1":{"tmdbId":12,"posterPath":"/hope-portrait.jpg","backdropPath":"/hope-frame.jpg"}}}"""
         }
         val repository = createRepository(
             pageHandler = { error("Fresh Room cache should prevent a LostFilm request") },
             catalogPosterIndex = index,
         )
 
-        val movieFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
+        val episodeFromCache = (repository.observePage(1).first() as PageState.Content).items.single()
 
-        assertEquals("https://image.tmdb.org/t/p/w1280/hope-frame.jpg", movieFromCache.backdropUrl)
+        assertEquals("https://image.tmdb.org/t/p/w1280/hope-frame.jpg", episodeFromCache.backdropUrl)
     }
 
     @Test
@@ -597,10 +639,14 @@ class LostFilmRepositoryTest {
         val result = repository.loadPage(1) as PageState.Content
 
         assertTrue(result.items.first { it.detailsUrl.endsWith("/series/9-1-1/season_9/episode_13/") }.isWatched)
-        assertTrue(result.items.first { it.detailsUrl.endsWith("/movies/Irreversible") }.isWatched)
+        if (com.kraat.lostfilmnewtv.SERIES_ONLY) {
+            assertFalse(result.items.any { it.detailsUrl.contains("/movies/") })
+        } else {
+            assertTrue(result.items.first { it.detailsUrl.endsWith("/movies/Irreversible") }.isWatched)
+        }
         assertFalse(result.items.first { it.detailsUrl.endsWith("/series/Love_Story/season_1/episode_7/") }.isWatched)
         assertTrue(watchedMarksRequests.contains("362"))
-        assertTrue(watchedMarksRequests.contains("1080"))
+        assertEquals(!com.kraat.lostfilmnewtv.SERIES_ONLY, watchedMarksRequests.contains("1080"))
     }
 
     @Test
@@ -682,10 +728,10 @@ class LostFilmRepositoryTest {
 
         assertEquals(tmdbPosterUrl, result.items.first { it.detailsUrl == targetDetailsUrl }.posterUrl)
         assertEquals(tmdbSeriesOverview, result.items.first { it.detailsUrl == targetDetailsUrl }.seriesOverviewRu)
-        assertEquals(tmdbMovieOverview, result.items.first { it.detailsUrl == targetMovieDetailsUrl }.movieOverviewRu)
+        assertFalse(result.items.any { it.detailsUrl == targetMovieDetailsUrl })
         assertEquals(tmdbPosterUrl, releaseDao.getSummary(targetDetailsUrl)?.posterUrl)
         assertEquals(tmdbSeriesOverview, releaseDao.getSummary(targetDetailsUrl)?.seriesOverviewRu)
-        assertEquals(tmdbMovieOverview, releaseDao.getSummary(targetMovieDetailsUrl)?.movieOverviewRu)
+        assertNull(releaseDao.getSummary(targetMovieDetailsUrl))
     }
 
     @Test
@@ -1107,6 +1153,55 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun bundledGuideOpensBeforeEitherNetworkResponse() = runTest {
+        val root = "https://www.lostfilm.today/series/The_Audacity/"
+        val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
+        cache.clear()
+        val repository = createRepository(
+            pageHandler = { error("unexpected feed") },
+            detailsHandler = { kotlinx.coroutines.awaitCancellation() },
+            catalogPageCache = cache,
+        )
+        val result = withTimeoutOrNull(500) { repository.observeSeriesGuide(root).first() }
+        val guide = (result as SeriesGuideResult.Success).guide
+        assertEquals("Дерзость", guide.seriesTitleRu)
+        assertTrue(guide.seasons.first().episodes.any { it.isAvailable && it.detailsUrl == "${root}season_1/episode_1/" })
+    }
+
+    @Test
+    fun guideCacheDropsPersonalDataAndClearingRejectsPendingWrites() {
+        val cache = CatalogPageCache(ApplicationProvider.getApplicationContext())
+        val key = "https://www.lostfilm.today/series/CacheFixture/"
+        val snapshot = GuideSnapshot.from(expectedTedGuide().copy(isFavorite = true))
+        val generation = cache.generation()
+        cache.writeGuide(key, snapshot, generation)
+        val restored = requireNotNull(cache.readGuide(key)).guide(key, key)
+        assertTrue(restored.seasons.flatMap { it.episodes }.all { !it.isWatched && it.detailsUrl.startsWith(key) })
+        assertEquals(null, restored.isFavorite)
+        cache.clear()
+        cache.writeGuide(key, snapshot, generation)
+        assertEquals(null, cache.readGuide(key))
+    }
+
+    @Test
+    fun guideShowsWarmSeasonsWithoutWaitingForRootOrReFetchingTheList() = runTest {
+        val root = "https://www.lostfilm.today/series/Ted/"
+        var reads = 0
+        val repository = createRepository(
+            pageHandler = { fixture("new-page-1.html") },
+            detailsHandler = { url ->
+                if (url == root) kotlinx.coroutines.awaitCancellation()
+                reads++
+                fixture("series-guide-ted-seasons.html")
+            },
+        )
+        repository.prefetchSeriesGuide(root)
+        val first = withTimeoutOrNull(1000) { repository.observeSeriesGuide(root).first() }
+        assertTrue(first is SeriesGuideResult.Success)
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun loadSeriesGuide_returnsError_whenSeasonsPageFails() = runTest {
         val repository = createRepository(
             pageHandler = { fixture("new-page-1.html") },
@@ -1148,7 +1243,7 @@ class LostFilmRepositoryTest {
         assertEquals(
             SearchResultsResult.Success(
                 query = "house dragon",
-                items = expectedSearchItems(),
+                items = expectedSearchItems().filter { it.kind == ReleaseKind.SERIES },
             ),
             result,
         )
@@ -3554,6 +3649,7 @@ private fun seriesRootPageWithStatusHtml(): String = """
 """.trimIndent()
 
 private fun expectedTedGuide(): SeriesGuide = SeriesGuide(
+    artworkId = "810",
     seriesUrl = "https://www.lostfilm.today/series/Ted/",
     seriesTitleRu = "Третий лишний",
     posterUrl = "https://www.lostfilm.today/Static/Images/810/Posters/image.jpg",

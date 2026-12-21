@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.data.repository
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.data.model.SeriesStatus
@@ -17,6 +18,7 @@ import com.kraat.lostfilmnewtv.data.model.TorrentLink
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.SeriesGuide
+import com.kraat.lostfilmnewtv.data.model.ScheduleDay
 import com.kraat.lostfilmnewtv.data.model.ScheduleItem
 import com.kraat.lostfilmnewtv.data.model.ScheduleMonth
 import com.kraat.lostfilmnewtv.data.network.LostFilmConcurrencyLimits.SEARCH_ENRICHMENT_CONCURRENCY
@@ -81,6 +83,30 @@ private class RegionalRestriction : IOException("Недоступно в рег�
 private fun ScheduleItem.seriesOrMovieRoot(): String =
     if (kind == ReleaseKind.SERIES) targetUrl.substringBefore("/season_").trimEnd('/') else targetUrl.trimEnd('/')
 
+private val scheduleDate = java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")
+    .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+
+// LostFilm's list and older cache files group several dates under a single week heading.
+internal fun ScheduleMonth.seriesCalendar(): ScheduleMonth {
+    val today = days.firstOrNull { it.isToday }?.date
+    val byDate = sortedMapOf<LocalDate, MutableList<ScheduleItem>>()
+    for (day in days) for (item in day.items) {
+        if (item.kind != ReleaseKind.SERIES) continue
+        val date = item.releaseDateLabel?.takeLast(10)?.let {
+            runCatching { LocalDate.parse(it, scheduleDate) }.getOrNull()
+        } ?: day.date
+        byDate.getOrPut(date) { mutableListOf() }.add(item)
+    }
+    return copy(days = byDate.map { (date, items) ->
+        ScheduleDay(date, date.format(scheduleDate), date == today, items.distinctBy { it.targetUrl to it.episodeLabel })
+    })
+}
+
+private fun ScheduleMonth.visibleSchedule() = if (SERIES_ONLY) seriesCalendar() else this
+
+private fun List<ReleaseSummary>.visibleReleases() =
+    if (SERIES_ONLY) filter { it.kind == ReleaseKind.SERIES } else this
+
 private fun ScheduleMonth.mapScheduleItems(transform: (ScheduleItem) -> ScheduleItem): ScheduleMonth =
     copy(days = days.map { day -> day.copy(items = day.items.map(transform)) })
 
@@ -102,6 +128,7 @@ private fun seriesRootUrlRegex() = Regex("""${Regex.escape(BASE_URL)}/series/([^
 private val searchWhitespaceRegex = Regex("""\s+""")
 
 private data class FetchedPage(
+    val number: Int,
     val items: List<ReleaseSummary>,
     val hasNextPage: Boolean,
 )
@@ -191,13 +218,13 @@ class LostFilmRepositoryImpl(
                 preferLostFilm = true,
             )
             val pageItems = if (pageNumber > 1) {
-                releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+                releaseDao.getSummariesUpToPage(fetchedPage.number).toSummaryModels().visibleReleases()
             } else {
                 enrichedItems
             }
 
             PageState.Content(
-                pageNumber = pageNumber,
+                pageNumber = fetchedPage.number,
                 items = pageItems,
                 hasNextPage = fetchedPage.hasNextPage,
                 isStale = false,
@@ -217,7 +244,7 @@ class LostFilmRepositoryImpl(
         ensureWatchedOwner()
         cleanupExpiredDataIfNeeded()
 
-        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+        var currentItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().visibleReleases()
             .withIndexedArtwork(preferLostFilm = true)
         val metadata = releaseDao.getPageMetadata(pageNumber)
         val cacheFresh = currentItems.isNotEmpty() && metadata != null &&
@@ -232,6 +259,7 @@ class LostFilmRepositoryImpl(
             ))
         }
 
+        var loadedPage = pageNumber
         val itemsToEnrich: List<ReleaseSummary>
         val hasNextPage: Boolean
         if (cacheFresh) {
@@ -250,15 +278,16 @@ class LostFilmRepositoryImpl(
                 }
                 return@flow
             }
+            loadedPage = fetchedPage.number
             hasNextPage = fetchedPage.hasNextPage
             currentItems = if (pageNumber == 1) fetchedPage.items else {
-                releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels()
+                releaseDao.getSummariesUpToPage(loadedPage).toSummaryModels().visibleReleases()
             }
             currentItems = currentItems.withIndexedArtwork(preferLostFilm = true)
             // Paging cancels the previous collector; keep any portraits it did not finish.
-            itemsToEnrich = currentItems.filter { it.pageNumber == pageNumber || it.needsCatalogPortrait() }
+            itemsToEnrich = currentItems.filter { it.pageNumber == loadedPage || it.needsCatalogPortrait() }
             emit(PageState.Content(
-                pageNumber = pageNumber,
+                pageNumber = loadedPage,
                 items = currentItems,
                 hasNextPage = hasNextPage,
                 isStale = false,
@@ -270,7 +299,7 @@ class LostFilmRepositoryImpl(
             .catch { error -> Log.w(TAG, "TMDB enrichment failed for page $pageNumber", error) }
         val initialItems = currentItems
         val watched = flow {
-            val updates = synchronizePendingFeedWatch(pageNumber, initialItems)
+            val updates = synchronizePendingFeedWatch(loadedPage, initialItems)
             if (updates.isNotEmpty()) emit(FeedUpdate.Watched(updates))
         }.catch { error -> Log.w(TAG, "Watched marks refresh failed for page $pageNumber", error) }
         merge(artwork, watched).collect { update ->
@@ -288,7 +317,7 @@ class LostFilmRepositoryImpl(
                     update.byUrl[item.detailsUrl]?.let { item.copy(isWatched = it) } ?: item
                 }
             }
-            emit(PageState.Content(pageNumber, currentItems, hasNextPage, isStale = false))
+            emit(PageState.Content(loadedPage, currentItems, hasNextPage, isStale = false))
         }
     }
 
@@ -576,6 +605,10 @@ class LostFilmRepositoryImpl(
         resolveCardPlayback(preview.details)
     }
 
+    override suspend fun prefetchEpisodePlayback(details: ReleaseDetails) {
+        if (hasAuthenticatedSession()) resolveCardPlayback(details)
+    }
+
     private fun ReleaseDetails.needsMoviePoster(): Boolean =
         kind == ReleaseKind.MOVIE && (posterUrl.isBlank() || isLostFilmCatalogPreview(posterUrl))
 
@@ -661,88 +694,119 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult = observeSeriesGuide(detailsUrl).last()
+    override suspend fun loadSeriesGuide(detailsUrl: String): SeriesGuideResult = guideUpdates(detailsUrl, showPreview = false).last()
 
-    override fun observeSeriesGuide(detailsUrl: String): Flow<SeriesGuideResult> = flow {
-        val result = loadSeriesGuideContent(detailsUrl)
-        emit(result)
-        if (result !is SeriesGuideResult.Success) return@flow
-        val guide = result.guide
-        if (lostFilmArtworkUrl(guide.posterUrl) != null ||
-            (!guide.posterUrl.isNullOrBlank() && guide.tmdbRating != null)
-        ) return@flow
-        val artwork = resolveCardArtwork(resolveUrl(detailsUrl), guide.seriesTitleRu, ReleaseKind.SERIES) ?: return@flow
-        val enriched = guide.copy(
-            posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: guide.posterUrl,
-            tmdbRating = artwork.rating ?: guide.tmdbRating,
-        )
-        if (enriched != guide) emit(SeriesGuideResult.Success(enriched))
-    }
+    private val seasonsRequests = CardRequestLocks()
+    private val warmSeasons = LruCache<SessionPageKey, Pair<Long, SeriesGuide>>(3)
 
-    private suspend fun loadSeriesGuideContent(detailsUrl: String): SeriesGuideResult {
-        val normalizedDetailsUrl = resolveUrl(detailsUrl)
-        val seriesRootUrl = seriesRootUrl(normalizedDetailsUrl)
-            ?: return SeriesGuideResult.Error("Гид по сериям недоступен")
-        val seasonsUrl = "${seriesRootUrl.trimEnd('/')}/seasons"
-
-        return try {
-            coroutineScope {
-                val rootRequest = async { httpClient.fetchDetails(seriesRootUrl) }
-                val seasonsRequest = async { httpClient.fetchDetails(seasonsUrl) }
-                val seasonsHtml = seasonsRequest.await()
-                val seriesRootHtml = rootRequest.await()
-                val watchedEpisodeIdsFromSeriesRoot = seasonEpisodesParser.parseWatchedEpisodeIdsFromPage(seriesRootHtml)
-                val watchedEpisodeIdsFromMarks = if (hasAuthenticatedSession()) {
-                    seasonEpisodesParser.parseSerialId(seasonsHtml)
-                        ?.let { serialId ->
-                            try {
-                                seasonEpisodesParser.parseWatchedEpisodeIds(
-                                    httpClient.fetchSeasonWatchedEpisodeMarks(
-                                        refererUrl = seasonsUrl,
-                                        serialId = serialId,
-                                    ),
-                                )
-                            } catch (e: IOException) {
-                                Log.w(TAG, "Failed to fetch watched marks for series guide", e)
-                                emptySet()
-                            }
-                        }
-                        .orEmpty()
-                } else {
-                    emptySet()
-                }
-                val guideDocument = Jsoup.parse(seasonsHtml, BASE_URL)
-                val seriesTitleRu = guideDocument.selectFirst(".title-block .title-ru, h1.title-ru, h1")
-                    .textOrEmpty()
-                    .ifBlank { fallbackSeriesTitle(seriesRootUrl) }
-
-                val tmdbUrls = catalogPosterIndex?.entry(seriesRootUrl, null)?.artwork()
-                val seriesPoster = Jsoup.parse(seriesRootHtml, BASE_URL)
-                    .lostFilmImageUrl(".main_poster img, .title-block img.thumb")
-
-                SeriesGuideResult.Success(
-                    guide = SeriesGuide(
-                        seriesTitleRu = seriesTitleRu,
-                        seriesUrl = seriesRootUrl,
-                        isFavorite = detailsParser.parseFavoriteMetadata(seriesRootHtml)?.isFavorite,
-                        trailerUrl = Jsoup.parse(seriesRootHtml).seriesTrailerUrl()
-                            ?: catalogTrailerIndex?.youtubeUrl(seriesRootUrl),
-                        tmdbRating = tmdbUrls?.rating,
-                        posterUrl = seriesPoster ?: tmdbUrls?.posterUrl.orEmpty(),
-                        selectedEpisodeDetailsUrl = normalizedDetailsUrl,
-                        seasons = seasonEpisodesParser.parseGuide(
-                            html = seasonsHtml,
-                            watchedEpisodeIds = watchedEpisodeIdsFromSeriesRoot + watchedEpisodeIdsFromMarks,
-                        ),
-                    ),
-                )
-            }
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            SeriesGuideResult.Error(exception.message ?: "Не удалось загрузить гид по сериям")
+    // Share the parsed list between poster focus and OK, never the HTML or a DOM.
+    private suspend fun seasonsPage(key: SessionPageKey): SeriesGuide =
+        seasonsRequests.withLock(key.url) {
+            val warm = warmSeasons.get(key)
+            if (warm != null && clock() - warm.first in 0..30_000L) return@withLock warm.second
+            val root = key.url.removeSuffix("seasons")
+            val html = anonymousHttpClient.fetchDetails(key.url)
+            val doc = Jsoup.parse(html, BASE_URL)
+            val guide = SeriesGuide(
+                seriesTitleRu = doc.selectFirst(".title-block .title-ru, h1.title-ru, h1")
+                    .textOrEmpty().ifBlank { fallbackSeriesTitle(root) },
+                seriesUrl = root,
+                posterUrl = doc.lostFilmImageUrl(".main_poster img, .title-block img.thumb"),
+                selectedEpisodeDetailsUrl = null,
+                artworkId = seasonEpisodesParser.parseSerialId(html),
+                seasons = seasonEpisodesParser.parseGuide(doc),
+            )
+            if (guide.seasons.isNotEmpty()) warmSeasons.put(key, clock() to guide)
+            guide
         }
+
+    private val recentGuides = LruCache<SessionPageKey, SeriesGuide>(8)
+
+    override suspend fun prefetchSeriesGuide(detailsUrl: String) {
+        val root = seriesRootUrl(resolveUrl(detailsUrl)) ?: return
+        val owner = feedSessionKey()
+        if (recentGuides.get(SessionPageKey(root, owner)) != null || catalogPageCache?.hasGuide(root) == true) return
+        seasonsPage(SessionPageKey("${root}seasons", owner))
     }
+
+    override fun observeSeriesGuide(detailsUrl: String): Flow<SeriesGuideResult> =
+        guideUpdates(detailsUrl, showPreview = true)
+
+    private fun guideUpdates(detailsUrl: String, showPreview: Boolean) = channelFlow<SeriesGuideResult> {
+        val url = resolveUrl(detailsUrl)
+        val root = seriesRootUrl(url) ?: throw IOException("Гид по сериям недоступен")
+        val key = SessionPageKey(root, feedSessionKey())
+        val generation = catalogPageCache?.generation()
+        val cached = recentGuides.get(key)?.copy(selectedEpisodeDetailsUrl = url)
+        val preview = cached ?: if (showPreview) catalogPageCache?.readGuide(root)?.guide(root, url) else null
+        val selected = if (SERIES_ONLY && showPreview && "/episode_" in url) {
+            releaseDao.getSummary(url)?.toModel()
+        } else null
+        val displayed = preview.forRelease(root, selected)
+        if (displayed != null) send(SeriesGuideResult.Success(displayed))
+        val seasonsUrl = "${root.trimEnd('/')}/seasons"
+        val rootRequest = async {
+            try {
+                httpClient.fetchDetails(root)
+            } catch (_: IOException) {
+                ""
+            }
+        }
+        val page = try {
+            async { runCatching { seasonsPage(SessionPageKey(seasonsUrl, key.sessionKey)) } }.await().getOrThrow()
+        } catch (e: IOException) {
+            rootRequest.cancel()
+            if (displayed != null) return@channelFlow
+            throw e
+        }
+        val initial = page.copy(selectedEpisodeDetailsUrl = url)
+        val serialId = initial.artworkId
+        val seasons = initial.seasons
+        if (displayed != null && seasons.isEmpty()) return@channelFlow
+        if (cached == null && seasons.isNotEmpty()) {
+            val available = initial.forRelease(root, selected) ?: initial
+            if (available != displayed) send(SeriesGuideResult.Success(available))
+        }
+        if (generation != null && seasons.isNotEmpty() && initial.seasons != preview?.seasons) {
+            catalogPageCache?.writeGuide(root, GuideSnapshot.from(initial), generation)
+        }
+        val marks = if (serialId != null && hasAuthenticatedSession()) {
+            try {
+                seasonEpisodesParser.parseWatchedEpisodeIds(
+                    httpClient.fetchSeasonWatchedEpisodeMarks(refererUrl = seasonsUrl, serialId = serialId),
+                )
+            } catch (_: IOException) {
+                emptySet()
+            }
+        } else emptySet()
+        val rootHtml = rootRequest.await()
+        if (feedSessionKey() != key.sessionKey) return@channelFlow
+        val rootDoc = Jsoup.parse(rootHtml, BASE_URL)
+        val watched = marks.orEmpty() + seasonEpisodesParser.parseWatchedEpisodeIdsFromPage(rootDoc)
+        val poster = rootDoc.lostFilmImageUrl(".main_poster img, .title-block img.thumb") ?: initial.posterUrl
+        val indexed = catalogPosterIndex?.entry(root, null)?.artwork()
+        val guide = initial.copy(
+            isFavorite = detailsParser.parseFavoriteMetadata(rootDoc)?.isFavorite,
+            trailerUrl = rootDoc.seriesTrailerUrl() ?: catalogTrailerIndex?.youtubeUrl(root),
+            tmdbRating = indexed?.rating,
+            posterUrl = poster ?: indexed?.posterUrl.orEmpty(),
+            seasons = seasons.map { season ->
+                season.copy(episodes = season.episodes.map { episode ->
+                    if (episode.episodeId in watched) episode.copy(isWatched = true) else episode
+                })
+            },
+        )
+        if (seasons.isNotEmpty()) recentGuides.put(key, guide)
+        send(SeriesGuideResult.Success(guide.forRelease(root, selected) ?: guide))
+        if (lostFilmArtworkUrl(guide.posterUrl) == null && (guide.posterUrl.isNullOrBlank() || guide.tmdbRating == null)) {
+            val artwork = resolveCardArtwork(url, guide.seriesTitleRu, ReleaseKind.SERIES) ?: return@channelFlow
+            val enriched = guide.copy(
+                posterUrl = artwork.posterUrl.takeIf(String::isNotBlank) ?: guide.posterUrl,
+                tmdbRating = artwork.rating ?: guide.tmdbRating,
+            )
+            if (enriched != guide) send(SeriesGuideResult.Success(enriched.forRelease(root, selected) ?: enriched))
+        }
+    }.catch { error -> emit(SeriesGuideResult.Error(error.message ?: "Не удалось загрузить гид по сериям")) }
 
     override fun observeSeriesOverview(detailsUrl: String): Flow<SeriesOverviewResult> = flow {
         val result = loadSeriesOverviewContent(detailsUrl)
@@ -831,7 +895,8 @@ class LostFilmRepositoryImpl(
                 .replace("+", "%20")
             val html = anonymousHttpClient.fetchDetails("$BASE_URL/search/?q=$encodedQuery")
             val parsedItems = withContext(Dispatchers.Default) {
-                searchParser.parse(html)
+                val items = searchParser.parse(html)
+                if (SERIES_ONLY) items.filter { it.kind == ReleaseKind.SERIES } else items
             }
 
             SearchResultsResult.Success(
@@ -856,7 +921,7 @@ class LostFilmRepositoryImpl(
         val server = BASE_URL
         val today = LocalDate.now()
         val fetchedAt = clock()
-        val cached = scheduleCache?.read(server, today)
+        val cached = scheduleCache?.read(server, today)?.let { it.copy(schedule = it.schedule.visibleSchedule()) }
         if (cached != null) send(ScheduleResult.Success(cached.schedule))
 
         val isFresh = cached != null && fetchedAt - cached.fetchedAt in 0 until SCHEDULE_CACHE_FRESH_MS
@@ -913,7 +978,7 @@ class LostFilmRepositoryImpl(
         return try {
             val html = anonymousHttpClient.fetchSchedulePage()
             val schedule = withContext(Dispatchers.Default) {
-                scheduleParser.parse(html)
+                scheduleParser.parse(html).visibleSchedule()
             }
             ScheduleResult.Success(schedule)
         } catch (exception: CancellationException) {
@@ -1034,7 +1099,16 @@ class LostFilmRepositoryImpl(
     private suspend fun fetchAndPersistPage(
         pageNumber: Int,
         deferWatched: Boolean = false,
-    ): FetchedPage = coroutineScope {
+    ): FetchedPage {
+        var result = fetchReleasePage(pageNumber, deferWatched)
+        // A page consisting entirely of movies must not leave the rail without a paging trigger.
+        while (SERIES_ONLY && result.items.isEmpty() && result.hasNextPage && result.number - pageNumber < 4) {
+            result = fetchReleasePage(result.number + 1, deferWatched)
+        }
+        return result
+    }
+
+    private suspend fun fetchReleasePage(pageNumber: Int, deferWatched: Boolean): FetchedPage = coroutineScope {
         val fetchedAt = clock()
         val server = BASE_URL
         val htmlRequest = async(start = CoroutineStart.UNDISPATCHED) {
@@ -1049,22 +1123,27 @@ class LostFilmRepositoryImpl(
         if (page.items.isEmpty() && (pageNumber == 1 || !page.hasReleaseList)) {
             throw IOException("Не удалось прочитать список новых релизов")
         }
-        val itemsToPersist = if (deferWatched) preserveWatchedState(pageNumber, page.items)
-            else mergeWatchedState(pageNumber, page.items, page.watchMarkers)
+        val releases = page.items.visibleReleases()
+        val markers = if (SERIES_ONLY && page.watchMarkers.isNotEmpty()) {
+            val seriesUrls = releases.mapTo(hashSetOf()) { it.detailsUrl }
+            page.watchMarkers.filter { it.detailsUrl in seriesUrls }
+        } else page.watchMarkers
+        val itemsToPersist = if (deferWatched) preserveWatchedState(pageNumber, releases)
+            else mergeWatchedState(pageNumber, releases, markers)
         val saved = releaseDao.replacePage(
             pageNumber = pageNumber,
             summaries = itemsToPersist.toSummaryEntities(),
             metadata = PageCacheMetadataEntity(
                 pageNumber = pageNumber,
                 fetchedAt = fetchedAt,
-                itemCount = page.items.size,
+                itemCount = releases.size,
                 hasNextPage = page.hasNextPage,
             ),
         )
-        if (deferWatched && page.watchMarkers.isNotEmpty()) {
-            pendingFeedWatch.put(pageNumber, FeedWatchBatch(server, pageNumber, fetchedAt, page.watchMarkers, sessionKey))
+        if (deferWatched && markers.isNotEmpty()) {
+            pendingFeedWatch.put(pageNumber, FeedWatchBatch(server, pageNumber, fetchedAt, markers, sessionKey))
         }
-        FetchedPage(items = saved.toSummaryModels(), hasNextPage = page.hasNextPage)
+        FetchedPage(number = pageNumber, items = saved.toSummaryModels(), hasNextPage = page.hasNextPage)
     }
 
     private suspend fun synchronizePendingFeedWatch(
@@ -1108,7 +1187,7 @@ class LostFilmRepositoryImpl(
         val cachedMetadata = releaseDao.getPageMetadata(pageNumber)
 
         if (cachedMetadata != null && now - cachedMetadata.fetchedAt < RETENTION_WINDOW_MS) {
-            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().withIndexedArtwork(preferLostFilm = true)
+            val cachedItems = releaseDao.getSummariesUpToPage(pageNumber).toSummaryModels().visibleReleases().withIndexedArtwork(preferLostFilm = true)
             return PageState.Content(
                 pageNumber = pageNumber,
                 items = cachedItems.enrichUnlessSkipped(enrich),
@@ -1123,7 +1202,7 @@ class LostFilmRepositoryImpl(
         }
 
         if (pageNumber > 1) {
-            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().withIndexedArtwork(preferLostFilm = true)
+            val previousItems = releaseDao.getSummariesUpToPage(pageNumber - 1).toSummaryModels().visibleReleases().withIndexedArtwork(preferLostFilm = true)
             if (previousItems.isNotEmpty()) {
                 return PageState.Content(
                     pageNumber = pageNumber - 1,

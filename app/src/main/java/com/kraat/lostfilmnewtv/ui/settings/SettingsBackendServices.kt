@@ -25,6 +25,8 @@ data class TorrServeEndpointCheck(
     val isEndpointReachable: Boolean,
     val requiresAuthentication: Boolean = false,
     val credentialsRejected: Boolean = false,
+    val elapsedMs: Long? = null,
+    val unexpectedResponse: Boolean = false,
 )
 
 interface TorrServeEndpointChecker {
@@ -45,18 +47,24 @@ class OkHttpTorrServeEndpointChecker(
         } else {
             emptyMap()
         }
-        val responseCode = normalized?.let { checkAccess(it, headers) }
+        val start = System.nanoTime()
+        val response = normalized?.let { checkAccess(it, headers) }
+        val responseCode = response?.code
         val authenticationFailed = responseCode == 401 || responseCode == 403
         TorrServeEndpointCheck(
             normalizedBaseUrl = normalized,
             isAppInstalled = appInstalled,
-            isEndpointReachable = responseCode != null && responseCode in 200..299,
+            isEndpointReachable = response?.valid == true,
+            unexpectedResponse = responseCode != null && responseCode in 200..299 && !response.valid,
+            elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
             requiresAuthentication = authenticationFailed && headers.isEmpty(),
             credentialsRejected = authenticationFailed && headers.isNotEmpty(),
         )
     }
 
-    private fun checkAccess(baseUrl: String, headers: Map<String, String>): Int? {
+    private data class Probe(val code: Int, val valid: Boolean)
+
+    private fun checkAccess(baseUrl: String, headers: Map<String, String>): Probe? {
         val client = okHttpClient.newBuilder()
             .connectTimeout(2, TimeUnit.SECONDS)
             .readTimeout(2, TimeUnit.SECONDS)
@@ -69,7 +77,11 @@ class OkHttpTorrServeEndpointChecker(
             .post("""{"action":"list"}""".toRequestBody("application/json".toMediaType()))
             .build()
         return try {
-            client.newCall(request).execute().use { it.code }
+            client.newCall(request).execute().use { response ->
+                // Read only the prefix. Never keep the user's torrent list or accept an HTML login page.
+                val prefix = if (response.isSuccessful) response.peekBody(128).string().trimStart() else ""
+                Probe(response.code, prefix.startsWith("[") || prefix.trimEnd() == "null")
+            }
         } catch (error: IOException) {
             null
         } catch (error: IllegalArgumentException) {

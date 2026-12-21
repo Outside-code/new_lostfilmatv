@@ -6,6 +6,10 @@ import com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.kraat.lostfilmnewtv.data.repository.SeriesGuideResult
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
 
 class ContinueWatchingTest {
     @Test
@@ -68,6 +72,30 @@ class ContinueWatchingTest {
         assertEquals("S02E04", entry.episodeAndPositionLabel())
         assertEquals("S02E04", entry.copy(positionMs = 0).episodeAndPositionLabel())
         assertNull(history("https://example.org/movies/a-film").episodeAndPositionLabel())
+    }
+
+    @Test fun autoPlayUsesTheNextEpisodeEvenOnRewatchWithoutWaitingForEnrichment() = runTest {
+        val next = episode(1, 2).copy(isWatched = true)
+        val updates = flow {
+            emit(SeriesGuideResult.Success(guide(SeriesGuideSeason(1, listOf(episode(1, 999), next)))))
+            error("Must not wait for artwork")
+        }
+        assertEquals(next, updates.nextInSequence(episode(1, 1).detailsUrl))
+    }
+
+    @Test fun waitsForFreshGuideBeforeChangingSeasonsAndNeverSkipsAGap() = runTest {
+        val current = episode(1, 3)
+        val next = episode(1, 4)
+        val premiere = episode(2, 1)
+        val cached = SeriesGuideResult.Success(guide(SeriesGuideSeason(1, listOf(current, episode(1, 999))),
+            SeriesGuideSeason(2, listOf(premiere))))
+        fun updated(row: SeriesGuideEpisode) = SeriesGuideResult.Success(guide(SeriesGuideSeason(1, listOf(current, row)),
+            SeriesGuideSeason(2, listOf(premiere))))
+        assertEquals(premiere, flowOf(cached).nextInSequence(current.detailsUrl))
+        assertEquals(next, flowOf(cached, updated(next)).nextInSequence(current.detailsUrl))
+        assertNull(flowOf(cached, updated(next.copy(isAvailable = false))).nextInSequence(current.detailsUrl))
+        assertNull(flowOf(updated(episode(1, 5))).nextInSequence(current.detailsUrl))
+        assertNull(flowOf(cached).nextInSequence(premiere.detailsUrl))
     }
 
     private fun episode(season: Int, number: Int) = SeriesGuideEpisode(

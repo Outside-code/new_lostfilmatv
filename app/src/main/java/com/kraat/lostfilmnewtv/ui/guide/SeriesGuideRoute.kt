@@ -1,20 +1,23 @@
 package com.kraat.lostfilmnewtv.ui.guide
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.episodeAndPositionLabel
 import com.kraat.lostfilmnewtv.playback.history.latestUnfinishedSeriesEpisode
-import com.kraat.lostfilmnewtv.playback.season.SeasonPlayerActivity
 import com.kraat.lostfilmnewtv.playback.season.openSeriesTrailer
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun SeriesGuideRoute(
-    onOpenDetails: (String) -> Unit,
+    onPlayEpisode: (String) -> Unit,
+    onHome: () -> Unit = {},
+    launchMessage: String? = null,
+    clearMessage: () -> Unit = {},
     viewModel: SeriesGuideViewModel? = null,
     onOpenAuth: () -> Unit = {},
     onFavoriteChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -30,12 +33,6 @@ fun SeriesGuideRoute(
 
     LaunchedEffect(Unit) { routeViewModel.onStart(initialPreview) }
     val context = LocalContext.current
-    LaunchedEffect(state.value.seasonPlaylist) {
-        state.value.seasonPlaylist?.let { playlist ->
-            context.startActivity(SeasonPlayerActivity.createIntent(context, playlist))
-            routeViewModel.consumePlaylist()
-        }
-    }
     LaunchedEffect(state.value.requiresLogin) {
         if (state.value.requiresLogin) { routeViewModel.consumeLoginRequest(); onOpenAuth() }
     }
@@ -45,13 +42,21 @@ fun SeriesGuideRoute(
         }
     }
 
+    val current = state.value
+    val display = if (current.isLoading && current.title.isBlank() && initialPreview != null) {
+        current.copy(title = initialPreview.titleRu, backdropUrl = initialPreview.backdropUrl,
+            posterUrl = initialPreview.posterUrl, overview = initialPreview.episodeOverviewRu)
+    } else current
+    val seasons = remember(display.seasons, playbackHistory) {
+        display.seasons.withPlaybackMarks(playbackHistory)
+    }
     SeriesGuideScreen(
-        state = state.value,
+        state = display.copy(seasons = seasons, actionMessage = launchMessage ?: current.actionMessage),
         onRetry = routeViewModel::onRetry,
         onSeasonSelected = routeViewModel::onSeasonSelected,
-        onEpisodeClick = onOpenDetails,
-        onEpisodeFocused = { url -> routeViewModel.onEpisodeFocused(url.takeIf { isAuthenticated }) },
-        onPlaySeason = routeViewModel::onPlaySeasonClick,
+        onEpisodeClick = onPlayEpisode,
+        onHome = onHome,
+        onEpisodeFocused = { url -> clearMessage(); routeViewModel.onEpisodeFocused(url, isAuthenticated) },
         onFavoriteClick = routeViewModel::onFavoriteClick,
         resumeEpisodeLabel = resumeEpisode?.episodeAndPositionLabel(),
         isResumingEpisode = isResumingEpisode,

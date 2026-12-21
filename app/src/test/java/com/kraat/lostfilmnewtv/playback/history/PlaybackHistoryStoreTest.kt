@@ -14,6 +14,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class PlaybackHistoryStoreTest {
     @Test
+    fun minuteMarkSurvivesReopeningWithoutCompletingOrLeakingIntoAnotherAccount() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PlaybackHistoryStore(context)
+        val url = "https://www.lostfilm.today/series/Westworld/season_1/episode_2/"
+        val entry = PlaybackHistoryEntry(url, "Мир Дикого Запада", startedAt = 1L)
+        store.recordLaunch(entry)
+        store.markWatched(url, "viewer")
+        store.savePosition(url, 72_000)
+        store.recordLaunch(entry.copy(startedAt = 2L))
+        val entries = PlaybackHistoryStore(context).entries.value
+        assertEquals("viewer", entries.forViewer("viewer").single().watchedBy)
+        assertEquals(72_000L, entries.latestUnfinishedSeriesEpisode()?.positionMs)
+        assertNull(entries.forViewer("someoneElse").single().watchedBy)
+        assertNull(entries.forViewer(null).single().watchedBy)
+    }
+
+    @Test
     fun keepsLatestLaunchFirstAndRetainsCompletionAcrossMirrorsAndRestarts() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = PlaybackHistoryStore(context)

@@ -11,6 +11,7 @@ import com.kraat.lostfilmnewtv.updates.AppUpdateRepository
 import com.kraat.lostfilmnewtv.updates.ReleaseApkLauncher
 
 object UnitTestAppOverrides {
+    val torrentRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     var playbackPreferencesStore: PlaybackPreferencesStore? = null
     var torrServeActionHandler: TorrServeActionHandler? = null
     var torrServeLinkBuilder: TorrServeLinkBuilder? = null
@@ -22,6 +23,7 @@ object UnitTestAppOverrides {
     var releaseApkLauncher: ReleaseApkLauncher? = null
 
     fun reset() {
+        torrentRequests.clear()
         playbackPreferencesStore = null
         torrServeActionHandler = null
         torrServeLinkBuilder = null

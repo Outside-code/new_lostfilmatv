@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.search
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +44,7 @@ fun SearchRoute(
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Название сериала или фильма")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, if (SERIES_ONLY) "Название сериала" else "Название сериала или фильма")
             try {
                 voiceLauncher.launch(intent)
             } catch (_: android.content.ActivityNotFoundException) {

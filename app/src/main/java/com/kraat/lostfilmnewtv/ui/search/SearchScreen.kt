@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.search
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -125,7 +126,7 @@ fun SearchScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Ищите сериалы и фильмы напрямую на LostFilm",
+                    text = if (SERIES_ONLY) "Ищите сериалы на LostFilm" else "Ищите сериалы и фильмы напрямую на LostFilm",
                     color = DetailsTextSecondary,
                     fontSize = 14.sp,
                 )
@@ -231,7 +232,7 @@ fun SearchScreen(
 
                 state.items.isEmpty() -> {
                     val emptyMessage = when {
-                        state.query.isBlank() -> "Введите название сериала или фильма"
+                        state.query.isBlank() -> if (SERIES_ONLY) "Введите название сериала" else "Введите название сериала или фильма"
                         state.query.trim().length < 2 -> "Введите минимум 2 символа"
                         state.submittedQuery != null -> "По запросу ничего не найдено"
                         else -> "Начните поиск"

@@ -5,6 +5,8 @@ import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import com.kraat.lostfilmnewtv.data.network.portraitRequest
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -83,15 +85,23 @@ fun PosterCard(
     val shape = RoundedCornerShape(palette.posterRadius)
     val overlayColor = if (isFocused) FocusBackground.copy(alpha = 0.82f) else HomePanelSurface.copy(alpha = 0.62f)
     val requestForPoster = rememberPosterRequestFactory()
-    val source = item.posterSource(preferLostFilm)
+    val source = remember(item.detailsUrl, item.kind, item.posterUrl, preferLostFilm) {
+        item.posterSource(preferLostFilm)
+    }
     val posterRequest = remember(source, requestForPoster) {
         source?.let(requestForPoster)
     }
     val context = LocalContext.current
-    val previewRequest = remember(context, source) { source?.lostFilmPreviewRequest(context) }
+    val previewRequest = remember(context, source) {
+        if (SERIES_ONLY) null else source?.lostFilmPreviewRequest(context)
+    }
     val carouselMotion = if (carouselSelected != null) {
         // Scale around the center without changing the slots used by D-pad focus search.
-        val emphasis by animateFloatAsState(if (carouselSelected) 1f else 0f, label = "Carousel card focus")
+        val emphasis by animateFloatAsState(
+            if (carouselSelected) 1f else 0f,
+            animationSpec = if (SERIES_ONLY) tween(115) else androidx.compose.animation.core.spring(),
+            label = "Carousel card focus",
+        )
         Modifier.zIndex(if (carouselSelected) 1f else 0f)
             .graphicsLayer {
                 scaleX = 0.82f + 0.18f * emphasis
@@ -272,7 +282,8 @@ internal fun rememberPosterRequestFactory(): (PosterSource) -> ImageRequest {
     val targetWidthPx = with(density) { (POSTER_CARD_WIDTH.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
     val targetHeightPx = with(density) { (POSTER_CARD_HEIGHT.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
     val windowWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-    val outputWidthPx = LocalView.current.display?.mode?.physicalWidth ?: 0
+    val view = LocalView.current
+    val outputWidthPx = remember(view, windowWidthPx) { view.display?.mode?.physicalWidth ?: 0 }
     val displayWidthPx = maxOf(windowWidthPx, outputWidthPx)
 
     return remember(context, targetWidthPx, targetHeightPx, displayWidthPx) {

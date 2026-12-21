@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.ui.details
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.playback.season.EpisodePlaybackFailure
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -128,6 +130,10 @@ fun DetailsRoute(
                 ) {
                     return@launch
                 }
+                if (SERIES_ONLY) {
+                    torrServeMessage = TorrServeMessage(rowId, "Не удалось открыть выбранную серию. Проверьте TorrServe.")
+                    return@launch
+                }
                 val message = when (openTorrServe(context, url, currentDetails?.titleRu.orEmpty(), currentDetails?.posterUrl.orEmpty())) {
                     TorrServeOpenResult.Success -> {
                         if (currentDetails != null) {
@@ -153,6 +159,8 @@ fun DetailsRoute(
                     TorrServeOpenResult.LaunchError -> TorrServeMessage(rowId, "Не удалось открыть TorrServe")
                 }
                 if (requestToken == token) torrServeMessage = message
+            } catch (failure: EpisodePlaybackFailure) {
+                if (requestToken == token) torrServeMessage = TorrServeMessage(rowId, failure.displayText)
             } finally {
                 if (requestToken == token) {
                     isTorrServeBusy = false

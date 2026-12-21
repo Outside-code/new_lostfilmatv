@@ -23,10 +23,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil3.imageLoader
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import coil3.request.CachePolicy
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.ui.components.POSTER_CARD_HEIGHT
@@ -72,6 +75,17 @@ private const val POSTERS_AHEAD = 10
 private const val POSTERS_BEHIND = 8
 private const val POSTER_PREFETCH_CONCURRENCY = 3
 private val HOME_RAIL_CARD_SPACING = 9.dp
+private class RailStep {
+    var pendingIndex: Int? = null
+    var job: Job? = null
+
+    fun reset() {
+        job?.cancel()
+        job = null
+        pendingIndex = null
+    }
+}
+
 private val HOME_RAIL_HORIZONTAL_PADDING = 6.dp
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,10 +123,12 @@ fun HomeRail(
     onPosterFocusRestored: (Boolean) -> Unit = {},
 ) {
     val itemKeys = remember(items) { items.map { it.detailsUrl } }
+    val indices = remember(itemKeys) { itemKeys.withIndex().associate { it.value to it.index } }
     val targetKey = returningPosterKey
-        ?: focusedItemKey?.takeIf { it in itemKeys }
+        ?: focusedItemKey?.takeIf { it in indices }
         ?: itemKeys.firstOrNull()
-    val targetIndex = targetKey?.let(itemKeys::indexOf) ?: -1
+    val restingSelection by rememberUpdatedState(targetKey)
+    val targetIndex = targetKey?.let(indices::get) ?: -1
     val targetRequester = targetKey?.let { detailsUrl ->
         cardFocusRequesters[homeItemKey(railId, detailsUrl)]
     }
@@ -163,9 +179,18 @@ fun HomeRail(
         snapshotFlow {
             if (focusedCardKey == null) return@snapshotFlow null
             val current = currentItems
-            val visible = listState.layoutInfo.visibleItemsInfo.filter { it.index in current.indices }
+            val visible = listState.layoutInfo.visibleItemsInfo
             val first = visible.firstOrNull()?.index ?: return@snapshotFlow null
-            val last = visible.last().index
+            val last = minOf(visible.last().index, current.lastIndex)
+            // Layout offsets change every animation frame. Only rebuild requests at card boundaries.
+            if (first > last) null else Triple(current, first, last)
+        }.collect { window ->
+            if (window == null) {
+                inWindow.values.forEach { it.cancel() }
+                inWindow.clear()
+                return@collect
+            }
+            val (current, first, last) = window
             val behindLimit = if (catalogPosterBudget != null) CATALOG_POSTERS_BEHIND else POSTERS_BEHIND
             val behind = current.subList((first - behindLimit).coerceAtLeast(0), first).asReversed()
             val aheadLimit = catalogPosterBudget?.minus(behind.size) ?: POSTERS_AHEAD
@@ -178,14 +203,6 @@ fun HomeRail(
                 }
             }.distinct()
             val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource(preferLostFilm) }
-            pending to keep
-        }.collect { window ->
-            if (window == null) {
-                inWindow.values.forEach { it.cancel() }
-                inWindow.clear()
-                return@collect
-            }
-            val (pending, keep) = window
             inWindow.entries.removeAll { (poster, job) ->
                 if (poster in keep) false else {
                     job.cancel()
@@ -196,15 +213,40 @@ fun HomeRail(
                 inWindow.getOrPut(poster) {
                     launch {
                         permits.withPermit {
-                            val request = requestForPoster(poster).newBuilder()
-                                .memoryCachePolicy(CachePolicy.READ_ONLY)
-                                .build()
-                            imageLoader.execute(request)
+                            val request = requestForPoster(poster)
+                            // Reuse the decoded card in the existing bounded Coil cache.
+                            imageLoader.execute(if (SERIES_ONLY) request else
+                                request.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY).build())
                         }
                     }
                 }
             }
         }
+    }
+
+    val step = remember(railId) { RailStep() }
+    val railScope = rememberCoroutineScope()
+    fun stepLeft(index: Int): Boolean {
+        // Geometric focus search can jump diagonally to the menu during a fling.
+        // Resolve the previous card by index, even if LazyRow has already disposed it.
+        val previous = (step.pendingIndex ?: index) - 1
+        if (previous < 0) return step.pendingIndex != null
+        val url = itemKeys.getOrNull(previous) ?: return false
+        val requester = cardFocusRequesters[homeItemKey(railId, url)] ?: return false
+        step.reset()
+        if (listState.layoutInfo.visibleItemsInfo.any { it.key == url } &&
+            runCatching { requester.requestFocus() }.getOrDefault(false)
+        ) return true
+        step.pendingIndex = previous
+        step.job = railScope.launch {
+            try {
+                listState.scrollToItem((previous - 2).coerceAtLeast(0))
+                requestFocusWhenReady(requester)
+            } finally {
+                if (step.pendingIndex == previous) step.pendingIndex = null
+            }
+        }
+        return true
     }
 
     fun handleVerticalNavigation(key: Key, isRepeat: Boolean): Boolean {
@@ -296,17 +338,22 @@ fun HomeRail(
                 ),
             ) {
                 itemsIndexed(items = items, key = { _, item -> item.detailsUrl }) { index, item ->
-                    val itemKey = homeItemKey(railId, item.detailsUrl)
+                    val itemKey = remember(railId, item.detailsUrl) { homeItemKey(railId, item.detailsUrl) }
+                    val focused by remember(itemKey) { derivedStateOf { focusedCardKey == item.detailsUrl } }
+                    val selected by remember(itemKey) {
+                        derivedStateOf { (focusedCardKey ?: restingSelection) == item.detailsUrl }
+                    }
+                    val slug = remember(item.detailsUrl) { item.detailsUrl.seriesSlug() }
                     PosterCard(
                         item = item,
                         preferLostFilm = preferLostFilm,
                         onClick = { onOpenDetails(item.detailsUrl) },
-                        onLongClick = onPosterActionsClick?.takeIf { item.detailsUrl.seriesSlug() != null }?.let { open ->
+                        onLongClick = onPosterActionsClick?.takeIf { slug != null }?.let { open ->
                             { open(item) }
                         },
-                        isFocused = focusedCardKey == item.detailsUrl,
-                        carouselSelected = if (centerSelection) (focusedCardKey ?: targetKey) == item.detailsUrl else null,
-                        hasNewEpisode = seriesWithNewEpisodes.isNotEmpty() && item.detailsUrl.seriesSlug() in seriesWithNewEpisodes,
+                        isFocused = focused,
+                        carouselSelected = if (centerSelection) selected else null,
+                        hasNewEpisode = seriesWithNewEpisodes.isNotEmpty() && slug in seriesWithNewEpisodes,
                         modifier = Modifier
                             .focusRequester(cardFocusRequesters.getValue(itemKey))
                             .focusProperties {
@@ -338,6 +385,10 @@ fun HomeRail(
                                     return@onPreviewKeyEvent false
                                 }
 
+                                if (SERIES_ONLY) {
+                                    if (event.key == Key.DirectionLeft) return@onPreviewKeyEvent stepLeft(index)
+                                    step.reset()
+                                }
                                 when {
                                     event.key == Key.Back && leftTargetRequester != null -> {
                                         leftTargetRequester.requestFocus()

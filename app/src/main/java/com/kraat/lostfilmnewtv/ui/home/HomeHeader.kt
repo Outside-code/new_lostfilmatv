@@ -2,7 +2,7 @@
 
 package com.kraat.lostfilmnewtv.ui.home
 
-
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -238,7 +238,7 @@ fun HomeHeader(
             )
             HomeHeaderActionButton(
                 label = "Поиск",
-                subtitle = "Сериал или фильм",
+                subtitle = if (SERIES_ONLY) "Название сериала" else "Сериал или фильм",
                 leadingIcon = HeaderActionIcon.Search,
                 menuButtonHeight = buttonHeight,
                 onClick = {

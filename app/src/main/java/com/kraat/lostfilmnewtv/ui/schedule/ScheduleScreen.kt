@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.schedule
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -98,46 +99,54 @@ fun ScheduleScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 48.dp, top = 24.dp, end = 48.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(if (SERIES_ONLY) PaddingValues(46.dp, 12.dp, 46.dp, 18.dp)
+                    else PaddingValues(48.dp, 24.dp, 48.dp, 20.dp)),
+            verticalArrangement = Arrangement.spacedBy(if (SERIES_ONLY) 12.dp else 16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Расписание",
-                    color = TextPrimary,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = state.schedule?.title ?: "Даты выхода серий и фильмов LostFilm",
-                    color = DetailsTextSecondary,
-                    fontSize = 14.sp,
-                )
-            }
+            if (SERIES_ONLY) {
+                CalendarHeader(state, onToggleFavorites)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Расписание",
+                        color = TextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = state.schedule?.title ?: "Даты выхода серий и фильмов LostFilm",
+                        color = DetailsTextSecondary,
+                        fontSize = 14.sp,
+                    )
+                }
 
-            if (state.canFilterFavorites) {
-                Button(onClick = onToggleFavorites, modifier = Modifier.testTag("schedule-favorites-filter")) {
-                    Text(if (state.favoritesOnly) "Только избранное" else "Все релизы")
+                if (state.canFilterFavorites) {
+                    Button(onClick = onToggleFavorites, modifier = Modifier.testTag("schedule-favorites-filter")) {
+                        Text(if (state.favoritesOnly) "Только избранное" else "Все релизы")
+                    }
                 }
             }
-            if (state.errorMessage != null && state.schedule != null) {
+            val waitingFavorites = state.favoritesOnly && state.favoriteSeries == null
+            val error = state.errorMessage ?: if (waitingFavorites && state.favoritesError)
+                "Не удалось загрузить избранное для расписания" else null
+            if (error != null && state.schedule != null && !waitingFavorites) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(state.errorMessage, color = DetailsTextSecondary)
+                    Text(error, color = DetailsTextSecondary)
                     Button(onClick = onRetry) { Text("Повторить") }
                 }
             }
 
             when {
-                state.isLoading && state.schedule == null -> {
-                    ScheduleLoadingSkeleton()
+                (state.isLoading && state.schedule == null) || (waitingFavorites && error == null) -> {
+                    if (SERIES_ONLY) CalendarSkeleton() else ScheduleLoadingSkeleton()
                 }
 
-                state.errorMessage != null && state.schedule == null -> {
+                error != null && (state.schedule == null || waitingFavorites) -> {
                     val retryRequester = remember { FocusRequester() }
                     LaunchedEffect(Unit) { requestFocusWhenReady(retryRequester) }
                     ScheduleCenteredStatePanel {
                         Text(
-                            text = state.errorMessage,
+                            text = error,
                             color = DetailsTextSecondary,
                             fontSize = 18.sp,
                         )
@@ -163,6 +172,13 @@ fun ScheduleScreen(
                         )
                     }
                 }
+
+                SERIES_ONLY -> SeriesCalendar(
+                    days = state.schedule.days,
+                    favoriteSeries = state.favoriteSeries.orEmpty(),
+                    filtered = state.favoritesOnly,
+                    onOpenItem = onOpenItem,
+                )
 
                 else -> {
                     val days = state.schedule?.days.orEmpty()
@@ -232,7 +248,7 @@ private fun initialFocusPosition(days: List<ScheduleDay>, today: LocalDate, focu
     return todayIndex.coerceAtLeast(0) to 0
 }
 
-private fun ScheduleItem.focusKey(date: LocalDate): String = "$date|${targetUrl.trimEnd('/')}|${episodeLabel.orEmpty()}"
+internal fun ScheduleItem.focusKey(date: LocalDate): String = "$date|${targetUrl.trimEnd('/')}|${episodeLabel.orEmpty()}"
 
 @Composable
 private fun ColumnScope.ScheduleLoadingSkeleton() {
@@ -566,7 +582,7 @@ private fun ScheduleItemRow(
 }
 
 @Composable
-private fun ScheduleItemImage(
+internal fun ScheduleItemImage(
     item: ScheduleItem,
     modifier: Modifier = Modifier,
 ) {
@@ -582,9 +598,9 @@ private fun ScheduleItemImage(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (posterUrl != null) {
+        if (posterUrl != null || SERIES_ONLY) {
             val season = item.episodeLabel?.takeWhile(Char::isDigit)?.toIntOrNull()
-            val request = rememberScheduleImageRequest(posterUrl, season, item.targetUrl)
+            val request = rememberScheduleImageRequest(posterUrl ?: item.targetUrl, season, item.targetUrl)
             PosterImage(
                 model = request,
                 contentDescription = item.title,
@@ -646,7 +662,7 @@ private fun ColumnScope.ScheduleCenteredStatePanel(
 }
 
 @Composable
-private fun scheduleBackgroundBrush(): Brush = Brush.verticalGradient(
+internal fun scheduleBackgroundBrush(): Brush = Brush.verticalGradient(
     0f to DetailsBackgroundTop,
     0.32f to DetailsBackgroundMid,
     1f to BackgroundPrimary,

@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.ui.theme.titleFont
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import androidx.activity.compose.BackHandler
@@ -203,9 +204,9 @@ fun SettingsScreen(
         installUrl = installUrl,
     )
     val channelSummary = selectedChannelMode.shortLabel()
-    val homeScreenSummary = listOf(
+    val homeScreenSummary = listOfNotNull(
         "Избранное ${if (isHomeFavoriteSeriesEnabled) "вкл" else "выкл"}",
-        "фильмы ${if (isHomeMoviesEnabled) "вкл" else "выкл"}",
+        if (SERIES_ONLY) null else "фильмы ${if (isHomeMoviesEnabled) "вкл" else "выкл"}",
         "сериалы ${if (isHomeSeriesEnabled) "вкл" else "выкл"}",
         "подписи ${if (isHomeMenuLabelsEnabled) "вкл" else "выкл"}",
     ).joinToString(" · ")
@@ -332,7 +333,7 @@ fun SettingsScreen(
                                     }
                                     SettingsRowButton(
                                         title = "Отметка просмотренного",
-                                        description = "Меняет статус эпизода при запуске воспроизведения.",
+                                        description = "Ставит галочку после 60 секунд просмотра серии.",
                                         value = watchedSummary,
                                         onClick = {
                                             onWatchedMarkingModeSelected(
@@ -392,10 +393,10 @@ fun SettingsScreen(
                                             .focusProperties {
                                                 left = railRequesters.getValue(SettingsSection.HOME_SCREEN)
                                                 up = railRequesters.getValue(SettingsSection.HOME_SCREEN)
-                                                down = contentRequesters.getValue(SettingsFocusTarget.HomeMoviesToggle.toTag())
+                                                down = contentRequesters.getValue(if (SERIES_ONLY) SettingsFocusTarget.HomeSeriesToggle.toTag() else SettingsFocusTarget.HomeMoviesToggle.toTag())
                                             },
                                     )
-                                    SettingsRowButton(
+                                    if (!SERIES_ONLY) SettingsRowButton(
                                         title = "Фильмы",
                                         description = "Показывает вкладку с фильмами LostFilm.",
                                         value = if (isHomeMoviesEnabled) "Вкл" else "Выкл",
@@ -437,7 +438,7 @@ fun SettingsScreen(
                                             .focusRequester(contentRequesters.getValue(SettingsFocusTarget.HomeSeriesToggle.toTag()))
                                             .focusProperties {
                                                 left = railRequesters.getValue(SettingsSection.HOME_SCREEN)
-                                                up = contentRequesters.getValue(SettingsFocusTarget.HomeMoviesToggle.toTag())
+                                                up = contentRequesters.getValue(if (SERIES_ONLY) SettingsFocusTarget.HomeFavoriteSeriesToggle.toTag() else SettingsFocusTarget.HomeMoviesToggle.toTag())
                                                 down = contentRequesters.getValue(SettingsFocusTarget.HomeMenuLabelsToggle.toTag())
                                             },
                                     )
@@ -622,10 +623,10 @@ fun SettingsScreen(
                                     }
                                     SettingsRowButton(
                                         title = "Проверить подключение",
-                                        description = "Проверить подключение с сохранённым логином и паролем.",
-                                        value = if (isCheckingTorrServe) "Проверяем..." else "Проверить",
-                                        onClick = onCheckTorrServeClick,
-                                        enabled = !isCheckingTorrServe,
+                                        description = torrServeStatusText ?: "Проверка с сохранённым логином и паролем.",
+                                        value = if (isCheckingTorrServe) "Проверяем…" else "Проверить",
+                                        // Disabling a focused TV button moves the D-pad back to the rail.
+                                        onClick = { if (!isCheckingTorrServe) onCheckTorrServeClick() },
                                         tag = SettingsFocusTarget.TorrServeCheck.toTag(),
                                         onFocused = {
                                             rememberedActionBySection = rememberedActionBySection + (

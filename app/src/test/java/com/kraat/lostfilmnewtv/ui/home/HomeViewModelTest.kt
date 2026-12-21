@@ -156,7 +156,6 @@ class HomeViewModelTest {
             listOf(
                 HomeFeedMode.AllNew,
                 HomeFeedMode.FavoriteSeries,
-                HomeFeedMode.Movies,
                 HomeFeedMode.Series,
             ),
             viewModel.uiState.value.availableModes,
@@ -302,13 +301,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun freshMoviePageReplacesBundledSnapshotAndEnablesPaging() = runTest(dispatcher) {
-        val bundled = summary(detailsUrl = "https://www.lostfilm.today/movies/Bundled")
-        val fresh = summary(detailsUrl = "https://www.lostfilm.today/movies/Live")
+    fun freshSeriesPageReplacesBundledSnapshotAndEnablesPaging() = runTest(dispatcher) {
+        val bundled = summary(detailsUrl = "https://www.lostfilm.today/series/Bundled")
+        val fresh = summary(detailsUrl = "https://www.lostfilm.today/series/Live")
         val refresh = CompletableDeferred<Unit>()
         val repository = FakeLostFilmRepository(
             pageResults = mapOf(1 to PageState.Content(1, emptyList(), false, false)),
-            movieFlows = mapOf(1 to flow {
+            seriesFlows = mapOf(1 to flow {
                 emit(PageState.Content(1, listOf(bundled), hasNextPage = false, isStale = true))
                 refresh.await()
                 emit(PageState.Content(1, listOf(fresh), hasNextPage = true, isStale = false))
@@ -317,59 +316,59 @@ class HomeViewModelTest {
         val viewModel = createViewModel(repository, SavedStateHandle(), ioDispatcher = dispatcher)
 
         viewModel.onStart()
-        viewModel.onModeSelected(HomeFeedMode.Movies)
+        viewModel.onModeSelected(HomeFeedMode.Series)
         advanceUntilIdle()
-        assertEquals(listOf(bundled), viewModel.uiState.value.movieItems)
-        assertFalse(viewModel.uiState.value.moviesHasNextPage)
+        assertEquals(listOf(bundled), viewModel.uiState.value.seriesItems)
+        assertFalse(viewModel.uiState.value.seriesHasNextPage)
 
         refresh.complete(Unit)
         advanceUntilIdle()
-        assertEquals(listOf(fresh), viewModel.uiState.value.movieItems)
-        assertTrue(viewModel.uiState.value.moviesHasNextPage)
+        assertEquals(listOf(fresh), viewModel.uiState.value.seriesItems)
+        assertTrue(viewModel.uiState.value.seriesHasNextPage)
     }
 
     @Test
-    fun moviesLoadWhenOpenedAndLateArtworkKeepsTheNextPage() = runTest(dispatcher) {
-        val movie = summary(detailsUrl = "https://www.lostfilm.today/movies/First")
-        val movieWithPoster = movie.copy(posterUrl = "poster")
-        val nextMovie = summary(detailsUrl = "https://www.lostfilm.today/movies/Second")
+    fun seriesLoadWhenOpenedAndLateArtworkKeepsTheNextPage() = runTest(dispatcher) {
+        val series = summary(detailsUrl = "https://www.lostfilm.today/series/First")
+        val seriesWithPoster = series.copy(posterUrl = "poster")
+        val nextSeries = summary(detailsUrl = "https://www.lostfilm.today/series/Second")
         val artworkGate = CompletableDeferred<Unit>()
         val repository = FakeLostFilmRepository(
             pageResults = mapOf(1 to PageState.Content(1, emptyList(), false, false)),
-            movieResults = mutableMapOf(2 to PageState.Content(2, listOf(nextMovie), false, false)),
-            movieFlows = mapOf(1 to flow {
-                emit(PageState.Content(1, listOf(movie), true, false))
+            seriesResults = mutableMapOf(2 to PageState.Content(2, listOf(nextSeries), false, false)),
+            seriesFlows = mapOf(1 to flow {
+                emit(PageState.Content(1, listOf(series), true, false))
                 artworkGate.await()
-                emit(PageState.Content(1, listOf(movieWithPoster), true, false))
+                emit(PageState.Content(1, listOf(seriesWithPoster), true, false))
             }),
         )
         val viewModel = createViewModel(repository, SavedStateHandle(), ioDispatcher = dispatcher)
 
         viewModel.onStart()
         advanceUntilIdle()
-        assertTrue(repository.movieRequests.isEmpty())
+        assertTrue(repository.seriesRequests.isEmpty())
 
-        viewModel.onModeSelected(HomeFeedMode.Movies)
+        viewModel.onModeSelected(HomeFeedMode.Series)
         advanceUntilIdle()
-        assertEquals(listOf(movie), viewModel.uiState.value.movieItems)
+        assertEquals(listOf(series), viewModel.uiState.value.seriesItems)
         viewModel.onEndReached()
         advanceUntilIdle()
-        assertEquals(listOf(movie, nextMovie), viewModel.uiState.value.movieItems)
+        assertEquals(listOf(series, nextSeries), viewModel.uiState.value.seriesItems)
 
         artworkGate.complete(Unit)
         advanceUntilIdle()
-        assertEquals(listOf(movieWithPoster, nextMovie), viewModel.uiState.value.movieItems)
-        assertFalse(viewModel.uiState.value.moviesHasNextPage)
+        assertEquals(listOf(seriesWithPoster, nextSeries), viewModel.uiState.value.seriesItems)
+        assertFalse(viewModel.uiState.value.seriesHasNextPage)
     }
 
     @Test
-    fun onEndReached_inMoviesMode_loadsNextMoviePage() = runTest(dispatcher) {
-        val firstMovie = summary(
-            detailsUrl = "https://www.lostfilm.today/movies/Dune_Part_Three",
+    fun onEndReached_inSeriesMode_loadsNextSeriesPage() = runTest(dispatcher) {
+        val firstSeries = summary(
+            detailsUrl = "https://www.lostfilm.today/series/Dune_Part_Three",
             titleRu = "Дюна: Часть третья",
         )
-        val secondMovie = summary(
-            detailsUrl = "https://www.lostfilm.today/movies/Frankenstein",
+        val secondSeries = summary(
+            detailsUrl = "https://www.lostfilm.today/series/Frankenstein",
             titleRu = "Франкенштейн",
         )
         val repository = FakeLostFilmRepository(
@@ -381,16 +380,16 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            movieResults = mutableMapOf(
+            seriesResults = mutableMapOf(
                 1 to PageState.Content(
                     pageNumber = 1,
-                    items = listOf(firstMovie),
+                    items = listOf(firstSeries),
                     hasNextPage = true,
                     isStale = false,
                 ),
                 2 to PageState.Content(
                     pageNumber = 2,
-                    items = listOf(secondMovie),
+                    items = listOf(secondSeries),
                     hasNextPage = false,
                     isStale = false,
                 ),
@@ -399,7 +398,7 @@ class HomeViewModelTest {
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialSelectedMode = HomeFeedMode.Movies,
+            initialSelectedMode = HomeFeedMode.Series,
             ioDispatcher = dispatcher,
         )
 
@@ -408,9 +407,9 @@ class HomeViewModelTest {
         viewModel.onEndReached()
         advanceUntilIdle()
 
-        assertEquals(listOf(1, 2), repository.movieRequests)
-        assertEquals(listOf(firstMovie, secondMovie), viewModel.uiState.value.movieItems)
-        assertFalse(viewModel.uiState.value.moviesHasNextPage)
+        assertEquals(listOf(1, 2), repository.seriesRequests)
+        assertEquals(listOf(firstSeries, secondSeries), viewModel.uiState.value.seriesItems)
+        assertFalse(viewModel.uiState.value.seriesHasNextPage)
     }
 
     @Test
@@ -432,22 +431,22 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun onPagingRetry_inMoviesMode_retriesSoftMoviePagingError() = runTest(dispatcher) {
-        val firstMovie = summary(detailsUrl = "https://www.lostfilm.today/movies/Dune_Part_Three")
-        val secondMovie = summary(detailsUrl = "https://www.lostfilm.today/movies/Frankenstein")
+    fun onPagingRetry_inSeriesMode_retriesSoftSeriesPagingError() = runTest(dispatcher) {
+        val firstSeries = summary(detailsUrl = "https://www.lostfilm.today/series/Dune_Part_Three")
+        val secondSeries = summary(detailsUrl = "https://www.lostfilm.today/series/Frankenstein")
         val repository = FakeLostFilmRepository(
             pageResults = mapOf(
                 1 to PageState.Content(pageNumber = 1, items = emptyList(), hasNextPage = false, isStale = false),
             ),
-            movieResults = mutableMapOf(
-                1 to PageState.Content(pageNumber = 1, items = listOf(firstMovie), hasNextPage = true, isStale = false),
-                2 to PageState.Error(pageNumber = 2, message = "Не удалось догрузить фильмы"),
+            seriesResults = mutableMapOf(
+                1 to PageState.Content(pageNumber = 1, items = listOf(firstSeries), hasNextPage = true, isStale = false),
+                2 to PageState.Error(pageNumber = 2, message = "Не удалось догрузить сериалы"),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialSelectedMode = HomeFeedMode.Movies,
+            initialSelectedMode = HomeFeedMode.Series,
             ioDispatcher = dispatcher,
         )
 
@@ -456,21 +455,21 @@ class HomeViewModelTest {
         viewModel.onEndReached()
         advanceUntilIdle()
 
-        assertEquals("Не удалось догрузить фильмы", viewModel.uiState.value.moviesPagingErrorMessage)
+        assertEquals("Не удалось догрузить сериалы", viewModel.uiState.value.seriesPagingErrorMessage)
 
-        repository.movieResults[2] = PageState.Content(
+        repository.seriesResults[2] = PageState.Content(
             pageNumber = 2,
-            items = listOf(secondMovie),
+            items = listOf(secondSeries),
             hasNextPage = false,
             isStale = false,
         )
-        repository.movieRequests.clear()
+        repository.seriesRequests.clear()
         viewModel.onPagingRetry()
         advanceUntilIdle()
 
-        assertEquals(listOf(2), repository.movieRequests)
-        assertEquals(null, viewModel.uiState.value.moviesPagingErrorMessage)
-        assertEquals(listOf(firstMovie, secondMovie), viewModel.uiState.value.movieItems)
+        assertEquals(listOf(2), repository.seriesRequests)
+        assertEquals(null, viewModel.uiState.value.seriesPagingErrorMessage)
+        assertEquals(listOf(firstSeries, secondSeries), viewModel.uiState.value.seriesItems)
     }
 
     @Test
@@ -575,7 +574,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun onStart_whenFavoritesRailVisible_loadsFavoritesRailAfterMainRail() = runTest(dispatcher) {
+    fun onStart_whenFavoriteSeriesVisible_loadsFavoriteSeriesAfterMainRail() = runTest(dispatcher) {
         val allNewItem = summary(detailsUrl = "https://www.lostfilm.today/series/main/season_1/episode_1/")
         val favoriteItem = summary(
             detailsUrl = "https://www.lostfilm.today/series/favorite/season_4/episode_7/",
@@ -590,30 +589,30 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(listOf(favoriteItem)),
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(listOf(favoriteItem)),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = true,
+            initialFavoriteSeriesVisible = true,
             ioDispatcher = dispatcher,
         )
 
         viewModel.onStart()
         advanceUntilIdle()
 
-        assertEquals(1, repository.favoriteReleaseCalls)
-        assertTrue(viewModel.uiState.value.favoritesModeState is HomeModeContentState.Content)
+        assertEquals(1, repository.favoriteSeriesCalls)
+        assertTrue(viewModel.uiState.value.favoriteSeriesModeState is HomeModeContentState.Content)
         assertEquals(
             listOf(favoriteItem),
-            viewModel.uiState.value.favoriteItems,
+            viewModel.uiState.value.favoriteSeriesItems,
         )
     }
 
     @Test
-    fun onStart_keepsFavoritesRailHidden_whenFeedIsUnavailableOrEmpty() = runTest(dispatcher) {
+    fun onStart_keepsFavoriteSeriesHidden_whenFeedIsUnavailableOrEmpty() = runTest(dispatcher) {
         val repository = FakeLostFilmRepository(
             pageResults = mapOf(
                 1 to PageState.Content(
@@ -623,26 +622,26 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(emptyList()),
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(emptyList()),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = true,
+            initialFavoriteSeriesVisible = true,
             ioDispatcher = dispatcher,
         )
 
         viewModel.onStart()
         advanceUntilIdle()
 
-        assertEquals(1, repository.favoriteReleaseCalls)
-        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoritesModeState)
+        assertEquals(1, repository.favoriteSeriesCalls)
+        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoriteSeriesModeState)
     }
 
     @Test
-    fun onFavoritesRailVisibilityChanged_afterStart_loadsFeed_andCanHideRailAgain() = runTest(dispatcher) {
+    fun onFavoriteSeriesVisibilityChanged_afterStart_loadsFeed_andCanHideRailAgain() = runTest(dispatcher) {
         val favoriteItem = summary(
             detailsUrl = "https://www.lostfilm.today/series/favorite/season_4/episode_7/",
             titleRu = "Любимый сериал",
@@ -656,32 +655,32 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(listOf(favoriteItem)),
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(listOf(favoriteItem)),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = false,
+            initialFavoriteSeriesVisible = false,
             ioDispatcher = dispatcher,
         )
 
         viewModel.onStart()
         advanceUntilIdle()
-        viewModel.onFavoritesRailVisibilityChanged(true)
+        viewModel.onHomeModeVisibilityChanged(HomeFeedMode.FavoriteSeries, true)
         advanceUntilIdle()
 
-        assertEquals(1, repository.favoriteReleaseCalls)
-        assertTrue(viewModel.uiState.value.favoritesModeState is HomeModeContentState.Content)
+        assertEquals(1, repository.favoriteSeriesCalls)
+        assertTrue(viewModel.uiState.value.favoriteSeriesModeState is HomeModeContentState.Content)
 
-        viewModel.onFavoritesRailVisibilityChanged(false)
+        viewModel.onHomeModeVisibilityChanged(HomeFeedMode.FavoriteSeries, false)
 
-        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoritesModeState)
+        assertEquals(HomeModeContentState.Empty, viewModel.uiState.value.favoriteSeriesModeState)
     }
 
     @Test
-    fun onFavoriteContentInvalidated_reloadsVisibleFavoritesRail() = runTest(dispatcher) {
+    fun onFavoriteContentInvalidated_reloadsVisibleFavoriteSeries() = runTest(dispatcher) {
         val repository = FakeLostFilmRepository(
             pageResults = mapOf(
                 1 to PageState.Content(
@@ -691,8 +690,8 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(
                     listOf(
                         summary(
                             detailsUrl = "https://www.lostfilm.today/series/favorite/season_4/episode_7/",
@@ -700,7 +699,7 @@ class HomeViewModelTest {
                         ),
                     ),
                 ),
-                FavoriteReleasesResult.Success(
+                FavoriteSeriesResult.Success(
                     listOf(
                         summary(
                             detailsUrl = "https://www.lostfilm.today/series/favorite/season_4/episode_8/",
@@ -713,7 +712,7 @@ class HomeViewModelTest {
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = true,
+            initialFavoriteSeriesVisible = true,
             ioDispatcher = dispatcher,
         )
 
@@ -722,10 +721,10 @@ class HomeViewModelTest {
         viewModel.onFavoriteContentInvalidated()
         advanceUntilIdle()
 
-        assertEquals(2, repository.favoriteReleaseCalls)
+        assertEquals(2, repository.favoriteSeriesCalls)
         assertEquals(
             "После обновления",
-            viewModel.uiState.value.favoriteItems.single().titleRu,
+            viewModel.uiState.value.favoriteSeriesItems.single().titleRu,
         )
     }
 
@@ -747,15 +746,15 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(listOf(favoriteRailItem)),
-                FavoriteReleasesResult.Success(emptyList()),
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(listOf(favoriteRailItem)),
+                FavoriteSeriesResult.Success(emptyList()),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = true,
+            initialFavoriteSeriesVisible = true,
             ioDispatcher = dispatcher,
         )
 
@@ -772,8 +771,8 @@ class HomeViewModelTest {
 
         advanceUntilIdle()
 
-        assertEquals(2, repository.favoriteReleaseCalls)
-        assertTrue(viewModel.uiState.value.favoriteItems.isEmpty())
+        assertEquals(2, repository.favoriteSeriesCalls)
+        assertTrue(viewModel.uiState.value.favoriteSeriesItems.isEmpty())
     }
 
     @Test
@@ -794,15 +793,15 @@ class HomeViewModelTest {
                     isStale = false,
                 ),
             ),
-            favoriteReleaseResults = mutableListOf(
-                FavoriteReleasesResult.Success(emptyList()),
-                FavoriteReleasesResult.Success(listOf(addedAllNewItem)),
+            favoriteSeriesResults = mutableListOf(
+                FavoriteSeriesResult.Success(emptyList()),
+                FavoriteSeriesResult.Success(listOf(addedAllNewItem)),
             ),
         )
         val viewModel = createViewModel(
             repository = repository,
             savedStateHandle = SavedStateHandle(),
-            initialFavoritesRailVisible = true,
+            initialFavoriteSeriesVisible = true,
             ioDispatcher = dispatcher,
         )
 
@@ -822,8 +821,8 @@ class HomeViewModelTest {
 
         advanceUntilIdle()
 
-        assertEquals(2, repository.favoriteReleaseCalls)
-        assertEquals(listOf(addedAllNewItem), viewModel.uiState.value.favoriteItems)
+        assertEquals(2, repository.favoriteSeriesCalls)
+        assertEquals(listOf(addedAllNewItem), viewModel.uiState.value.favoriteSeriesItems)
     }
 
     @Test
@@ -1673,7 +1672,7 @@ class HomeViewModelTest {
 
 private class FakeLostFilmRepository(
     private val pageResults: Map<Int, PageState> = emptyMap(),
-    val movieResults: MutableMap<Int, PageState> = mutableMapOf(
+    val seriesResults: MutableMap<Int, PageState> = mutableMapOf(
         1 to PageState.Content(pageNumber = 1, items = emptyList(), hasNextPage = false, isStale = false),
     ),
     private val favoriteReleaseResults: MutableList<FavoriteReleasesResult> = mutableListOf(
@@ -1694,11 +1693,12 @@ private class FakeLostFilmRepository(
      * контроль тайминга между эмиссиями.
      */
     val observePageEmissions: Map<Int, List<PageState>> = emptyMap(),
-    private val movieFlows: Map<Int, Flow<PageState>> = emptyMap(),
+    private val seriesFlows: Map<Int, Flow<PageState>> = emptyMap(),
 ) : LostFilmRepository, FavoritesRepository {
     val pageRequests = mutableListOf<Int>()
-    val movieRequests = mutableListOf<Int>()
+    val seriesRequests = mutableListOf<Int>()
     val favoriteReleaseRequests = mutableListOf<Int>()
+    var favoriteSeriesCalls = 0
     var favoriteReleaseCalls = 0
     val observePageCalls = mutableListOf<Int>()
 
@@ -1717,15 +1717,15 @@ private class FakeLostFilmRepository(
         return flow { emit(loadPage(pageNumber)) }
     }
 
-    override fun observeMovies(pageNumber: Int): Flow<PageState> = flow {
-        movieRequests += pageNumber
-        val customFlow = movieFlows[pageNumber]
+    override fun observeSeriesCatalog(pageNumber: Int): Flow<PageState> = flow {
+        seriesRequests += pageNumber
+        val customFlow = seriesFlows[pageNumber]
         if (customFlow != null) {
             customFlow.collect { emit(it) }
             return@flow
         }
-        emit(checkNotNull(movieResults[pageNumber]) {
-            "Missing fake movie result for page $pageNumber"
+        emit(checkNotNull(seriesResults[pageNumber]) {
+            "Missing fake series result for page $pageNumber"
         })
     }
 
@@ -1764,6 +1764,7 @@ private class FakeLostFilmRepository(
     }
 
     override suspend fun loadFavoriteSeries(): FavoriteSeriesResult {
+        favoriteSeriesCalls += 1
         return favoriteSeriesResults.removeFirstOrNull() ?: FavoriteSeriesResult.Unavailable()
     }
 
@@ -1799,6 +1800,7 @@ private fun createViewModel(
     savedStateHandle: SavedStateHandle,
     initialSelectedMode: HomeFeedMode = HomeFeedMode.AllNew,
     initialFavoritesRailVisible: Boolean = false,
+    initialFavoriteSeriesVisible: Boolean = true,
     onChannelContentChanged: () -> Unit = {},
     onChannelSyncStarted: () -> Unit = {},
     channelSyncGate: CompletableDeferred<Unit>? = null,
@@ -1811,6 +1813,7 @@ private fun createViewModel(
     val preferencesStore = PlaybackPreferencesStore(context, prefsName = prefsName).also {
         it.writeHomeSelectedFeedMode(initialSelectedMode)
         it.writeHomeFavoritesRailEnabled(initialFavoritesRailVisible)
+        it.writeHomeFavoriteSeriesEnabled(initialFavoriteSeriesVisible)
     }
     lastHomePreferencesStore = preferencesStore
 

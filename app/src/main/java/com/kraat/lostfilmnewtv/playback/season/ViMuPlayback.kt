@@ -34,6 +34,12 @@ internal object ViMuPlayback {
         data class Interrupted(val positionMs: Long? = null) : Result
     }
 
+    // A cached TV process can miss the audio callbacks. Neither a seek alone nor
+    // leaving ViMu open on the resume prompt is sufficient evidence of a minute.
+    fun confirmsMinuteOnReturn(elapsedMs: Long, priorMs: Long, positionMs: Long): Boolean =
+        elapsedMs >= EpisodeWatchClock.THRESHOLD_MS &&
+            positionMs - priorMs.coerceAtLeast(0L) >= EpisodeWatchClock.THRESHOLD_MS
+
     fun playbackResult(resultCode: Int, data: Intent?): Result {
         if (data?.action != null && data.action !in resultActions) return Result.Interrupted()
         if (resultCode == Activity.RESULT_FIRST_USER) return Result.Completed
@@ -46,7 +52,7 @@ internal object ViMuPlayback {
         val duration = data?.getIntExtra("duration", -1)?.takeIf { it > 0 }
         // Some ViMu versions use result 2 when the player closes; a reported early position still means Back.
         if (resultCode == RESULT_ENDED &&
-            (position == null || duration == null || duration - position <= END_POSITION_TOLERANCE_MS)
+            (position == null || duration == null || duration - position in 0..END_POSITION_TOLERANCE_MS)
         ) {
             return Result.Completed
         }

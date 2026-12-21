@@ -1,7 +1,7 @@
 package com.kraat.lostfilmnewtv.playback
 
 enum class WatchedMarkingMode(val storageValue: String) {
-    /** Автоматически отмечать просмотренным при запуске воспроизведения. */
+    /** Автоматически отмечать просмотренным после 60 секунд просмотра серии. */
     AUTO("auto"),
 
     /** Никогда не отмечать просмотренным автоматически. */

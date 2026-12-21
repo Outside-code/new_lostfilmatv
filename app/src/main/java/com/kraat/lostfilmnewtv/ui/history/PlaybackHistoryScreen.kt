@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.ui.history
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
+import com.kraat.lostfilmnewtv.data.repository.CatalogPageCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,8 +58,13 @@ private val historyDateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm
 @Composable
 fun PlaybackHistoryScreen(
     entries: List<PlaybackHistoryEntry>,
+    guideCache: CatalogPageCache? = null,
     onOpenDetails: (String) -> Unit,
 ) {
+    if (SERIES_ONLY) {
+        PlaybackHistoryCalendar(entries, guideCache, onOpenDetails)
+        return
+    }
     val context = LocalContext.current
     var lastOpenedKey by rememberSaveable { mutableStateOf<String?>(null) }
     val focusKey = entries.firstOrNull { it.key == lastOpenedKey }?.key ?: entries.firstOrNull()?.key

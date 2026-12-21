@@ -20,6 +20,7 @@ class HomeChannelContentRepositoryTest {
                 allRows = listOf(
                     summary(detailsUrl = "https://example.com/series", titleRu = "9-1-1"),
                     movie(detailsUrl = "https://example.com/movie", titleRu = "Необратимость"),
+                    summary(detailsUrl = "https://example.com/another", titleRu = "Страйк"),
                 ),
             ),
             tmdbResolver = tmdbResolver,
@@ -27,9 +28,8 @@ class HomeChannelContentRepositoryTest {
 
         val results = repository.loadPrograms(AndroidTvChannelMode.ALL_NEW, limit = 30)
 
-        assertEquals(listOf("9-1-1", "Необратимость"), results.map { it.title })
+        assertEquals(listOf("9-1-1", "Страйк"), results.map { it.title })
         assertEquals("Episode", results.first().description)
-        assertEquals("21.03.2026", results.last().description)
     }
 
     @Test

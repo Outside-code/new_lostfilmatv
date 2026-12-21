@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 private val seasonEpisodeUrlRegex = Regex("""/series/([^/]+)/season_(\d+)/episode_(\d+)/?""")
@@ -22,9 +23,10 @@ class LostFilmSeasonEpisodesParser {
         return seasonSerialIdRegex.find(html)?.groupValues?.getOrNull(1)
     }
 
-    fun parseWatchedEpisodeIdsFromPage(html: String): Set<String> {
-        val document = Jsoup.parse(html, BASE_URL)
+    fun parseWatchedEpisodeIdsFromPage(html: String): Set<String> =
+        parseWatchedEpisodeIdsFromPage(Jsoup.parse(html, BASE_URL))
 
+    internal fun parseWatchedEpisodeIdsFromPage(document: Document): Set<String> {
         return document.select(".haveseen-btn, .isawthat-btn")
             .mapNotNull { watchedElement ->
                 val isWatched = watchedElement.hasClass("checked") ||
@@ -52,8 +54,12 @@ class LostFilmSeasonEpisodesParser {
     fun parseGuide(
         html: String,
         watchedEpisodeIds: Set<String> = emptySet(),
+    ): List<SeriesGuideSeason> = parseGuide(Jsoup.parse(html, BASE_URL), watchedEpisodeIds)
+
+    internal fun parseGuide(
+        document: Document,
+        watchedEpisodeIds: Set<String> = emptySet(),
     ): List<SeriesGuideSeason> {
-        val document = Jsoup.parse(html, BASE_URL)
 
         return document.select(".serie-block")
             .mapNotNull { seasonBlock ->

@@ -1,12 +1,20 @@
 package com.kraat.lostfilmnewtv.playback.season
 
 import android.content.Context
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
-import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
 import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
-import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
 import com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason
-import com.kraat.lostfilmnewtv.data.repository.DetailsResult
+import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
+import com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore
+import com.kraat.lostfilmnewtv.playback.history.watchOwner
+import com.kraat.lostfilmnewtv.playback.history.ContinueWatchingResult
+import com.kraat.lostfilmnewtv.playback.history.nextInSequence
+import com.kraat.lostfilmnewtv.playback.history.prepareEpisodeResume
+import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeLinkBuilder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
 import com.kraat.lostfilmnewtv.data.repository.SeriesGuideResult
 import com.kraat.lostfilmnewtv.platform.torrserve.TorrServeTorrentDownloader
@@ -14,18 +22,11 @@ import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import com.kraat.lostfilmnewtv.playback.history.nextUnwatchedEpisode
 import com.kraat.lostfilmnewtv.ui.details.DetailsTorrentRowUiModel
-import com.kraat.lostfilmnewtv.ui.details.resolvePreferredTorrentRow
-import com.kraat.lostfilmnewtv.ui.details.toTorrentRows
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -36,7 +37,16 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-class SeasonLoginRequired : IOException("Войдите в LostFilm для просмотра сезона")
+// Only these messages can be shown on TV. Network exceptions may contain private URLs.
+internal class EpisodePlaybackFailure(val displayText: String) : IOException(displayText)
+
+internal fun torrServeFailure(code: Int, hasLogin: Boolean): EpisodePlaybackFailure =
+    EpisodePlaybackFailure(when {
+        code != 401 && code != 403 -> "TorrServe вернул ошибку HTTP $code"
+        hasLogin -> "TorrServe отклонил логин или пароль. Проверьте их в настройках."
+        else -> "Введите логин и пароль в разделе «Настройки → TorrServe»."
+    })
+
 data class SeasonMediaItem(
     val url: String,
     val title: String,
@@ -49,11 +59,8 @@ data class SeasonPlaylist(
     val items: List<SeasonMediaItem>,
     val posterUrl: String = "",
     val seriesTitle: String = "",
+    val watchOwner: String? = null,
 )
-
-fun interface SeasonPlaybackPreparer {
-    suspend fun prepare(season: SeriesGuideSeason, title: String, poster: String, progress: (String) -> Unit): SeasonPlaylist
-}
 
 internal fun SeriesGuideSeason.playbackEpisodes(): List<SeriesGuideEpisode> = episodes
     .filter { it.isAvailable && it.episodeNumber != 999 }
@@ -64,46 +71,34 @@ internal fun SeriesGuideSeason.playbackEpisodes(): List<SeriesGuideEpisode> = ep
 class SeasonPlaybackCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: LostFilmRepository,
-    private val authRepository: AuthRepositoryContract,
     private val preferences: PlaybackPreferencesStore,
     private val downloader: TorrServeTorrentDownloader,
     private val client: OkHttpClient,
-) : SeasonPlaybackPreparer {
-    override suspend fun prepare(
-        season: SeriesGuideSeason, title: String, poster: String, progress: (String) -> Unit,
-    ): SeasonPlaylist = withContext(Dispatchers.IO) {
-        if (!authRepository.getAuthState().isAuthenticated) throw SeasonLoginRequired()
-        val episodes = season.playbackEpisodes()
-        if (episodes.isEmpty()) throw IOException("В этом сезоне ещё нет доступных серий")
-        val baseUrl = preferences.readTorrServeBaseUrl().trimEnd('/')
-        val headers = preferences.torrServeHeaders()
-        val quality = preferences.readDefaultQuality()
-        val slots = Semaphore(3)
-        val items = coroutineScope {
-            episodes.mapIndexed { index, episode ->
-                async {
-                    slots.withPermit {
-                        progress("Готовим серию ${index + 1} из ${episodes.size}")
-                        try {
-                            val details = loadPlayableDetails(episode)
-                            val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
-                                ?: return@withPermit null
-                            prepareItem(details, torrent, title, poster, baseUrl, headers, episode.episodeId)
-                        } catch (_: IOException) {
-                            null
-                        }
-                    }
+    private val sessions: EncryptedSessionStore,
+    private val links: TorrServeLinkBuilder,
+) {
+    // Let the request finish even if the player Activity closes immediately after the mark.
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    internal fun syncWatched(url: String, episodeId: String, owner: String) {
+        syncScope.launch {
+            try {
+                if (sessions.read()?.watchOwner() == owner && !sessions.isExpired()) {
+                    repository.setEpisodeWatched(url, episodeId, true)
                 }
-            }.awaitAll().filterNotNull()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                android.util.Log.w("Playback", "Could not sync watched state")
+            }
         }
-        if (items.isEmpty()) throw IOException("Не удалось подготовить доступные серии в ${quality.storageValue}p")
-        SeasonPlaylist(items, posterUrl = poster, seriesTitle = title)
     }
 
     suspend fun prepareEpisode(
         details: ReleaseDetails,
         torrent: DetailsTorrentRowUiModel,
     ): SeasonPlaylist = withContext(Dispatchers.IO) {
+        val owner = sessions.read()?.watchOwner()
         val item = prepareItem(
             details = details,
             torrent = torrent,
@@ -112,31 +107,27 @@ class SeasonPlaybackCoordinator @Inject constructor(
             baseUrl = preferences.readTorrServeBaseUrl().trimEnd('/'),
             headers = preferences.torrServeHeaders(),
         )
-        SeasonPlaylist(listOf(item), posterUrl = details.posterUrl, seriesTitle = details.titleRu)
+        SeasonPlaylist(listOf(item), posterUrl = details.posterUrl, seriesTitle = details.titleRu, watchOwner = owner)
     }
 
     suspend fun prepareNextEpisode(
         previousDetailsUrl: String,
         history: List<PlaybackHistoryEntry>,
     ): SeasonPlaylist? = withContext(Dispatchers.IO) {
-        val guide = when (val result = repository.loadSeriesGuide(previousDetailsUrl)) {
-            is SeriesGuideResult.Success -> result.guide
-            is SeriesGuideResult.Error -> throw IOException("Не удалось загрузить список серий")
+        val next = if (SERIES_ONLY) {
+            repository.observeSeriesGuide(previousDetailsUrl).nextInSequence(previousDetailsUrl)
+        } else {
+            val guide = when (val result = repository.loadSeriesGuide(previousDetailsUrl)) {
+                is SeriesGuideResult.Success -> result.guide
+                is SeriesGuideResult.Error -> throw IOException("Не удалось загрузить список серий")
+            }
+            guide.nextUnwatchedEpisode(previousDetailsUrl, history)
+        } ?: return@withContext null
+        val entry = PlaybackHistoryEntry(detailsUrl = next.detailsUrl, title = "", startedAt = 0)
+        when (val result = repository.prepareEpisodeResume(entry, preferences, links::supportsSource)) {
+            is ContinueWatchingResult.Ready -> prepareEpisode(result.details, result.torrent)
+            is ContinueWatchingResult.Unavailable -> throw EpisodePlaybackFailure(result.message)
         }
-        val next = guide.nextUnwatchedEpisode(previousDetailsUrl, history) ?: return@withContext null
-        val details = loadPlayableDetails(next)
-        val quality = preferences.readDefaultQuality()
-        val torrent = resolvePreferredTorrentRow(quality, details.toTorrentRows())
-            ?: throw IOException("${quality.storageValue}p для следующей серии недоступно")
-        prepareEpisode(details, torrent)
-    }
-
-    private suspend fun loadPlayableDetails(episode: SeriesGuideEpisode): ReleaseDetails {
-        val loaded = repository.loadDetails(episode.detailsUrl) as? DetailsResult.Success
-            ?: throw IOException("Не удалось получить серию ${episode.episodeNumber}")
-        return if (loaded.details.torrentLinks.isEmpty()) {
-            (repository.refreshDetailsExtras(loaded.details) as? DetailsResult.Success)?.details ?: loaded.details
-        } else loaded.details
     }
 
     private suspend fun prepareItem(
@@ -146,17 +137,25 @@ class SeasonPlaybackCoordinator @Inject constructor(
         poster: String,
         baseUrl: String,
         headers: Map<String, String>,
-        fallbackEpisodeId: String? = null,
     ): SeasonMediaItem {
         val seasonNumber = (details.seasonNumber ?: 0).toString().padStart(2, '0')
         val episodeNumber = (details.episodeNumber ?: 0).toString().padStart(2, '0')
         val episodeLabel = "S${seasonNumber}E$episodeNumber"
         val episodeTitle = "$title · $episodeLabel · ${torrent.label}"
         val artwork = TmdbImageInterceptor.directImageUrl(poster)
-        val prepared = downloader.prepare(context, torrent.url) ?: throw IOException("Не удалось скачать торрент")
-        val body = if (prepared.startsWith("content://")) {
-            val bytes = context.contentResolver.openInputStream(android.net.Uri.parse(prepared))?.use { it.readBytes() }
-                ?: throw IOException("Не удалось прочитать торрент")
+        val directUpload = SERIES_ONLY && (torrent.url.startsWith("http://", true) ||
+            torrent.url.startsWith("https://", true))
+        val prepared = if (directUpload) torrent.url else downloader.prepare(context, torrent.url)
+            ?: throw IOException("Не удалось скачать торрент")
+        val upload = directUpload || prepared.startsWith("content://")
+        val body = if (upload) {
+            val bytes = try {
+                if (directUpload) downloader.downloadBytes(prepared) else
+                    context.contentResolver.openInputStream(android.net.Uri.parse(prepared))?.use { it.readBytes() }
+                        ?: throw IOException("Не удалось прочитать торрент")
+            } catch (_: IOException) {
+                throw EpisodePlaybackFailure("Не удалось получить торрент выбранной серии с LostFilm.")
+            }
             MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("file1", "episode.torrent", bytes.toRequestBody("application/x-bittorrent".toMediaType()))
                 .addFormDataPart("title", episodeTitle).addFormDataPart("poster", artwork)
@@ -167,7 +166,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
                 put("poster", artwork); put("category", "tv"); put("save_to_db", true)
             }.toString().toRequestBody("application/json".toMediaType())
         }
-        val endpoint = if (prepared.startsWith("content://")) "/torrent/upload" else "/torrents"
+        val endpoint = if (upload) "/torrent/upload" else "/torrents"
         val result = postTorrServe(baseUrl + endpoint, body, headers)
         val streamUrl = awaitTorrentStreamUrl(baseUrl, result, details.seasonNumber, details.episodeNumber) { hash ->
             val request = buildJsonObject {
@@ -178,7 +177,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
         }
         return SeasonMediaItem(
             url = streamUrl, title = episodeTitle,
-            detailsUrl = details.detailsUrl, episodeId = details.playEpisodeId ?: fallbackEpisodeId,
+            detailsUrl = details.detailsUrl, episodeId = details.playEpisodeId,
             episodeLabel = episodeLabel,
         )
     }
@@ -186,14 +185,15 @@ class SeasonPlaybackCoordinator @Inject constructor(
     private fun postTorrServe(url: String, body: okhttp3.RequestBody, headers: Map<String, String>): String {
         val request = Request.Builder().url(url).post(body)
             .apply { headers.forEach { (key, value) -> header(key, value) } }.build()
-        return client.newCall(request).execute().use { response ->
-            if (response.code == 401 || response.code == 403) {
-                val message = if (headers.isEmpty()) "Укажите логин и пароль TorrServe в настройках приложения"
-                else "TorrServe отклонил сохранённый логин или пароль"
-                throw IOException(message)
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw torrServeFailure(response.code, headers.containsKey("Authorization"))
+                response.body?.string() ?: throw EpisodePlaybackFailure("TorrServe вернул пустой ответ")
             }
-            if (!response.isSuccessful) throw IOException("Не удалось получить поток TorrServe: HTTP ${response.code}")
-            response.body?.string() ?: throw IOException("TorrServe вернул пустой ответ")
+        } catch (failure: EpisodePlaybackFailure) {
+            throw failure
+        } catch (_: IOException) {
+            throw EpisodePlaybackFailure("Нет связи с TorrServe. Проверьте адрес и порт в настройках.")
         }
     }
 }
@@ -208,11 +208,12 @@ internal suspend fun awaitTorrentStreamUrl(
     val initial = parseTorrentStatus(response)
     initial.streamUrl(baseUrl, season, episode)?.let { return it }
     val hash = initial.torrentHash()
-    repeat(3) { attempt ->
-        delay(500L * (attempt + 1))
+    val waits = if (SERIES_ONLY) longArrayOf(100, 250, 450, 800, 1400) else longArrayOf(500, 1000, 1500)
+    for (wait in waits) {
+        delay(wait)
         parseTorrentStatus(loadStatus(hash)).streamUrl(baseUrl, season, episode)?.let { return it }
     }
-    throw IOException("В торренте не найден видеофайл")
+    throw EpisodePlaybackFailure("TorrServe пока не вернул видеофайл. Повторите запуск.")
 }
 
 private fun parseTorrentStatus(response: String): JsonObject =
@@ -228,23 +229,46 @@ private fun JsonObject.torrentHash(): String =
 
 private val episodeMarker = Regex("""(?i)(?:s(\d{1,3})[ ._-]*e|(?<!\d)(\d{1,2})x)(\d{1,3})(?!\d)""")
 
+private val samplePath = Regex("""(?i)(?:^|[ ./_-])(?:sample|trailer)(?:[ ./_-]|$)""")
+private val episodeOnly = Regex("""(?i)(?:^|[ ._-])(?:ep?|episode)[ ._-]*(\d{1,3})(?!\d)|^(\d{1,3})[ ._-]""")
+private val seasonFolder = Regex("""(?i)(?:^|[/ ._-])(?:s|season)[ ._-]*(\d{1,3})(?:/|$)""")
+private val videoExtensions = setOf("mkv", "mp4", "m4v", "avi", "ts", "webm", "mov")
+private fun JsonObject.videoPath() = this["path"]?.jsonPrimitive?.content.orEmpty().replace('\\', '/')
+
 private fun JsonObject.streamUrl(baseUrl: String, season: Int?, episode: Int?): String? {
     val hash = torrentHash()
-    val videos = this["file_stats"]?.jsonArray.orEmpty().map { it.jsonObject }
-        .filter { file -> file["path"]?.jsonPrimitive?.content.orEmpty().substringAfterLast('.').lowercase() in
-            setOf("mkv", "mp4", "m4v", "avi", "ts", "webm", "mov") }
-    val numbered = videos.mapNotNull { file ->
-        val name = file["path"]!!.jsonPrimitive.content.substringAfterLast('/')
-        val match = episodeMarker.find(name) ?: return@mapNotNull null
-        val seasonNo = match.groupValues[1].ifEmpty { match.groupValues[2] }.toInt()
-        file to (seasonNo to match.groupValues[3].toInt())
+    val videos = (this["file_stats"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter {
+        val path = it.videoPath()
+        path.substringAfterLast('.').lowercase() in videoExtensions && (!SERIES_ONLY || !samplePath.containsMatchIn(path))
     }
-    val candidates = if (season != null && episode != null && numbered.isNotEmpty()) {
-        numbered.filter { it.second == (season to episode) }.map { it.first }
-    } else videos
-    val video = candidates.maxByOrNull { it["length"]?.jsonPrimitive?.longOrNull ?: 0L } ?: return null
+    if (videos.isEmpty()) return null
+    val candidates = if (SERIES_ONLY && episode != null) {
+        videos.filter { file ->
+            val path = file.videoPath()
+            val name = path.substringAfterLast('/')
+            val marker = episodeMarker.find(name)
+            val fileSeason = marker?.let { it.groupValues[1].ifEmpty { it.groupValues[2] }.toInt() }
+                ?: seasonFolder.find(path.substringBeforeLast('/', ""))?.groupValues?.get(1)?.toInt()
+            val fileEpisode = marker?.groupValues?.get(3)?.toInt()
+                ?: episodeOnly.find(name)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] }.toInt() }
+            (season == null || fileSeason == null || season == fileSeason) &&
+                (episode == fileEpisode || (fileEpisode == null && videos.size == 1))
+        }
+    } else {
+        val numbered = videos.mapNotNull { file ->
+            val match = episodeMarker.find(file.videoPath().substringAfterLast('/')) ?: return@mapNotNull null
+            val seasonNo = match.groupValues[1].ifEmpty { match.groupValues[2] }.toInt()
+            file to (seasonNo to match.groupValues[3].toInt())
+        }
+        if (season != null && episode != null && numbered.isNotEmpty()) {
+            numbered.filter { it.second == (season to episode) }.map { it.first }
+        } else videos
+    }
+    val video = if (SERIES_ONLY) {
+        candidates.singleOrNull() ?: throw EpisodePlaybackFailure("В раздаче не удалось определить файл выбранной серии.")
+    } else candidates.maxByOrNull { it["length"]?.jsonPrimitive?.longOrNull ?: 0L } ?: return null
     val id = video["id"]?.jsonPrimitive?.intOrNull ?: throw IOException("TorrServe не вернул номер файла")
-    val name = video["path"]!!.jsonPrimitive.content.substringAfterLast('/')
+    val name = video.videoPath().substringAfterLast('/')
     return baseUrl.toHttpUrl().newBuilder().addPathSegment("stream").addPathSegment(name)
         .addQueryParameter("link", hash).addQueryParameter("index", id.toString())
         .addQueryParameter("play", "").build().toString()

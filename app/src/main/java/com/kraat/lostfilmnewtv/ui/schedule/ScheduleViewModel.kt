@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.schedule
 
+import com.kraat.lostfilmnewtv.SERIES_ONLY
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.data.model.FavoriteSeriesResult
@@ -34,58 +35,73 @@ class ScheduleViewModel @Inject constructor(
     private var started = false
     private var loadJob: Job? = null
     private var favoritesJob: Job? = null
-    private var savedSchedule: ScheduleMonth? = null
-    private var favoriteSlugs: Set<String>? = null
+    @Volatile private var savedSchedule: ScheduleMonth? = null
 
     fun onStart() {
-        if (started) return
+        if (started) {
+            if (SERIES_ONLY && _uiState.value.canFilterFavorites && favoritesJob?.isActive != true) loadFavorites()
+            return
+        }
         started = true
         load()
     }
 
     fun onRetry() {
         load()
-        if (_uiState.value.favoritesOnly) loadFavorites()
+        if (_uiState.value.favoritesOnly || _uiState.value.favoritesError) loadFavorites()
     }
 
     fun onAuthenticationChanged(authenticated: Boolean) {
         if (authenticated == _uiState.value.canFilterFavorites) return
         favoritesJob?.cancel()
-        favoriteSlugs = null
         val filter = authenticated && preferences.readScheduleFavoritesOnly()
-        _uiState.update { it.copy(canFilterFavorites = authenticated, favoritesOnly = filter, schedule = savedSchedule) }
-        if (filter) loadFavorites()
+        _uiState.update {
+            it.copy(canFilterFavorites = authenticated, favoritesOnly = filter, schedule = savedSchedule,
+                favoriteSeries = null, favoritesError = false)
+        }
+        if (authenticated && (filter || SERIES_ONLY)) loadFavorites()
     }
 
     fun onToggleFavorites() {
         if (!_uiState.value.canFilterFavorites) return
         val filter = !_uiState.value.favoritesOnly
         preferences.writeScheduleFavoritesOnly(filter)
-        _uiState.update { it.copy(favoritesOnly = filter, schedule = visibleSchedule(filter), errorMessage = null) }
-        if (filter) loadFavorites()
+        _uiState.update { it.copy(favoritesOnly = filter, schedule = visibleSchedule(filter, it.favoriteSeries)) }
+        if (filter && favoritesJob?.isActive != true) loadFavorites()
     }
 
     private fun loadFavorites() {
         favoritesJob?.cancel()
+        _uiState.update { it.copy(favoritesError = false) }
         favoritesJob = viewModelScope.launch(ioDispatcher) {
             try {
                 favoritesRepository.observeFavoriteSeries().collect { result ->
                     if (result is FavoriteSeriesResult.Success) {
-                        favoriteSlugs = result.items.mapNotNull { it.detailsUrl.seriesSlug() }.toSet()
-                        _uiState.update { it.copy(schedule = visibleSchedule(it.favoritesOnly), errorMessage = null) }
-                    } else if (favoriteSlugs == null) {
-                        _uiState.update { it.copy(errorMessage = "Не удалось загрузить избранное для расписания") }
+                        val slugs = result.items.mapNotNull { it.detailsUrl.seriesSlug() }.toSet()
+                        _uiState.update {
+                            if (!it.canFilterFavorites) it else it.copy(
+                                schedule = visibleSchedule(it.favoritesOnly, slugs),
+                                favoriteSeries = slugs,
+                                favoritesError = false,
+                            )
+                        }
+                    } else {
+                        favoritesFailed()
                     }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                _uiState.update { it.copy(errorMessage = "Не удалось загрузить избранное для расписания") }
+                favoritesFailed()
             }
         }
     }
 
-    private fun visibleSchedule(favoritesOnly: Boolean): ScheduleMonth? {
+    private fun favoritesFailed() {
+        _uiState.update { it.copy(favoritesError = it.canFilterFavorites && it.favoriteSeries == null) }
+    }
+
+    private fun visibleSchedule(favoritesOnly: Boolean, favoriteSlugs: Set<String>?): ScheduleMonth? {
         val schedule = savedSchedule ?: return null
         val slugs = favoriteSlugs ?: return schedule
         if (!favoritesOnly) return schedule
@@ -106,7 +122,7 @@ class ScheduleViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            schedule = visibleSchedule(it.favoritesOnly),
+                            schedule = visibleSchedule(it.favoritesOnly, it.favoriteSeries),
                             errorMessage = null,
                         )
                     }
