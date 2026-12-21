@@ -9,15 +9,13 @@
 | JDK | 17 |
 | Android SDK | compileSdk 37.1, minSdk 29 |
 | Gradle | 9.9.4 (wrapper включен) |
-| Python | 3.12+ (для auth bridge) |
-| Docker | Опционально, для auth bridge |
 
 ## Сборка из исходников
 
 ### Клонирование репозитория
 
 ```bash
-git clone https://github.com/kraaton11/new_lostfilmatv.git
+git clone https://github.com/Outside-code/new_lostfilmatv.git
 cd new_lostfilmatv
 ```
 
@@ -131,40 +129,15 @@ Release APK:
 app/build/outputs/apk/release/app-release.apk
 ```
 
-## Auth Bridge
+## Вход с пульта и телефона
 
-`backend/auth_bridge` — FastAPI-сервис для QR-авторизации. Телевизор создает pairing, показывает QR-код, пользователь сканирует его телефоном и входит через браузер, после чего приложение получает сессию.
+Оба способа входа используют `LostFilmLoginClient` на телевизоре. Для входа с телефона `PhoneLoginServer` временно открывает страницу в локальной сети. Телефон и телевизор должны быть в одной доверенной сети без изоляции клиентов. После успешного входа форма закрывается. Отдельный сервер для входа не требуется.
 
-### Локальный запуск
-
-```bash
-cd backend/auth_bridge
-cp .env.example .env
-# Отредактируйте .env при необходимости
-docker compose up -d
-```
-
-Сервис будет доступен на `http://localhost:8000`.
-
-### Разработка без Docker
+Проверить авторизацию без настоящего аккаунта можно локально.
 
 ```bash
-cd backend/auth_bridge/backend
-pip install -e .
-uvicorn app.main:app --reload
+./gradlew :app:testDebugUnitTest --tests '*AuthRepositoryTest' --tests '*PhoneLoginServerTest' --tests '*AuthViewModelTest' --tests '*QrCodeGeneratorTest'
 ```
-
-### Тесты backend
-
-```bash
-pip install ./backend/auth_bridge/backend
-python -m unittest discover -s backend/auth_bridge/backend/tests -p 'test_*.py'
-```
-
-### Документация Auth Bridge
-
-- [auth-bridge-server-install.md](docs/auth-bridge-server-install.md) — установка на сервер
-- [auth-bridge-ops.md](docs/auth-bridge-ops.md) — эксплуатация и мониторинг
 
 ## Стек технологий
 
@@ -181,13 +154,6 @@ python -m unittest discover -s backend/auth_bridge/backend/tests -p 'test_*.py'
 - **Фоновые задачи:** WorkManager
 - **Сериализация:** kotlinx.serialization
 
-### Backend
-
-- **Язык:** Python 3.12+
-- **Фреймворк:** FastAPI
-- **ASGI сервер:** Uvicorn
-- **Валидация:** Pydantic
-
 ## Структура проекта
 
 ```text
@@ -202,15 +168,8 @@ new_lostfilmatv/
 │   │   ├── res/                  Ресурсы (layouts, drawables, strings)
 │   │   └── AndroidManifest.xml
 │   └── build.gradle.kts
-├── backend/
-│   └── auth_bridge/              FastAPI сервис QR-авторизации
-│       ├── backend/
-│       │   ├── app/              FastAPI приложение
-│       │   └── tests/            Unit-тесты
-│       └── docker-compose.yml
 ├── docs/                         Документация
 │   ├── screenshots/              Скриншоты приложения
-│   ├── auth-bridge-*.md          Документация backend
 │   └── README.project.md         Описание проекта
 ├── scripts/                      Вспомогательные скрипты
 ├── .github/workflows/            CI/CD пайплайны
@@ -245,18 +204,12 @@ new_lostfilmatv/
 
 ## CI/CD
 
-GitHub Actions автоматически:
-- Собирает debug APK на каждый push
-- Запускает тесты и линтер
-- Собирает release APK для tagged commits
-- Публикует release на GitHub Releases
+При отправке изменений в `main` и в запросах на слияние с этой веткой GitHub Actions запускает модульные тесты, lint и сборку debug APK. Для публикации подписанного APK предусмотрен ручной запуск `release`.
 
 ## Дополнительная документация
 
 - [docs/README.project.md](docs/README.project.md) — подробное описание проекта
 - [docs/github-setup.md](docs/github-setup.md) — настройка GitHub репозитория
-- [docs/auth-bridge-server-install.md](docs/auth-bridge-server-install.md) — установка auth bridge
-- [docs/auth-bridge-ops.md](docs/auth-bridge-ops.md) — эксплуатация auth bridge
 
 ## Поддержка
 

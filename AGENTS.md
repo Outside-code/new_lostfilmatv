@@ -6,7 +6,7 @@
 
 ## Что это за проект
 
-Android TV приложение (`com.kraat.lostfilmnewtv`) для просмотра новых релизов и избранного с lostfilm.today. Вход выполняется напрямую в LostFilm. Для QR-входа приложение открывает временную форму в локальной сети.
+Android TV приложение (`com.outside.lostfilmnewtv`) для просмотра новых релизов и избранного с lostfilm.today. Вход выполняется напрямую в LostFilm. Для QR-входа приложение открывает временную форму в локальной сети.
 
 ---
 
@@ -33,12 +33,6 @@ app/                        Android TV клиент (Kotlin, Jetpack Compose for
   src/test/                 JVM unit-тесты (парсеры, DAO, poster resolver)
   src/androidTest/          Instrumented UI-тесты (Hilt + Compose Test)
 
-backend/
-  auth_bridge/
-    backend/                FastAPI-приложение (Python 3.12)
-      src/                  исходники
-      tests/                unittest-тесты
-
 docs/                       Дополнительная документация
 scripts/
   run-emulator.sh           Запуск AVD tv_test
@@ -52,7 +46,6 @@ scripts/
 |---|---|
 | JDK | 17 (Temurin) |
 | Android SDK | compileSdk 37.1, minSdk 29 |
-| Python | 3.12 |
 | Gradle | через wrapper `./gradlew` |
 
 Не вызывай `gradle` напрямую — только `./gradlew`.
@@ -84,21 +77,6 @@ scripts/
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-### Python / auth bridge
-
-```bash
-pip install ./backend/auth_bridge/backend
-python -m unittest discover -s backend/auth_bridge/backend/tests -p 'test_*.py'
-```
-
-### Запуск auth bridge локально
-
-```bash
-cd backend/auth_bridge
-cp .env.example .env   # заполни переменные
-docker compose up -d
-```
-
 ### Запуск эмулятора
 
 ```bash
@@ -109,11 +87,9 @@ docker compose up -d
 
 ## CI (GitHub Actions)
 
-**`pull-request-checks`** — срабатывает на push/PR в `main`:
-1. Устанавливает Python 3.12, прогоняет auth bridge тесты.
-2. Устанавливает JDK 17, прогоняет `testDebugUnitTest lint assembleDebug`.
+**`pull-request-checks`** запускает `./gradlew testDebugUnitTest lint assembleDebug` на JDK 17 для push и PR в `main`.
 
-**`release`** — срабатывает на push в `main`, создаёт подписанный release APK и GitHub Release.
+**`release`** запускается вручную и публикует подписанный APK в GitHub Releases.
 
 Переменные окружения для release-сборки:
 - `ANDROID_KEYSTORE_PATH` или `ANDROID_KEYSTORE_BASE64`
@@ -152,16 +128,7 @@ UI (Jetpack Compose for TV)
 
 ### QR-авторизация
 
-```
-TV (AuthRepository)
-  → AuthBridgeClient.createPairing()        POST /pairing
-  → показывает QR-код пользователю
-  → pollPairingStatus() каждые N секунд     GET  /pairing/{id}
-  → claimAndPersistSession()                POST /pairing/{id}/claim
-  → LostFilmSessionVerifier.verify(session) проверяет сессию на lostfilm.today
-  → AuthBridgeClient.finalizeClaim()        POST /pairing/{id}/finalize
-  → EncryptedSessionStore.save(session)     шифрует и сохраняет локально
-```
+Телевизор запускает временный `PhoneLoginServer` в домашней сети и показывает QR-код с локальным адресом. Вход с телефона и с пульта проходит через `AuthRepository.loginWithPassword` и `LostFilmLoginClient` на выбранном зеркале LostFilm. После проверки сессии приложение сохраняет её в `EncryptedSessionStore`.
 
 ### Кеш данных
 
