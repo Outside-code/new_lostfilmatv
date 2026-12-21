@@ -10,11 +10,6 @@
             <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
         <intent>
-            <action android:name="android.intent.action.CREATE_DOCUMENT" />
-            <category android:name="android.intent.category.OPENABLE" />
-            <data android:mimeType="application/json" />
-        </intent>
-        <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="*/*" />
@@ -41,6 +36,8 @@
     <application
         android:name=".LostFilmApplication"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -67,8 +64,7 @@
 
         <activity
             android:name=".playback.season.SeasonPlayerActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

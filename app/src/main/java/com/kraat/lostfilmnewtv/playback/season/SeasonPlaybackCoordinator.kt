@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.playback.season
 
+import androidx.core.net.toUri
 import android.content.Context
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
@@ -69,7 +70,7 @@ internal fun SeriesGuideSeason.playbackEpisodes(): List<SeriesGuideEpisode> = ep
 
 @Singleton
 class SeasonPlaybackCoordinator @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val repository: LostFilmRepository,
     private val preferences: PlaybackPreferencesStore,
     private val downloader: TorrServeTorrentDownloader,
@@ -151,7 +152,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
         val body = if (upload) {
             val bytes = try {
                 if (directUpload) downloader.downloadBytes(prepared) else
-                    context.contentResolver.openInputStream(android.net.Uri.parse(prepared))?.use { it.readBytes() }
+                    context.contentResolver.openInputStream(prepared.toUri())?.use { it.readBytes() }
                         ?: throw IOException("Не удалось прочитать торрент")
             } catch (_: IOException) {
                 throw EpisodePlaybackFailure("Не удалось получить торрент выбранной серии с LostFilm.")
@@ -188,7 +189,7 @@ class SeasonPlaybackCoordinator @Inject constructor(
         return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw torrServeFailure(response.code, headers.containsKey("Authorization"))
-                response.body?.string() ?: throw EpisodePlaybackFailure("TorrServe вернул пустой ответ")
+                response.body.string()
             }
         } catch (failure: EpisodePlaybackFailure) {
             throw failure

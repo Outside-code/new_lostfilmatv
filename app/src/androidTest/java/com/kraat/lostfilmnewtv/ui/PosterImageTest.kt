@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.ui
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -12,7 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import coil3.request.ImageRequest
@@ -26,7 +28,7 @@ import org.junit.Test
 
 class PosterImageTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     @Test
     fun portraitRendersAndLandscapeStaysHiddenEvenWhenCached() {
@@ -41,7 +43,7 @@ class PosterImageTest {
                 Row {
                     PosterImage(portrait, null, slot("portrait"), placeholderTitle = "Портрет")
                     PosterImage(landscape, null, slot("landscape"), placeholderTitle = "Фильм")
-                    PosterImage(null, null, slot("cached"), cachedThumbnail = landscape, placeholderTitle = "Фильм")
+                    PosterImage(null, null, slot("cached"), thumbnailRequest = landscape, placeholderTitle = "Фильм")
                     PosterImage(square, null, slot("square"), placeholderTitle = "Фильм")
                     PosterImage(square, null, slot("schedule"), allowSquare = true, placeholderTitle = "Расписание")
                 }
@@ -55,6 +57,29 @@ class PosterImageTest {
         assertEquals(Color.Black, centerPixel("cached"))
         assertEquals(Color.Black, centerPixel("square"))
         assertEquals(Color.Blue, centerPixel("schedule"))
+    }
+
+    @Test
+    fun portraitPreviewGivesWayToTheFullPoster() {
+        val previewLoaded = AtomicInteger()
+        val fullLoaded = AtomicInteger()
+        val preview = imageRequest(120, 160, Color.Blue, previewLoaded)
+        val full = mutableStateOf<ImageRequest?>(null)
+        composeRule.setContent {
+            LostFilmTheme {
+                PosterImage(
+                    model = full.value,
+                    contentDescription = null,
+                    modifier = Modifier.size(65.dp, 96.dp).testTag("season"),
+                    thumbnailRequest = preview,
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) { previewLoaded.get() > 0 }
+        assertEquals(Color.Blue, centerPixel("season"))
+        composeRule.runOnIdle { full.value = imageRequest(300, 450, Color.Green, fullLoaded) }
+        composeRule.waitUntil(timeoutMillis = 10_000) { fullLoaded.get() > 0 }
+        assertEquals(Color.Green, centerPixel("season"))
     }
 
     @Test

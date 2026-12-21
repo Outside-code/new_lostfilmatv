@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
+import androidx.core.net.toUri
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.ui.theme.titleFont
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
@@ -7,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -822,7 +822,7 @@ fun SettingsScreen(
                                         onClick = {
                                             try {
                                                 context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Outside-code/new_lostfilmatv")).apply {
+                                                    Intent(Intent.ACTION_VIEW, "https://github.com/Outside-code/new_lostfilmatv".toUri()).apply {
                                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                     },
                                                 )

@@ -1,9 +1,11 @@
 package com.kraat.lostfilmnewtv.ui.overview
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -22,7 +24,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land")
 class SeriesOverviewFocusTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     @Test
     fun seriesActionsHaveVisibleFocusAndRespondToRemoteKeys() {

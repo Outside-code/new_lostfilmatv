@@ -1,8 +1,9 @@
 package com.kraat.lostfilmnewtv.ui.home
+import androidx.compose.runtime.mutableIntStateOf
 import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import com.kraat.lostfilmnewtv.ui.theme.titleFont
-import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 import androidx.activity.compose.BackHandler
 import com.kraat.lostfilmnewtv.data.model.CatalogSort
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
@@ -64,6 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.imageLoader
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.ui.guide.guideFrameUrl
+import com.kraat.lostfilmnewtv.ui.components.posterSource
+import com.kraat.lostfilmnewtv.ui.components.rememberPosterRequestFactory
 import com.kraat.lostfilmnewtv.ui.components.rememberBackdropImageRequest
 import com.kraat.lostfilmnewtv.ui.components.TvBackdrop
 import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
@@ -88,6 +91,7 @@ import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
 import com.kraat.lostfilmnewtv.ui.theme.HomeStatusError
 import com.kraat.lostfilmnewtv.ui.theme.HomeTextSecondary
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -127,6 +131,7 @@ fun HomeScreen(
     playbackHistory: List<PlaybackHistoryEntry> = emptyList(),
     onPosterActionsClick: ((ReleaseSummary) -> Unit)? = null,
     filterPreferences: PlaybackPreferencesStore? = null,
+    onWarmSeries: () -> Unit = {},
 ) {
     val focusState by if (focusStateFlow != null) {
         focusStateFlow.collectAsStateWithLifecycle()
@@ -206,10 +211,10 @@ fun HomeScreen(
     var startupContentFocusPending by rememberSaveable { mutableStateOf(false) }
     var openedPosterKey by rememberSaveable { mutableStateOf<String?>(null) }
     var returningPosterKey by remember { mutableStateOf<String?>(null) }
-    var menuReturnFocusRequestVersion by remember { mutableStateOf(0) }
+    var menuReturnFocusRequestVersion by remember { mutableIntStateOf(0) }
     var initialMenuFocusIgnored by remember { mutableStateOf(false) }
     var isSwitchingModeFromRail by remember { mutableStateOf(false) }
-    var contentReturnFocusRequestVersion by remember { mutableStateOf(0) }
+    var contentReturnFocusRequestVersion by remember { mutableIntStateOf(0) }
     var isContentRailFocused by remember(activeRailId) { mutableStateOf(false) }
     var isHomeMenuFocused by rememberSaveable { mutableStateOf(true) }
     val shouldShowHomeMenuLabels = state.isHomeMenuLabelsEnabled || isHomeMenuFocused
@@ -351,8 +356,16 @@ fun HomeScreen(
                 ),
             )
         }
-        HomeBackdrop(item = focusedItem)
-        if (SERIES_ONLY && isAllNewMode) {
+        var firstBackdropReady by remember(state.selectedMode) { mutableStateOf(false) }
+        HomeBackdrop(item = focusedItem, onSettled = { firstBackdropReady = true })
+        if (isAllNewMode && isHomeMenuFocused && !isContentRailFocused && state.items.isNotEmpty() &&
+            state.isSeriesModeVisible && state.seriesStatus != SeriesStatus.Favorites
+        ) {
+            // A missing or slow backdrop must not block catalog preparation indefinitely.
+            LaunchedEffect(Unit) { delay(1_800); firstBackdropReady = true }
+            if (firstBackdropReady) WarmSeriesRow(state.seriesItems, onWarmSeries)
+        }
+        if (SERIES_ONLY && isAllNewMode && isContentRailFocused) {
             val frame = remember(focusedItem?.detailsUrl, focusedItem?.posterUrl, focusedItem?.backdropUrl) {
                 focusedItem?.guideFrameUrl()
             }
@@ -651,7 +664,7 @@ private fun HomeHeroStage(
         val appearance = LocalAppearance.current.value
         val title = item?.titleRu.orEmpty()
         Text(
-            text = if (appearance == LostFilmAppearance.RED_LABEL) title.uppercase(Locale.getDefault()) else title,
+            text = if (appearance == LostFilmAppearance.RED_LABEL) title.uppercase(LocalLocale.current.platformLocale) else title,
             fontFamily = titleFont,
             color = TextPrimary,
             fontSize = if (appearance == LostFilmAppearance.RED_LABEL && title.length < 24) 48.sp else 34.sp,
@@ -836,23 +849,62 @@ private fun Int.formatFavoriteSeriesCount(): String {
     return "$this $suffix"
 }
 
+// Only work while the menu is idle. Leave the first slots on a cold launch to the visible row.
 @Composable
-private fun HomeBackdrop(item: ReleaseSummary?) {
-    val nativeBackdrop = remember(item?.posterUrl) { item?.posterUrl?.let(::lostFilmBackdropUrl) }
-    val backdrop = (item?.backdropUrl?.takeIf(String::isNotBlank) ?: nativeBackdrop) to nativeBackdrop
+private fun WarmSeriesRow(items: List<ReleaseSummary>, onWarmSeries: () -> Unit) {
+    if (items.isEmpty()) {
+        LaunchedEffect(Unit) {
+            onWarmSeries()
+        }
+        return
+    }
+
+    val loader = LocalContext.current.imageLoader
+    val requestForPoster = rememberPosterRequestFactory()
+    val posters = remember(items) { items.take(6).mapNotNull { it.posterSource() }.distinct() }
+    LaunchedEffect(loader, posters, requestForPoster) {
+        delay(250)
+        posters.chunked(2).forEach { batch ->
+            coroutineScope {
+                batch.forEach { poster -> launch { loader.execute(requestForPoster(poster)) } }
+            }
+        }
+    }
+
+    val (url, fallback) = rememberHomeBackdrop(items.first())
+    if (url == null) return
+    val request = rememberBackdropImageRequest(url, fallbackUrl = fallback)
+    LaunchedEffect(loader, request) {
+        delay(350)
+        loader.execute(request)
+    }
+}
+
+@Composable
+internal fun rememberHomeBackdrop(item: ReleaseSummary?): Pair<String?, String?> =
+    remember(item?.posterUrl, item?.backdropUrl) {
+        val fallback = item?.posterUrl?.let(::lostFilmBackdropUrl)
+        (item?.backdropUrl?.takeIf(String::isNotBlank) ?: fallback) to fallback
+    }
+
+@Composable
+private fun HomeBackdrop(item: ReleaseSummary?, onSettled: () -> Unit) {
+    val backdrop = rememberHomeBackdrop(item)
     var settledBackdrop by remember { mutableStateOf(backdrop) }
     LaunchedEffect(backdrop) {
         if (settledBackdrop != backdrop) {
             // Held D-pad keys should move focus without decoding a full-size backdrop per card.
-            if (settledBackdrop.first != null) delay(140)
+            if (settledBackdrop.first != null) delay(90)
             settledBackdrop = backdrop
         }
     }
+    val visible = if (settledBackdrop.first == null) backdrop else settledBackdrop
     TvBackdrop(
-        settledBackdrop.first,
-        crossfadeMillis = 150,
+        visible.first,
+        crossfadeMillis = 90,
         cacheInMemory = false,
-        fallbackUrl = settledBackdrop.second,
+        fallbackUrl = visible.second,
+        onSettled = onSettled,
     )
 }
 

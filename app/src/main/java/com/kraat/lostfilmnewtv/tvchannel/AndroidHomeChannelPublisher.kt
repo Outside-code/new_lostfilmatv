@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.tvchannel
 
+import androidx.core.graphics.createBitmap
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -149,7 +150,7 @@ class AndroidHomeChannelPublisher(
         }
         val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 256
         val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 256
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
         drawable.draw(canvas)

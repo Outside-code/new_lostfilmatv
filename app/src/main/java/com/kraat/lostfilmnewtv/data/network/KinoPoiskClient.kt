@@ -52,7 +52,7 @@ open class KinoPoiskClient(
                     Log.w(TAG, "KP search failed: HTTP ${response.code} for query='$query'")
                     return@withContext null
                 }
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body.string()
                 val json = JSONObject(body)
                 val films = json.optJSONArray("films")
                 if (films == null || films.length() == 0) {
@@ -118,7 +118,7 @@ open class KinoPoiskClient(
                     Log.w(TAG, "KP film details failed: HTTP ${response.code} for filmId=$filmId")
                     return@withContext null
                 }
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body.string()
                 val json = JSONObject(body)
 
                 KinoPoiskFilmDetails(
@@ -154,7 +154,7 @@ open class KinoPoiskClient(
                     Log.w(TAG, "KP seasons failed: HTTP ${response.code} for filmId=$filmId")
                     return@withContext null
                 }
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body.string()
                 val json = JSONObject(body)
                 val items = json.optJSONArray("items") ?: return@withContext null
 

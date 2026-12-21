@@ -27,7 +27,11 @@ object TestNetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): okhttp3.OkHttpClient = okhttp3.OkHttpClient()
+    fun provideOkHttpClient(requests: TestDownloadRequests): okhttp3.OkHttpClient =
+        okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            requests.urls.add(chain.request().url.toString())
+            throw java.io.IOException("No external transfers in instrumented tests")
+        }.build()
 
     @Provides
     @Singleton
@@ -39,4 +43,9 @@ object TestNetworkModule {
             originalReleaseYear: Int?,
         ): TmdbImageUrls? = null
     }
+}
+
+@Singleton
+class TestDownloadRequests @javax.inject.Inject constructor() {
+    val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
 }

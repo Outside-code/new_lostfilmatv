@@ -181,7 +181,7 @@ fun ScheduleScreen(
                 )
 
                 else -> {
-                    val days = state.schedule?.days.orEmpty()
+                    val days = state.schedule.days
                     val todayDate = days.firstOrNull { it.isToday }?.date ?: LocalDate.now()
                     val (initialDayIndex, initialRowIndex) = remember(state.favoritesOnly) {
                         initialFocusPosition(days, todayDate, focusedRow.value)

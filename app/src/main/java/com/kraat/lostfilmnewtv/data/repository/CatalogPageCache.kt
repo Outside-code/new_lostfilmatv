@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.data.repository
 
+import com.kraat.lostfilmnewtv.data.commitChanges
+import androidx.core.content.edit
 import android.content.Context
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
@@ -102,14 +104,14 @@ class CatalogPageCache @Inject constructor(@ApplicationContext context: Context)
         if (generation != expectedGeneration) return
         val existing = readSnapshot(kind)
         if (existing?.server == snapshot.server && existing.fetchedAt > snapshot.fetchedAt) return
-        preferences.edit().putString(kind.name, Json.encodeToString(snapshot)).apply()
+        preferences.edit { putString(kind.name, Json.encodeToString(snapshot)) }
     }
 
     @Synchronized
     internal fun clear() {
         generation++
         guides.listFiles()?.forEach { it.delete() }
-        if (!preferences.edit().clear().commit()) throw IOException("Couldn't clear cached catalog pages")
+        if (!preferences.commitChanges { clear() }) throw IOException("Couldn't clear cached catalog pages")
     }
 
     private fun readSnapshot(kind: ReleaseKind): Snapshot? {

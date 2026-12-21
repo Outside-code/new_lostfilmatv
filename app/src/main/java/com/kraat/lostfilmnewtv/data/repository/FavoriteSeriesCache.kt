@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.data.repository
 
+import com.kraat.lostfilmnewtv.data.commitChanges
+import androidx.core.content.edit
 import android.content.Context
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,9 +33,9 @@ class FavoriteSeriesCache @Inject constructor(@ApplicationContext context: Conte
     fun releaseOwner(): String? = preferences.getString("release_owner", null)
 
     fun writeReleaseOwner(sessionKey: String?): Boolean =
-        preferences.edit().putString("release_owner", sessionKey).commit()
+        preferences.commitChanges { putString("release_owner", sessionKey) }
 
     fun write(snapshot: Snapshot) {
-        preferences.edit().putString("snapshot", Json.encodeToString(snapshot)).apply()
+        preferences.edit { putString("snapshot", Json.encodeToString(snapshot)) }
     }
 }

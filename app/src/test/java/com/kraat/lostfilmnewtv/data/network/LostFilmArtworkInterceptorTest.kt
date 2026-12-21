@@ -19,7 +19,10 @@ import coil3.size.Size
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import java.net.SocketTimeoutException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -145,6 +148,36 @@ class LostFilmArtworkInterceptorTest {
 
         assertEquals(fallback, interceptor.intercept(chain).request.data)
         assertEquals(listOf(fallback), chain.urls)
+    }
+
+    @Test
+    fun largeSeasonDownloadsLeaveThumbnailsAndBackdropsFreeToLoad() = runTest {
+        val interceptor = LostFilmArtworkInterceptor()
+        val release = CompletableDeferred<Unit>()
+        var started = 0
+        val large = (1..3).map { id ->
+            val request = ImageRequest.Builder(context)
+                .data("${LostFilmBaseUrl.TODAY}/Static/Images/$id/Posters/image_s1.jpg")
+                .apply { extras.set(PREFER_LOSTFILM_PORTRAIT, true) }
+                .portraitRequest()
+                .build()
+            async(start = CoroutineStart.UNDISPATCHED) {
+                interceptor.intercept(RecordingChain(request, handler = {
+                    started++
+                    release.await()
+                    success(it)
+                }))
+            }
+        }
+        assertEquals(2, started)
+        assertTrue(interceptor.intercept(recordingChain { success(it) }) is SuccessResult)
+        val backdrop = ImageRequest.Builder(context).data("${LostFilmBaseUrl.TODAY}/Static/Images/1/Posters/poster.jpg")
+            .backdropRequest(null).build()
+        assertTrue(interceptor.intercept(RecordingChain(backdrop, handler = { success(it, 80, 40) })) is SuccessResult)
+        assertEquals(2, started)
+        release.complete(Unit)
+        large.forEach { assertTrue(it.await() is SuccessResult) }
+        assertEquals(3, started)
     }
 
     @Test
@@ -334,6 +367,46 @@ class LostFilmArtworkInterceptorTest {
 
         assertTrue(LostFilmArtworkInterceptor().intercept(chain) is SuccessResult)
         assertEquals(listOf(url, url), chain.urls)
+    }
+
+    @Test
+    fun visiblePosterRecoversAfterNetworkTimeoutWithoutRefocusing() = runTest {
+        val url = "https://image.tmdb.org/t/p/w342/poster.jpg"
+        val model = ImageRequest.Builder(context).data(url).portraitRequest(visible = true).build()
+        var attempts = 0
+        val chain = RecordingChain(model, handler = {
+            if (++attempts == 1) ErrorResult(null, it, SocketTimeoutException("Temporary failure")) else success(it)
+        })
+        assertTrue(LostFilmArtworkInterceptor().intercept(chain) is SuccessResult)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun recoveryIsBoundedAndSkipsPrefetchAndPermanentErrors() = runTest {
+        val url = "https://image.tmdb.org/t/p/w342/poster.jpg"
+        for ((visible, code, expectedCalls) in listOf(
+            Triple(false, 503, 1),
+            Triple(true, 503, 2),
+            Triple(true, 404, 1),
+            Triple(true, 410, 1),
+        )) {
+            val model = ImageRequest.Builder(context).data(url).portraitRequest(visible = visible).build()
+            val chain = RecordingChain(model, handler = { httpError(it, code) })
+            assertTrue(LostFilmArtworkInterceptor().intercept(chain) is ErrorResult)
+            assertEquals(expectedCalls, chain.urls.size)
+        }
+    }
+
+    @Test
+    fun leavingTheCardCancelsDelayedRecovery() = runTest {
+        val model = ImageRequest.Builder(context).data("https://image.tmdb.org/t/p/w342/poster.jpg")
+            .portraitRequest(visible = true).build()
+        val chain = RecordingChain(model, handler = { httpError(it, 503) })
+        val job = async(start = CoroutineStart.UNDISPATCHED) { LostFilmArtworkInterceptor().intercept(chain) }
+        assertTrue(job.isActive)
+        job.cancel()
+        job.join()
+        assertEquals(1, chain.urls.size)
     }
 
     @Test fun guideFrameRetriesTheSameEpisodeWithoutPortraitOrPrivateQuery() = runTest {

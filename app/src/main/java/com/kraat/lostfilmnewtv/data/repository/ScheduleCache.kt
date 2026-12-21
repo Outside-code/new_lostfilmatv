@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.data.repository
 
+import androidx.core.content.edit
 import android.content.Context
 import com.kraat.lostfilmnewtv.data.model.ScheduleMonth
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,7 +32,7 @@ class ScheduleCache @Inject constructor(@ApplicationContext context: Context) {
         if (previous?.server == snapshot.server && previous.day == snapshot.day &&
             previous.fetchedAt > snapshot.fetchedAt
         ) return
-        preferences.edit().putString("snapshot", Json.encodeToString(snapshot)).apply()
+        preferences.edit { putString("snapshot", Json.encodeToString(snapshot)) }
     }
 
     private fun readSnapshot(): Snapshot? {

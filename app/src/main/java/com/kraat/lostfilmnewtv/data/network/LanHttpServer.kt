@@ -2,6 +2,7 @@ package com.kraat.lostfilmnewtv.data.network
 
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -53,7 +54,7 @@ internal abstract class LanHttpServer(private val ip: String, private val port: 
                         }
                     } catch (_: RejectedExecutionException) {
                         sockets.remove(client)
-                        runCatching { client.close() }
+                        client.closeQuietly()
                     }
                 }
             }
@@ -61,10 +62,18 @@ internal abstract class LanHttpServer(private val ip: String, private val port: 
     }
 
     fun stop() {
-        runCatching { listener.close() }
+        listener.closeQuietly()
         synchronized(sockets) {
             workers.shutdown()
-            sockets.forEach { runCatching { it.close() } }
+            sockets.forEach { it.closeQuietly() }
+        }
+    }
+
+    private fun Closeable.closeQuietly() {
+        try {
+            close()
+        } catch (_: IOException) {
+            // Continue closing remaining sockets even if one peer has disconnected.
         }
     }
 

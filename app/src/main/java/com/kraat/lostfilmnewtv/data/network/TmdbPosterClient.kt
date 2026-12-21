@@ -79,8 +79,7 @@ open class TmdbPosterClient(
             if (!response.isSuccessful) {
                 throw IOException("TMDB HTTP ${response.code} for $url")
             }
-            val body = response.body?.string()
-                ?: throw IOException("Empty TMDB response body")
+            val body = response.body.string()
 
             val json = JSONObject(body)
             val results = json.optJSONArray("results") ?: return@use TmdbSearchPage(emptyList())
@@ -161,7 +160,7 @@ open class TmdbPosterClient(
                 Log.w(TAG, "TMDB image fetch failed: HTTP ${response.code} for $url")
                 return null
             }
-            val body = response.body?.string() ?: return null
+            val body = response.body.string()
             val json = JSONObject(body)
 
             val posterPath = extractBestImagePath(json.optJSONArray("posters"), localized = localized)
@@ -266,8 +265,7 @@ open class TmdbPosterClient(
             tmdbRequests.awaitTurn(Priority.METADATA)
             okHttpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    val body = response.body?.string()
-                    if (body == null) return null
+                    val body = response.body.string()
                     return JSONObject(body).optString("overview", "")
                         .trim()
                         .takeIf { it.isNotBlank() }
@@ -334,7 +332,7 @@ open class TmdbPosterClient(
                 Log.w(TAG, "TMDB rating fetch failed: HTTP ${response.code} for $endpoint")
                 return@withContext null
             }
-            val body = response.body?.string() ?: return@withContext null
+            val body = response.body.string()
             JSONObject(body).optTmdbRating()
         }
     }

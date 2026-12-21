@@ -32,7 +32,6 @@ class SeasonPlaylistTest {
     @Test(expected = IOException::class) fun missingVideoDoesNotProduceUnplayableLink() = runTest {
         val emptyTorrent = """{"hash":"1234567890123456789012345678901234567890","file_stats":[]}"""
         awaitTorrentStreamUrl("http://127.0.0.1:8090", emptyTorrent) { emptyTorrent }
-        Unit
     }
 
     @Test fun waitsForFilesWhenTorrServeReturnsOnlyTheHashAtFirst() = runTest {
@@ -64,7 +63,6 @@ class SeasonPlaylistTest {
 
     @Test(expected = IOException::class) fun neverStartWrongSeason() = runTest {
         awaitTorrentStreamUrl("http://127.0.0.1:8090", westworld, 2, 1) { westworld }
-        Unit
     }
     @Test fun videoDimensionsAreNotEpisodeNumbers() = runTest {
         val response = """{"hash":"1234567890123456789012345678901234567890","file_stats":[

@@ -301,6 +301,72 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun openingSeriesJoinsIdleRequestWithoutChangingNewReleasesOrDuplicatingThePage() = runTest(dispatcher) {
+        val release = summary(detailsUrl = "https://www.lostfilm.today/series/First/season_1/episode_1/")
+        val series = summary(detailsUrl = "https://www.lostfilm.today/series/Other")
+        val response = CompletableDeferred<Unit>()
+        val repository = FakeLostFilmRepository(
+            pageResults = mapOf(1 to PageState.Content(1, listOf(release), false, false)),
+            seriesFlows = mapOf(1 to flow {
+                response.await()
+                emit(PageState.Content(1, listOf(series), true, false))
+            }),
+        )
+        val viewModel = createViewModel(repository, SavedStateHandle(), ioDispatcher = dispatcher)
+        viewModel.onStart()
+        advanceUntilIdle()
+        viewModel.warmSeriesCatalog()
+        viewModel.warmSeriesCatalog()
+        advanceUntilIdle()
+        assertEquals(HomeFeedMode.AllNew, viewModel.uiState.value.selectedMode)
+        assertEquals(listOf(release), viewModel.uiState.value.items)
+        assertEquals(listOf(1), repository.seriesRequests)
+
+        viewModel.onModeSelected(HomeFeedMode.Series)
+        response.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(series), viewModel.uiState.value.seriesItems)
+        assertEquals(listOf(1), repository.seriesRequests)
+        assertTrue(viewModel.uiState.value.seriesHasNextPage)
+    }
+
+    @Test
+    fun openingSeriesRetriesFailedWarmup() = runTest(dispatcher) {
+        val item = summary(detailsUrl = "https://www.lostfilm.today/series/First")
+        val page = PageState.Content(1, listOf(item), false, false)
+        val repository = FakeLostFilmRepository(
+            pageResults = mapOf(1 to page),
+            seriesResults = mutableMapOf(1 to PageState.Error(pageNumber = 1, message = "Offline")),
+        )
+        val viewModel = createViewModel(repository, SavedStateHandle(), ioDispatcher = dispatcher)
+        viewModel.onStart()
+        advanceUntilIdle()
+        viewModel.warmSeriesCatalog()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.seriesModeState is HomeModeContentState.Error)
+        repository.seriesResults[1] = page
+        viewModel.onModeSelected(HomeFeedMode.Series)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 1), repository.seriesRequests)
+        assertEquals(listOf(item), viewModel.uiState.value.seriesItems)
+    }
+
+    @Test
+    fun hiddenCatalogIsNeverWarmed() = runTest(dispatcher) {
+        val item = summary(detailsUrl = "https://www.lostfilm.today/series/First")
+        val repository = FakeLostFilmRepository(
+            pageResults = mapOf(1 to PageState.Content(1, listOf(item), false, false)),
+        )
+        val viewModel = createViewModel(repository, SavedStateHandle(), ioDispatcher = dispatcher)
+        viewModel.onStart()
+        advanceUntilIdle()
+        viewModel.onHomeModeVisibilityChanged(HomeFeedMode.Series, false)
+        viewModel.warmSeriesCatalog()
+        advanceUntilIdle()
+        assertTrue(repository.seriesRequests.isEmpty())
+    }
+
+    @Test
     fun freshSeriesPageReplacesBundledSnapshotAndEnablesPaging() = runTest(dispatcher) {
         val bundled = summary(detailsUrl = "https://www.lostfilm.today/series/Bundled")
         val fresh = summary(detailsUrl = "https://www.lostfilm.today/series/Live")

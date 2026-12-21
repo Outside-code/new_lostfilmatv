@@ -204,7 +204,7 @@ class AuthenticatedLostFilmHttpClientTest {
 
         client.fetchMoviesPage(pageNumber = 2, sort = CatalogSort.Rating)
 
-        assertEquals("https://www.lostfilm.today/movies/?type=search&s=1&t=0&o=20", capturedRequest?.url.toString())
+        assertEquals("https://www.lostfilm.today/movies/?type=search&s=1&t=0&o=20", capturedRequest.url.toString())
     }
 
     @Test
@@ -235,7 +235,7 @@ class AuthenticatedLostFilmHttpClientTest {
             status = SeriesStatus.Completed,
         )
 
-        requireNotNull(capturedRequest?.body).writeTo(buffer)
+        requireNotNull(capturedRequest.body).writeTo(buffer)
         assertEquals("act=serial&type=search&o=20&s=4&t=5", buffer.readUtf8())
     }
 

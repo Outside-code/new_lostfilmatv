@@ -1,6 +1,13 @@
 package com.kraat.lostfilmnewtv.playback
 
 import android.content.Context
+import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.ContextWrapper
+import android.database.MatrixCursor
+import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequest
@@ -26,6 +33,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mockingDetails
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -51,11 +61,11 @@ class LocalMaintenanceTest {
     }
 
     @Test
-    @OptIn(ExperimentalCoilApi::class)
+    @OptIn(ExperimentalCoilApi::class, coil3.annotation.DelicateCoilApi::class)
     fun weeklyCleanupClearsPostersAndCatalogAndKeepsLocalSettings() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = PlaybackPreferencesStore(context)
-        preferences.writeHomeMoviesEnabled(false)
+        preferences.writeHomeSeriesEnabled(false)
         val diskCache = DiskCache.Builder().directory(context.cacheDir.resolve("cleanup-test")).build()
         val oldLoader = context.imageLoader
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(context).diskCache { diskCache }.build())
@@ -76,21 +86,39 @@ class LocalMaintenanceTest {
             assertEquals(ListenableWorker.Result.success(), worker.doWork())
             assertNull(diskCache.openSnapshot("test-poster"))
             assertNull(catalog.read(ReleaseKind.MOVIE, BASE_URL, 1L))
-            assertEquals(false, preferences.readHomeMoviesEnabled())
+            assertEquals(false, preferences.readHomeSeriesEnabled())
         } finally {
             SingletonImageLoader.setUnsafe(oldLoader)
         }
     }
 
     @Test
-    @Config(sdk = [28])
-    fun androidNineCanReadLastAutomaticBackupFromAnotherScreenInstance() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Config(sdk = [29])
+    fun androidTenReadsLatestAutomaticBackupFromDownloadsAfterRestart() {
+        val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val first = ContentUris.withAppendedId(downloads, 1)
+        val second = ContentUris.withAppendedId(downloads, 2)
+        val storage = mock(ContentResolver::class.java)
+        val bytes = ByteArrayOutputStream()
+        `when`(storage.insert(eq(downloads), any(ContentValues::class.java))).thenReturn(first, second)
+        `when`(storage.openOutputStream(first, "wt")).thenReturn(ByteArrayOutputStream())
+        `when`(storage.openOutputStream(second, "wt")).thenReturn(bytes)
+        `when`(storage.update(any(), any(), any(), any())).thenReturn(1)
+        `when`(storage.query(eq(downloads), any(), any(), any(), any())).thenAnswer {
+            MatrixCursor(arrayOf(MediaStore.Downloads._ID)).apply {
+                if (bytes.size() > 0) addRow(arrayOf<Any>(2L))
+                addRow(arrayOf<Any>(1L))
+            }
+        }
+        `when`(storage.openInputStream(second)).thenAnswer { bytes.toByteArray().inputStream() }
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getContentResolver() = storage
+        }
         val preferences = PlaybackPreferencesStore(context)
         val writer = SettingsBackupFiles(context)
         writer.saveAutomatic(preferences.settingsBackup().encode())
 
-        preferences.writeHomeMoviesEnabled(false)
+        preferences.writeHomeSeriesEnabled(false)
         writer.saveAutomatic(preferences.settingsBackup().encode())
 
         val restored = SettingsBackupFiles(context).readLatestAutomatic()?.let(SettingsBackup::decode)

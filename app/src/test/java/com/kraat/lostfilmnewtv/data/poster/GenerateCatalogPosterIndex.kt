@@ -160,6 +160,9 @@ class GenerateCatalogPosterIndex {
             title = item.titleRu,
             originalTitle = item.episodeTitleRu,
             releaseDate = item.releaseDateRu,
+            imageId = item.posterUrl.toHttpUrlOrNull()?.pathSegments
+                ?.takeIf { item.kind == ReleaseKind.SERIES && it.take(2) == listOf("Static", "Images") }
+                ?.getOrNull(2)?.toIntOrNull(),
             availability = item.availabilityLabel,
             year = item.originalReleaseYear,
         )

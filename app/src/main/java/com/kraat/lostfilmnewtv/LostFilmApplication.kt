@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.directory
 import coil3.network.CacheStrategy
+import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.NetworkFetcher
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
@@ -88,6 +89,7 @@ class LostFilmApplication : Application(), Configuration.Provider, SingletonImag
                 add(NetworkFetcher.Factory(
                     networkClient = { imageClient.asNetworkClient() },
                     cacheStrategy = { CacheSuccessfulArtwork },
+                    concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
                 ))
                 add(LostFilmArtworkInterceptor(catalogPosterIndex = { catalogPosterIndex.get() }))
                 add(TmdbImageInterceptor())

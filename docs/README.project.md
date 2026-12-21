@@ -4,7 +4,7 @@
 
 ## Сборка и тесты
 
-Используйте JDK 17, Android SDK Platform 36 и Gradle Wrapper из репозитория. Минимальная версия Android для запуска — 9 (API 28).
+Используйте JDK 17, Android SDK Platform 37.1 и Gradle Wrapper из репозитория. Минимальная версия Android для запуска — 10 (API 29).
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lint

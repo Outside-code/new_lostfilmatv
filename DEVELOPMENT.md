@@ -7,8 +7,8 @@
 | Зависимость | Версия |
 |---|---|
 | JDK | 17 |
-| Android SDK | compileSdk 35, minSdk 28 |
-| Gradle | 8.x (wrapper включен) |
+| Android SDK | compileSdk 37.1, minSdk 29 |
+| Gradle | 9.9.4 (wrapper включен) |
 | Python | 3.12+ (для auth bridge) |
 | Docker | Опционально, для auth bridge |
 

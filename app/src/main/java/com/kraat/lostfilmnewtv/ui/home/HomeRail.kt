@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.ui.home
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import coil3.decode.BlackholeDecoder
 import coil3.imageLoader
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import coil3.request.CachePolicy
@@ -57,9 +59,12 @@ import com.kraat.lostfilmnewtv.ui.components.rememberShimmerSkeletonBrush
 import com.kraat.lostfilmnewtv.ui.components.PosterCard
 import com.kraat.lostfilmnewtv.ui.components.PosterSource
 import com.kraat.lostfilmnewtv.ui.components.posterSource
+import com.kraat.lostfilmnewtv.ui.components.rememberBackdropImageRequest
 import com.kraat.lostfilmnewtv.ui.components.rememberPosterRequestFactory
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelBorder
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelSurfaceStrong
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -74,8 +79,62 @@ private const val CATALOG_POSTERS_BEHIND = 2
 private const val POSTERS_AHEAD = 10
 private const val POSTERS_BEHIND = 8
 private const val POSTER_PREFETCH_CONCURRENCY = 3
+private const val NEW_RELEASES_LOOKAHEAD = 5
 private val HOME_RAIL_CARD_SPACING = 9.dp
+
+internal fun posterPrefetchIndices(
+    first: Int,
+    last: Int,
+    count: Int,
+    catalogBudget: Int?,
+    reverse: Boolean,
+): List<Int> {
+    val forward = if (reverse) -1 else 1
+    val leading = if (reverse) first - 1 else last + 1
+    val trailing = if (reverse) last + 1 else first - 1
+    val trailingCount = if (reverse) count - last - 1 else first
+    val behind = minOf(trailingCount, if (catalogBudget == null) POSTERS_BEHIND else CATALOG_POSTERS_BEHIND)
+    val ahead = catalogBudget?.minus(behind) ?: POSTERS_AHEAD
+    return buildList {
+        // Put the next two covers first. Keep both edges ready for a change of direction.
+        repeat(maxOf(ahead, behind + 1)) { distance ->
+            if (distance < ahead) {
+                val index = leading + forward * distance
+                if (index in 0 until count) add(index)
+            }
+            if (distance in 1..behind) add(trailing - forward * (distance - 1))
+        }
+    }
+}
+
+// Keep the in-flight download when a neighbour becomes the selected card. Never store
+// BlackholeDecoder's empty image in the memory cache used by the visible backdrop.
+@Composable
+private fun WarmAdjacentBackdrops(items: List<ReleaseSummary>, index: Int, reverse: Boolean) {
+    val loader = LocalContext.current.imageLoader
+    for (offset in 0..2) {
+        val item = items.getOrNull(if (reverse) index - offset else index + offset) ?: break
+        key(item.detailsUrl) {
+            val (url, fallback) = rememberHomeBackdrop(item)
+            if (url != null) {
+                val request = rememberBackdropImageRequest(url, fallbackUrl = fallback)
+                LaunchedEffect(loader, request) {
+                    if (offset == 0) return@LaunchedEffect
+                    delay(60)
+                    loader.execute(
+                        request.newBuilder()
+                            .memoryCachePolicy(CachePolicy.DISABLED)
+                            .decoderFactory(BlackholeDecoder.Factory())
+                            .build(),
+                    )
+                }
+            }
+        }
+    }
+}
+
 private class RailStep {
+    var lastFocusedIndex: Int? = null
     var pendingIndex: Int? = null
     var job: Job? = null
 
@@ -111,9 +170,9 @@ fun HomeRail(
     onItemFocused: (String) -> Unit,
     onRailFocusChanged: (Boolean) -> Unit,
     onOpenDetails: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onMoveToNextMode: (() -> Unit)? = null,
     onEndReached: () -> Unit,
-    modifier: Modifier = Modifier,
     pageWarmupDistance: Int = 0,
     nextPage: Int? = null,
     seriesWithNewEpisodes: Set<String> = emptySet(),
@@ -155,7 +214,7 @@ fun HomeRail(
     }
     SideEffect { previousItemKeys = itemKeys }
     var handledReturnFocusRequestVersion by remember(railId) {
-        mutableStateOf(returnFocusRequestVersion)
+        mutableIntStateOf(returnFocusRequestVersion)
     }
     val requestNextPage by rememberUpdatedState(onEndReached)
     val currentItems by rememberUpdatedState(items)
@@ -165,17 +224,20 @@ fun HomeRail(
     LaunchedEffect(railId, items.size, pageWarmupDistance, nextPage) {
         if (items.isEmpty() || pageWarmupDistance == 0 || nextPage == null) return@LaunchedEffect
         val preloadFromIndex = (items.lastIndex - pageWarmupDistance).coerceAtLeast(0)
-        val warmFirstPageFromMenu = railId == HOME_RAIL_ALL_NEW && nextPage == 2
         snapshotFlow {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            (focusedCardKey != null || warmFirstPageFromMenu) && lastVisible >= preloadFromIndex
+            focusedCardKey != null && lastVisible >= preloadFromIndex
         }.first { it }
         requestNextPage()
     }
 
     LaunchedEffect(railId, imageLoader, requestForPoster) {
         val inWindow = mutableMapOf<PosterSource, Job>()
-        val permits = Semaphore(POSTER_PREFETCH_CONCURRENCY)
+        // A season portrait can be several MB. Leave a slot for a visible card.
+        val permits = Semaphore(if (preferLostFilm) 1 else POSTER_PREFETCH_CONCURRENCY)
+        val budget = if (preferLostFilm) NEW_RELEASES_LOOKAHEAD else catalogPosterBudget
+        var previousFirst = 0
+        var reverse = false
         snapshotFlow {
             if (focusedCardKey == null) return@snapshotFlow null
             val current = currentItems
@@ -184,24 +246,20 @@ fun HomeRail(
             val last = minOf(visible.last().index, current.lastIndex)
             // Layout offsets change every animation frame. Only rebuild requests at card boundaries.
             if (first > last) null else Triple(current, first, last)
-        }.collect { window ->
+        }.collectLatest { window ->
             if (window == null) {
+                // A D-pad step can briefly leave both cards unfocused.
+                delay(100)
                 inWindow.values.forEach { it.cancel() }
                 inWindow.clear()
-                return@collect
+                return@collectLatest
             }
             val (current, first, last) = window
-            val behindLimit = if (catalogPosterBudget != null) CATALOG_POSTERS_BEHIND else POSTERS_BEHIND
-            val behind = current.subList((first - behindLimit).coerceAtLeast(0), first).asReversed()
-            val aheadLimit = catalogPosterBudget?.minus(behind.size) ?: POSTERS_AHEAD
-            val ahead = current.subList(last + 1, (last + 1 + aheadLimit).coerceAtMost(current.size))
-            val pending = buildList {
-                // Share the prefetch slots between both edges so reversing direction can reuse ready posters.
-                repeat(maxOf(ahead.size, behind.size)) { distance ->
-                    ahead.getOrNull(distance)?.posterSource(preferLostFilm)?.let(::add)
-                    behind.getOrNull(distance)?.posterSource(preferLostFilm)?.let(::add)
-                }
-            }.distinct()
+            if (first != previousFirst) reverse = first < previousFirst
+            previousFirst = first
+            val pending = posterPrefetchIndices(first, last, current.size, budget, reverse)
+                .mapNotNull { current[it].posterSource(preferLostFilm) }
+                .distinct()
             val keep = pending.toSet() + current.subList(first, last + 1).mapNotNull { it.posterSource(preferLostFilm) }
             inWindow.entries.removeAll { (poster, job) ->
                 if (poster in keep) false else {
@@ -210,8 +268,8 @@ fun HomeRail(
                 }
             }
             for (poster in pending) {
-                inWindow.getOrPut(poster) {
-                    launch {
+                if (poster !in inWindow) {
+                    inWindow[poster] = launch {
                         permits.withPermit {
                             val request = requestForPoster(poster)
                             // Reuse the decoded card in the existing bounded Coil cache.
@@ -225,6 +283,10 @@ fun HomeRail(
     }
 
     val step = remember(railId) { RailStep() }
+    var movingBack by remember(railId) { mutableStateOf(false) }
+    if (railId == HOME_RAIL_SERIES || railId == HOME_RAIL_ALL_NEW) {
+        focusedCardKey?.let(indices::get)?.let { WarmAdjacentBackdrops(items, it, movingBack) }
+    }
     val railScope = rememberCoroutineScope()
     fun stepLeft(index: Int): Boolean {
         // Geometric focus search can jump diagonally to the menu during a fling.
@@ -370,6 +432,10 @@ fun HomeRail(
                             .onFocusChanged { focusState ->
                                 if (focusState.isFocused) {
                                     onRailFocusChanged(true)
+                                    step.lastFocusedIndex?.let { previous ->
+                                        if (previous != index) movingBack = index < previous
+                                    }
+                                    step.lastFocusedIndex = index
                                     focusedCardKey = item.detailsUrl
                                     onItemFocused(item.detailsUrl)
                                     if (pageWarmupDistance == 0 && index == items.lastIndex) {

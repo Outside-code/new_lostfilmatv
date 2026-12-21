@@ -1,21 +1,21 @@
 package com.kraat.lostfilmnewtv.playback.season
 
+import androidx.core.net.toUri
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 
 private const val YOUTUBE_TV_PACKAGE = "com.google.android.youtube.tv"
 private const val EXTRA_START_PLAYBACK = "android.intent.extra.START_PLAYBACK"
 
 internal fun isYouTubeTrailer(trailerUrl: String): Boolean {
-    val uri = Uri.parse(trailerUrl)
+    val uri = trailerUrl.toUri()
     return uri.scheme == "https" && uri.host == "www.youtube.com" && uri.path == "/watch"
 }
 
 internal fun youtubeTrailerIntent(trailerUrl: String): Intent =
-    Intent(Intent.ACTION_VIEW, Uri.parse(trailerUrl))
+    Intent(Intent.ACTION_VIEW, trailerUrl.toUri())
         .putExtra(EXTRA_START_PLAYBACK, true)
         .setPackage(YOUTUBE_TV_PACKAGE)
 

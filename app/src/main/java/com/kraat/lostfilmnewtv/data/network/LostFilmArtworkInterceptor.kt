@@ -28,6 +28,9 @@ import com.kraat.lostfilmnewtv.data.parser.lostFilmSchedulePreviewUrls
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
 import com.kraat.lostfilmnewtv.data.poster.catalogArtworkUrl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,12 +39,14 @@ internal val PREFER_LOSTFILM_PORTRAIT = Extras.Key(false)
 internal val LOSTFILM_COMPACT_ARTWORK = Extras.Key(false)
 internal val LOSTFILM_SCHEDULE_SEASON = Extras.Key<Int?>(null)
 private val PORTRAIT_REQUEST = Extras.Key(false)
+private val VISIBLE_POSTER = Extras.Key(false)
 private val guideFramePath = Regex("""/Static/Images/[0-9]+/Posters/e_[0-9]+_[0-9]+\.jpg""")
 private val BACKDROP_REQUEST = Extras.Key<BackdropRequest?>(null)
 private val ARTWORK_DETAILS_URL = Extras.Key<String?>(null)
 private const val MAX_REMEMBERED_MISSES = 512
 private const val PORTRAIT_RETRY_MS = 5 * 60_000L
 private const val PORTRAIT_TIMEOUT_MS = 9_000L
+private const val VISIBLE_RECOVERY_DELAY_MS = 2_000L
 private const val PORTRAIT_CANDIDATE_TIMEOUT_MS = 3_000L
 private const val BACKDROP_ATTEMPT_TIMEOUT_MS = 3_200L
 
@@ -54,6 +59,9 @@ internal class LostFilmArtworkInterceptor(
     // Portrait variants LostFilm has not generated yet answer 404 every time a card scrolls into view.
     // Retry later so a newly published portrait can appear without restarting the app.
     private val missingPortraits = LruCache<String, Long>(MAX_REMEMBERED_MISSES)
+
+    // Bound the large season originals only. Thumbnails and backdrops bypass this queue.
+    private val nativePortraitSlots = Semaphore(2)
 
     private val preferredPortraits = LruCache<List<String>, PreferredPortrait>(MAX_REMEMBERED_MISSES)
 
@@ -70,8 +78,17 @@ internal class LostFilmArtworkInterceptor(
         }
         chain.request.getExtra(BACKDROP_REQUEST)?.let { return loadBackdrop(chain, it.fallbackUrl) }
         if (!chain.request.getExtra(PORTRAIT_REQUEST)) return loadArtwork(chain)
-        return withTimeoutOrNull(PORTRAIT_TIMEOUT_MS) { loadArtwork(chain) }
+        suspend fun loadOnce() = withTimeoutOrNull(PORTRAIT_TIMEOUT_MS) { loadArtwork(chain) }
             ?: ErrorResult(null, chain.request, SocketTimeoutException("Portrait request timed out"))
+
+        val result = loadOnce()
+        if (!chain.request.getExtra(VISIBLE_POSTER) || !result.canRetry() ||
+            (chain.request.data as? String)?.startsWith("https://") != true
+        ) return result
+
+        // Stay in the painter's coroutine. Scrolling away cancels the delayed retry.
+        delay(VISIBLE_RECOVERY_DELAY_MS)
+        return loadOnce()
     }
 
     // A wide episode still is never a portrait. A busy host must not leave the rail blank.
@@ -169,7 +186,12 @@ internal class LostFilmArtworkInterceptor(
                 // The CDN interceptor already owns the timeout and its one retry.
                 chain.withRequest(candidate).proceed()
             } else {
-                withTimeoutOrNull(PORTRAIT_CANDIDATE_TIMEOUT_MS) { chain.withRequest(candidate).proceed() }
+                suspend fun fetch() = withTimeoutOrNull(PORTRAIT_CANDIDATE_TIMEOUT_MS) {
+                    chain.withRequest(candidate).proceed()
+                }
+                if (url == nativeFirst && !compact && portrait != null) {
+                    nativePortraitSlots.withPermit { fetch() }
+                } else fetch()
             }
             if (result != null) lastResult = result
             if (url == source) sourceResult = result
@@ -202,8 +224,11 @@ internal class LostFilmArtworkInterceptor(
 
 }
 
-internal fun ImageRequest.Builder.portraitRequest(): ImageRequest.Builder =
-    transformations(emptyList()).apply { extras.set(PORTRAIT_REQUEST, true) }
+internal fun ImageRequest.Builder.portraitRequest(visible: Boolean = false): ImageRequest.Builder =
+    transformations(emptyList()).apply {
+        extras.set(PORTRAIT_REQUEST, true)
+        extras.set(VISIBLE_POSTER, visible)
+    }
 
 internal fun ImageRequest.Builder.backdropRequest(fallbackUrl: String?): ImageRequest.Builder =
     apply { extras.set(BACKDROP_REQUEST, BackdropRequest(fallbackUrl)) }

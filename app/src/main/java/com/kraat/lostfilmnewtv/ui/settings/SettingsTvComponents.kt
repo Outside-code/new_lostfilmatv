@@ -138,9 +138,9 @@ fun SettingsTvButton(
 @Composable
 fun SettingsOverviewCard(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     tag: String = "settings-overview-card",
-    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(

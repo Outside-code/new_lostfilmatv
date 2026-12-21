@@ -241,7 +241,7 @@ class OkHttpLostFilmHttpClient(
         status: SeriesStatus = SeriesStatus.All,
     ): String {
         val offset = ((pageNumber.coerceAtLeast(1) - 1) * SERIES_CATALOG_PAGE_SIZE).coerceAtLeast(0)
-        val session = activeSession().takeIf { status == SeriesStatus.Favorites }
+        val session = if (status == SeriesStatus.Favorites) activeSession() else null
         val ajaxUrl = requireLostFilmUrl("$BASE_URL/ajaxik.php").forSession(session)
         return withPublicMirrorRetry(ajaxUrl, session) { target, client, _ ->
             val referer = requireLostFilmUrl("$BASE_URL/series/").onLostFilmMirror(target)
@@ -416,7 +416,7 @@ internal suspend fun Call.awaitBody(url: HttpUrl): String = suspendCancellableCo
             val body = try {
                 response.use {
                     if (!it.isSuccessful) throw LostFilmHttpFailure(it.code, url)
-                    it.body?.string() ?: throw IOException("Empty response body for ${url.redactedForError()}")
+                    it.body.string()
                 }
             } catch (error: IOException) {
                 continuation.resumeWithException(error)

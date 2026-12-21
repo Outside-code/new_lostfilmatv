@@ -17,7 +17,7 @@
 ## Android-клиент
 
 - Package name: `com.kraat.lostfilmnewtv`
-- Минимальная версия Android: `API 28` / Android 9.0
+- Минимальная версия Android: `API 29` / Android 10
 - Auth bridge base URL задаётся при сборке приложения, пример — `https://auth.example.com`
 - Изображения клиент загружает напрямую с LostFilm и CDN TMDB.
 - Основная проверка клиента:

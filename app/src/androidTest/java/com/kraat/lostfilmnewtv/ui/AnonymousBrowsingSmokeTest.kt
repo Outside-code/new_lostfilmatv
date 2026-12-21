@@ -1,14 +1,18 @@
 package com.kraat.lostfilmnewtv.ui
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsEnabled
+import com.kraat.lostfilmnewtv.data.model.SeriesGuide
+import com.kraat.lostfilmnewtv.data.model.SeriesGuideEpisode
+import com.kraat.lostfilmnewtv.data.model.SeriesGuideSeason
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,7 +57,7 @@ import org.junit.rules.RuleChain
 class AnonymousBrowsingSmokeTest {
 
     private val hiltRule = HiltAndroidRule(this)
-    private val composeRule = createEmptyComposeRule()
+    private val composeRule = createEmptyComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @get:Rule
@@ -79,16 +83,17 @@ class AnonymousBrowsingSmokeTest {
                 isStale = false,
             )
             detailsResult = DetailsResult.Success(details = SMOKE_DETAILS, isStale = false)
+            seriesGuideResult = SMOKE_SUMMARY.testGuide()
             searchResult = SearchResultsResult.Success(
                 query = "dragon",
                 items = listOf(
                     LostFilmSearchItem(
-                        titleRu = "Путь дракона",
-                        titleEn = "The Way of the Dragon",
-                        subtitle = "Год выхода: 1972 • Жанр: Боевик",
+                        titleRu = "Дом дракона",
+                        titleEn = "House of the Dragon",
+                        subtitle = "Год выхода: 2022 • Жанр: Фэнтези",
                         posterUrl = null,
-                        targetUrl = "https://www.lostfilm.today/movies/The_Way_of_the_Dragon",
-                        kind = ReleaseKind.MOVIE,
+                        targetUrl = "https://www.lostfilm.today/series/House_of_the_Dragon",
+                        kind = ReleaseKind.SERIES,
                     ),
                 ),
             )
@@ -111,7 +116,7 @@ class AnonymousBrowsingSmokeTest {
     }
 
     @Test
-    fun anonymousDetails_opensFromHomeThroughRealNavGraph() {
+    fun anonymousGuide_opensLoginAndReturnsToSamePoster() {
         waitForText("Свежие релизы")
         composeRule.onNodeWithTag("home-mode-toggle").performKeyInput {
             keyDown(Key.DirectionRight)
@@ -123,16 +128,18 @@ class AnonymousBrowsingSmokeTest {
             keyUp(Key.DirectionCenter)
         }
 
-        waitForText("Smoke Series Details")
-        assertTrue(composeRule.onAllNodesWithText("Smoke Series Details").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Pilot").fetchSemanticsNodes().isNotEmpty())
-        composeRule.onNodeWithText("Сезон 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Серия 1").assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText("TorrServe").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithTag("details-primary-action").assertIsEnabled().assertIsFocused()
-        composeRule.onNodeWithText("Войти в LostFilm").assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithTag("details-back").fetchSemanticsNodes().isEmpty())
-
+        waitForText("Серия 1")
+        val tag = "series-guide-row-${SMOKE_SUMMARY.detailsUrl}"
+        composeRule.onNodeWithTag(tag).assertIsDisplayed().assertIsFocused()
+        composeRule.onNodeWithText("Pilot").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("details-primary-action").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag(tag).performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
+        waitForText("Войти на телевизоре")
+        scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForText("Серия 1")
         scenario?.onActivity { activity ->
             activity.onBackPressedDispatcher.onBackPressed()
         }
@@ -149,8 +156,8 @@ class AnonymousBrowsingSmokeTest {
         composeRule.onNodeWithTag("search-query-input").assertIsDisplayed()
         composeRule.onNodeWithTag("search-query-input").performTextInput("dragon")
 
-        waitForText("Путь дракона")
-        composeRule.onNodeWithText("The Way of the Dragon").assertIsDisplayed()
+        waitForText("Дом дракона")
+        composeRule.onNodeWithText("House of the Dragon").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
@@ -194,4 +201,19 @@ private val SMOKE_DETAILS = ReleaseDetails(
     posterUrl = "https://example.com/posters/smoke-series-details.jpg",
     fetchedAt = 0L,
     episodeTitleRu = "Pilot",
+)
+
+
+internal fun ReleaseSummary.testGuide() = SeriesGuideResult.Success(
+    SeriesGuide(
+        seriesTitleRu = titleRu,
+        posterUrl = null,
+        selectedEpisodeDetailsUrl = detailsUrl,
+        seriesUrl = detailsUrl.substringBefore("/season_"),
+        seasons = listOf(
+            SeriesGuideSeason(1, listOf(
+                SeriesGuideEpisode(detailsUrl, "12001001", 1, 1, episodeTitleRu, releaseDateRu, false),
+            )),
+        ),
+    ),
 )

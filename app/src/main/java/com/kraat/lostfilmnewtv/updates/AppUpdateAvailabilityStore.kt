@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.updates
 
+import androidx.core.content.edit
 import android.content.Context
 
 class AppUpdateAvailabilityStore(
@@ -22,17 +23,17 @@ class AppUpdateAvailabilityStore(
     }
 
     fun writeSavedUpdate(value: SavedAppUpdate) {
-        prefs.edit()
-            .putString(KEY_LATEST_VERSION, value.latestVersion)
-            .putString(KEY_APK_URL, value.apkUrl)
-            .apply()
+        prefs.edit {
+            putString(KEY_LATEST_VERSION, value.latestVersion)
+            putString(KEY_APK_URL, value.apkUrl)
+        }
     }
 
     fun clearSavedUpdate() {
-        prefs.edit()
-            .remove(KEY_LATEST_VERSION)
-            .remove(KEY_APK_URL)
-            .apply()
+        prefs.edit {
+            remove(KEY_LATEST_VERSION)
+            remove(KEY_APK_URL)
+        }
     }
 
     private companion object {

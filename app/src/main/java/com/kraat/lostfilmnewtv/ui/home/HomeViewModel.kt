@@ -479,9 +479,19 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    internal fun warmSeriesCatalog() {
+        val state = _uiState.value
+        if (!started || state.selectedMode != HomeFeedMode.AllNew || state.items.isEmpty() ||
+            !state.isSeriesModeVisible || state.seriesStatus == SeriesStatus.Favorites ||
+            HomeFeedMode.Series in catalogJobs || catalogServer != LostFilmBaseUrl.get()
+        ) return
+        // Use the normal catalog job so opening the tab can join a pending first page.
+        loadSeriesCatalog(pageNumber = 1, isPagingRequest = false)
+    }
+
     private fun loadSelectedCatalog() {
         val mode = _uiState.value.selectedMode
-        if (mode in catalogJobs) return
+        if (mode in catalogJobs && _uiState.value.modeData(mode).contentState !is HomeModeContentState.Error) return
         when (mode) {
             HomeFeedMode.Movies -> loadMovies(pageNumber = 1, isPagingRequest = false)
             HomeFeedMode.Series -> loadSeriesCatalog(pageNumber = 1, isPagingRequest = false)

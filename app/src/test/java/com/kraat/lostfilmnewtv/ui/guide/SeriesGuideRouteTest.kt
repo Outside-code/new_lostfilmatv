@@ -1,12 +1,14 @@
 package com.kraat.lostfilmnewtv.ui.guide
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.lifecycle.SavedStateHandle
 import androidx.compose.runtime.mutableStateOf
 import com.kraat.lostfilmnewtv.playback.history.PlaybackHistoryEntry
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,7 +45,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class SeriesGuideRouteTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     @Test
     fun catalogSkipsUpcomingSeasonButExplicitEpisodeStillWins() {

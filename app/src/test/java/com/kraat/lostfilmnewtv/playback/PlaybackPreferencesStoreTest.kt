@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.playback
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.kraat.lostfilmnewtv.tvchannel.AndroidTvChannelMode
 import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
@@ -13,6 +14,27 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PlaybackPreferencesStoreTest {
+    @Test
+    fun failedSecureCommitDoesNotRemoveLegacyCredentialsOrReportSuccess() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "torrserve-failed-migration"
+        val legacy = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        legacy.edit().clear().putString("torrserve_username", "viewer")
+            .putString("torrserve_password", "old").commit()
+        val backing = context.getSharedPreferences("$name-secure", Context.MODE_PRIVATE)
+        val unavailable = object : SharedPreferences by backing {
+            override fun edit() = object : SharedPreferences.Editor by backing.edit() {
+                override fun commit() = false
+            }
+        }
+        val store = PlaybackPreferencesStore(context, name) { unavailable }
+
+        assertEquals(false, store.writeTorrServeCredentials("other", "new"))
+        assertEquals("viewer", legacy.getString("torrserve_username", null))
+        assertEquals("old", legacy.getString("torrserve_password", null))
+        assertEquals("old", store.readTorrServePassword())
+    }
+
     @Test
     fun protectedTorrServeKeepsCredentialsAcrossRestartAndProducesBasicHeader() {
         val context = ApplicationProvider.getApplicationContext<Context>()

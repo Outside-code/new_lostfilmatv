@@ -1,8 +1,8 @@
 package com.kraat.lostfilmnewtv.playback.season
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal object ViMuPlayback {
@@ -21,7 +21,7 @@ internal object ViMuPlayback {
             .addQueryParameter("play", null).build()
         return Intent(Intent.ACTION_VIEW).apply {
             setPackage(playerPackage)
-            setDataAndType(Uri.parse(playbackUrl.toString()), "video/*")
+            setDataAndType(playbackUrl.toString().toUri(), "video/*")
             putExtra("forcename", title)
             putExtra("forcedirect", true)
             putExtra("forceresume", true)

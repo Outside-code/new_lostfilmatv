@@ -13,7 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -224,6 +224,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
 
             HomeScreen(
                 state = state,
+                onWarmSeries = homeViewModel::warmSeriesCatalog,
                 filterPreferences = appGraphEntryPoint.playbackPreferencesStore(),
                 focusStateFlow = homeViewModel.focusState,
                 onItemFocused = homeViewModel::onItemFocused,

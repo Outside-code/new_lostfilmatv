@@ -1,10 +1,10 @@
 package com.kraat.lostfilmnewtv.platform.torrserve
 
+import androidx.core.net.toUri
 import android.content.ComponentName
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +27,7 @@ class TorrServeLauncher(
         title: String,
         poster: String,
     ): Boolean = withContext(mainDispatcher) {
-        val uri = Uri.parse(torrServeUrl)
+        val uri = torrServeUrl.toUri()
         val intent = Intent(Intent.ACTION_VIEW).apply {
             component = ComponentName(TORRSERVE_PACKAGE, TORRSERVE_PLAY_ACTIVITY)
             `package` = TORRSERVE_PACKAGE

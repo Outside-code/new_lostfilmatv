@@ -264,7 +264,7 @@ class LostFilmRepositoryImpl(
         val hasNextPage: Boolean
         if (cacheFresh) {
             itemsToEnrich = currentItems.filter { it.needsCatalogPortrait() }
-            hasNextPage = metadata?.hasNextPage ?: true
+            hasNextPage = metadata.hasNextPage
         } else {
             val fetchedPage = try {
                 fetchAndPersistPage(pageNumber, deferWatched = true)
@@ -768,7 +768,7 @@ class LostFilmRepositoryImpl(
             if (available != displayed) send(SeriesGuideResult.Success(available))
         }
         if (generation != null && seasons.isNotEmpty() && initial.seasons != preview?.seasons) {
-            catalogPageCache?.writeGuide(root, GuideSnapshot.from(initial), generation)
+            catalogPageCache.writeGuide(root, GuideSnapshot.from(initial), generation)
         }
         val marks = if (serialId != null && hasAuthenticatedSession()) {
             try {

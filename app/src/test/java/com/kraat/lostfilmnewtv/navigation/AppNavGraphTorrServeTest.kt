@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.navigation
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
@@ -12,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -93,7 +95,7 @@ class AppNavGraphTorrServeTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<TestHiltActivity>()
+    val composeRule = createAndroidComposeRule<TestHiltActivity>(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     // Hilt инжектирует те же синглтоны, что зарегистрированы в UnitTestDataModule
     @Inject lateinit var sessionStore: com.kraat.lostfilmnewtv.data.auth.EncryptedSessionStore

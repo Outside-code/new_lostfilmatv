@@ -447,9 +447,9 @@ class FavoritesRepositoryImpl(
                 if (!isCurrentAccount(sessionKey)) return@withLock
                 val changesOwner = favoriteSeriesCache != null && favoriteSeriesCache.releaseOwner() != sessionKey
                 // Invalidate ownership before replacing rows so an interrupted write cannot expose another account's data.
-                if (changesOwner && favoriteSeriesCache?.writeReleaseOwner(null) != true) return@withLock
+                if (changesOwner && !favoriteSeriesCache.writeReleaseOwner(null)) return@withLock
                 releaseDao.replaceFavoriteReleasesCache(cacheEntities, metadata)
-                if (changesOwner) favoriteSeriesCache?.writeReleaseOwner(sessionKey)
+                if (changesOwner) favoriteSeriesCache.writeReleaseOwner(sessionKey)
             }
         }
     }

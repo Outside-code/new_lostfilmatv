@@ -1,12 +1,14 @@
 package com.kraat.lostfilmnewtv.ui.schedule
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -30,7 +32,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @Config(qualifiers = "w960dp-h540dp-land")
 class SeriesCalendarTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
     private val today = LocalDate.of(2026, 12, 31)
     private fun item(id: Int) = ScheduleItem(
         title = "Сериал $id", episodeLabel = "1х02", kind = ReleaseKind.SERIES,

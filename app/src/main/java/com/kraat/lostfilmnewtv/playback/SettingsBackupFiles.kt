@@ -5,29 +5,22 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.util.AtomicFile
-import androidx.annotation.RequiresApi
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 internal class SettingsBackupFiles(private val context: Context) {
     private val resolver = context.contentResolver
-    private val privateAutomaticBackup = AtomicFile(File(context.noBackupFilesDir, "settings-auto.json"))
 
-    fun write(uri: Uri, content: String) {
+    private fun write(uri: Uri, content: String) {
         val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("Backup file is unavailable")
         output.use { it.write(content.toByteArray(Charsets.UTF_8)) }
     }
 
     fun saveInDownloads(content: String): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IOException("Downloads storage is unavailable")
         val name = newFileName()
         val uri = saveDownload(name, content)
         val actualName = resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
@@ -36,35 +29,14 @@ internal class SettingsBackupFiles(private val context: Context) {
     }
 
     fun saveAutomatic(content: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveDownload("LostFilm.TV-settings-auto-${LocalDateTime.now().format(timestamp)}.json", content)
-            automaticDownloads().drop(AUTOMATIC_COPIES_TO_KEEP).forEach { uri ->
-                resolver.delete(uri, null, null)
-            }
-        } else synchronized(privateBackupLock) {
-            val output = privateAutomaticBackup.startWrite()
-            try {
-                output.write(content.toByteArray(Charsets.UTF_8))
-                privateAutomaticBackup.finishWrite(output)
-            } catch (error: Exception) {
-                privateAutomaticBackup.failWrite(output)
-                throw error
-            }
+        saveDownload("LostFilm.TV-settings-auto-${LocalDateTime.now().format(timestamp)}.json", content)
+        automaticDownloads().drop(AUTOMATIC_COPIES_TO_KEEP).forEach { uri ->
+            resolver.delete(uri, null, null)
         }
     }
 
-    fun readLatestAutomatic(): String? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return automaticDownloads().firstOrNull()?.let(::read)
-        return synchronized(privateBackupLock) {
-            try {
-                privateAutomaticBackup.readFully().decodeToString()
-            } catch (_: FileNotFoundException) {
-                null
-            }
-        }
-    }
+    fun readLatestAutomatic(): String? = automaticDownloads().firstOrNull()?.let(::read)
 
-    @RequiresApi(Build.VERSION_CODES.Q)
     private fun automaticDownloads(): List<Uri> {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Downloads._ID)
@@ -79,7 +51,6 @@ internal class SettingsBackupFiles(private val context: Context) {
         }.orEmpty()
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
     private fun saveDownload(name: String, content: String): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -94,7 +65,7 @@ internal class SettingsBackupFiles(private val context: Context) {
             val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             if (resolver.update(uri, ready, null, null) != 1) throw IOException("Cannot save backup")
         } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
+            runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(error::addSuppressed)
             throw error
         }
         return uri
@@ -117,7 +88,6 @@ internal class SettingsBackupFiles(private val context: Context) {
     }
 
     fun readLatest(): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val id = resolver.query(
             collection,
@@ -132,7 +102,6 @@ internal class SettingsBackupFiles(private val context: Context) {
 
     companion object {
         const val JSON_TYPE = "application/json"
-        private val privateBackupLock = Any()
         private const val AUTOMATIC_PATTERN = "LostFilm.TV-settings-auto-%.json"
         private const val AUTOMATIC_COPIES_TO_KEEP = 3
         private val SORT_NEWEST = "${MediaStore.Downloads.DATE_ADDED} DESC, ${MediaStore.Downloads._ID} DESC"
@@ -141,6 +110,6 @@ internal class SettingsBackupFiles(private val context: Context) {
         private val DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/$BACKUP_FOLDER/"
         private val timestamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
-        fun newFileName(): String = "LostFilm.TV-settings-${LocalDateTime.now().format(timestamp)}.json"
+        private fun newFileName(): String = "LostFilm.TV-settings-${LocalDateTime.now().format(timestamp)}.json"
     }
 }

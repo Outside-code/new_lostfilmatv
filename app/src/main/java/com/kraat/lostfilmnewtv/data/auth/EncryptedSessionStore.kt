@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.data.auth
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -79,10 +80,10 @@ class EncryptedSessionStore(private val context: Context) : SessionStore {
     override suspend fun save(session: LostFilmSession) {
         withContext(Dispatchers.IO) {
             val sessionJson = json.encodeToString(session)
-            prefs().edit()
-                .putString(KEY_SESSION, sessionJson)
-                .remove(KEY_EXPIRED)
-                .apply()
+            prefs().edit {
+                putString(KEY_SESSION, sessionJson)
+                remove(KEY_EXPIRED)
+            }
             cachedSession = session
             sessionCachePopulated = true
             changesFlow.tryEmit(Unit)
@@ -91,9 +92,7 @@ class EncryptedSessionStore(private val context: Context) : SessionStore {
 
     override suspend fun markExpired() {
         withContext(Dispatchers.IO) {
-            prefs().edit()
-                .putBoolean(KEY_EXPIRED, true)
-                .apply()
+            prefs().edit { putBoolean(KEY_EXPIRED, true) }
             changesFlow.tryEmit(Unit)
         }
     }
@@ -102,10 +101,10 @@ class EncryptedSessionStore(private val context: Context) : SessionStore {
         withContext(Dispatchers.IO) {
             cachedSession = null
             sessionCachePopulated = true
-            prefs().edit()
-                .remove(KEY_SESSION)
-                .remove(KEY_EXPIRED)
-                .apply()
+            prefs().edit {
+                remove(KEY_SESSION)
+                remove(KEY_EXPIRED)
+            }
             changesFlow.tryEmit(Unit)
         }
     }

@@ -1,15 +1,17 @@
 package com.kraat.lostfilmnewtv.ui
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import android.os.SystemClock
-import android.util.Log
+import com.kraat.lostfilmnewtv.di.TestDownloadRequests
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -54,7 +56,7 @@ import org.junit.rules.RuleChain
 @OptIn(ExperimentalTestApi::class)
 class CardPlaybackSmokeTest {
     private val hiltRule = HiltAndroidRule(this)
-    private val composeRule = createEmptyComposeRule()
+    private val composeRule = createEmptyComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     @get:Rule
     val ruleChain = RuleChain.outerRule(hiltRule).around(composeRule)
@@ -62,6 +64,7 @@ class CardPlaybackSmokeTest {
     @Inject lateinit var repository: LostFilmRepository
     @Inject lateinit var authRepository: AuthRepositoryContract
     @Inject lateinit var preferences: PlaybackPreferencesStore
+    @Inject lateinit var requests: TestDownloadRequests
     @Inject lateinit var tmdbResolver: TmdbPosterResolver
 
     @Test
@@ -70,8 +73,8 @@ class CardPlaybackSmokeTest {
         preferences.writeHomeSelectedFeedMode(HomeFeedMode.AllNew)
         preferences.writeDefaultQuality(PlaybackQualityPreference.Q1080)
         (authRepository as TestFakeAuthRepository).authState = AuthState(isAuthenticated = true, session = null)
-        val cold = movie("Cold")
-        val warm = movie("Warm")
+        val cold = episode("Cold")
+        val warm = episode("Warm")
         val warmReady = AtomicBoolean()
         val playbackRequests = AtomicInteger()
 
@@ -96,6 +99,7 @@ class CardPlaybackSmokeTest {
                         """.trimIndent()
                     }
                     else -> """
+                        <div class="breadcrumbs-pane"><a href="/series/Show">Show</a></div>
                         <h1 class="title-ru">${request.url.pathSegments.last { it.isNotBlank() }}</h1>
                         <div class="external-btn" onclick="PlayEpisode('${if (request.url.encodedPath.contains("Cold")) 12 else 13}')"></div>
                     """.trimIndent()
@@ -127,23 +131,28 @@ class CardPlaybackSmokeTest {
                 }
             }
 
+            val fake = repository as TestFakeRepository
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 waitForText("Свежие релизы")
                 press("home-mode-toggle", Key.DirectionRight)
-                val coldMs = openDetails(cold, expectedQuality = "1080p")
+                fake.seriesGuideResult = cold.testGuide()
+                openGuide(cold)
+                launchAndCheck(cold, "fullhd")
                 assertEquals(2, playbackRequests.get())
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 waitForText("Свежие релизы")
                 press(posterTag(cold.detailsUrl), Key.DirectionRight)
+                fake.seriesGuideResult = warm.testGuide()
+                openGuide(warm)
                 composeRule.waitUntil(timeoutMillis = 8_000) { warmReady.get() }
                 assertEquals(4, playbackRequests.get())
-                val warmMs = openDetails(warm, expectedQuality = "1080p")
+                launchAndCheck(warm, "fullhd")
                 assertEquals(4, playbackRequests.get())
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 waitForText("Свежие релизы")
                 preferences.writeDefaultQuality(PlaybackQualityPreference.Q720)
-                openDetails(warm, expectedQuality = "720p")
-                Log.i("CardPlaybackTiming", "fixture, opening to focused Watch: cold=${coldMs}ms preloaded=${warmMs}ms")
+                openGuide(warm)
+                launchAndCheck(warm, "hd")
                 assertEquals(4, playbackRequests.get())
             }
         } finally {
@@ -151,12 +160,26 @@ class CardPlaybackSmokeTest {
         }
     }
 
-    private fun openDetails(movie: ReleaseSummary, expectedQuality: String): Long {
-        val start = SystemClock.elapsedRealtime()
-        press(posterTag(movie.detailsUrl), Key.DirectionCenter)
-        waitForText(expectedQuality)
-        composeRule.onNodeWithText(expectedQuality).assertIsEnabled().assertIsFocused()
-        return SystemClock.elapsedRealtime() - start
+    private fun openGuide(episode: ReleaseSummary) {
+        val poster = posterTag(episode.detailsUrl)
+        waitForFocus(poster)
+        press(poster, Key.DirectionCenter)
+        waitForFocus("series-guide-row-${episode.detailsUrl}")
+    }
+
+    private fun waitForFocus(tag: String) {
+        composeRule.waitUntil(conditionDescription = tag, timeoutMillis = 8_000) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().any {
+                SemanticsProperties.Focused in it.config && it.config[SemanticsProperties.Focused]
+            }
+        }
+    }
+
+    private fun launchAndCheck(episode: ReleaseSummary, expected: String) {
+        requests.urls.clear()
+        press("series-guide-row-${episode.detailsUrl}", Key.DirectionCenter)
+        waitForText("Не удалось получить торрент выбранной серии с LostFilm.")
+        assertEquals(listOf("https://n.tracktor.site/td.php?s=$expected"), requests.urls.toList())
     }
 
     private fun press(tag: String, key: Key) {
@@ -172,11 +195,11 @@ class CardPlaybackSmokeTest {
         }
     }
 
-    private fun movie(title: String): ReleaseSummary {
-        val url = "https://www.lostfilm.today/movies/$title"
+    private fun episode(title: String): ReleaseSummary {
+        val url = "https://www.lostfilm.today/series/$title/season_1/episode_1/"
         return ReleaseSummary(
-            id = url, kind = ReleaseKind.MOVIE, titleRu = title, episodeTitleRu = null,
-            seasonNumber = null, episodeNumber = null, releaseDateRu = "",
+            id = url, kind = ReleaseKind.SERIES, titleRu = title, episodeTitleRu = null,
+            seasonNumber = 1, episodeNumber = 1, releaseDateRu = "",
             posterUrl = "", detailsUrl = url, pageNumber = 1, positionInPage = 0, fetchedAt = 0,
         )
     }

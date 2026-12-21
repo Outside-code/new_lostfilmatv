@@ -75,7 +75,7 @@ class LostFilmLoginClient(
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Captcha HTTP ${response.code}")
-            response.body?.bytes() ?: throw IOException("Empty captcha body")
+            response.body.bytes()
         }
     }
 
@@ -102,7 +102,7 @@ class LostFilmLoginClient(
 
             val text = client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Login HTTP ${response.code}")
-                response.body?.string() ?: throw IOException("Empty login body")
+                response.body.string()
             }
 
             val payload: JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }

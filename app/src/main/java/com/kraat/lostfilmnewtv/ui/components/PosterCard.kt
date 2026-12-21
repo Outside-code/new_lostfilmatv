@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -73,8 +73,8 @@ private const val POSTER_FOCUSED_SCALE = 1.04f
 fun PosterCard(
     item: ReleaseSummary,
     onClick: () -> Unit,
-    isFocused: Boolean = false,
     modifier: Modifier = Modifier,
+    isFocused: Boolean = false,
     hasNewEpisode: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     carouselSelected: Boolean? = null,
@@ -93,7 +93,7 @@ fun PosterCard(
     }
     val context = LocalContext.current
     val previewRequest = remember(context, source) {
-        if (SERIES_ONLY) null else source?.lostFilmPreviewRequest(context)
+        source?.lostFilmPreviewRequest(context)
     }
     val carouselMotion = if (carouselSelected != null) {
         // Scale around the center without changing the slots used by D-pad focus search.
@@ -146,7 +146,7 @@ fun PosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 placeholderTitle = item.titleRu,
-                preview = previewRequest,
+                thumbnailRequest = previewRequest,
             )
 
             Box(
@@ -281,7 +281,7 @@ internal fun rememberPosterRequestFactory(): (PosterSource) -> ImageRequest {
     val density = LocalDensity.current
     val targetWidthPx = with(density) { (POSTER_CARD_WIDTH.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
     val targetHeightPx = with(density) { (POSTER_CARD_HEIGHT.toPx() * POSTER_FOCUSED_SCALE).roundToInt().coerceAtLeast(1) }
-    val windowWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
     val view = LocalView.current
     val outputWidthPx = remember(view, windowWidthPx) { view.display?.mode?.physicalWidth ?: 0 }
     val displayWidthPx = maxOf(windowWidthPx, outputWidthPx)

@@ -194,10 +194,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onBackupPickerUnavailable() {
-        _uiState.update { it.copy(backupStatusText = "На устройстве нет приложения для выбора файлов") }
-    }
-
     private fun runBackupOperation(failure: String, operation: suspend () -> Unit) {
         if (_uiState.value.isBackupBusy || pendingBackup != null) return
         _uiState.update { it.copy(isBackupBusy = true, backupStatusText = null) }

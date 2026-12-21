@@ -21,7 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.kraat.lostfilmnewtv.R
@@ -109,7 +110,6 @@ fun AuthScreen(
                     val message = when (current) {
                         is AuthUiState.Expired -> current.messageRes
                         is AuthUiState.RecoverableError -> current.messageRes
-                        else -> R.string.auth_error_generic
                     }
                     Text(stringResource(message), color = HomeTextSecondary, lineHeight = 22.sp)
                     AuthAction("Попробовать ещё раз", state::class, viewModel::retryAuth)
@@ -149,7 +149,7 @@ private fun CredentialsForm(
     onBack: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
     var captcha by remember(state.captchaImage) { mutableStateOf("") }
     val emailFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { emailFocus.requestFocus() }
@@ -162,13 +162,11 @@ private fun CredentialsForm(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         modifier = Modifier.fillMaxWidth().focusRequester(emailFocus),
     )
-    OutlinedTextField(
-        value = password,
-        onValueChange = { password = it },
+    OutlinedSecureTextField(
+        state = password,
         label = { Text("Пароль") },
-        singleLine = true,
         enabled = !state.submitting,
-        visualTransformation = PasswordVisualTransformation(),
+        textObfuscationMode = TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -188,7 +186,7 @@ private fun CredentialsForm(
     }
     state.messageRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     Button(
-        onClick = { viewModel.submitCredentials(email, password, captcha) },
+        onClick = { viewModel.submitCredentials(email, password.text.toString(), captcha) },
         enabled = !state.submitting,
         modifier = Modifier.fillMaxWidth(),
     ) {

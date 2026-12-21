@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.playback
 
+import com.kraat.lostfilmnewtv.data.commitChanges
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import android.content.Context
 import android.content.SharedPreferences
@@ -44,9 +45,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeDefaultQuality(value: PlaybackQualityPreference) {
-        prefs.edit()
-            .putString(KEY_DEFAULT_QUALITY, value.storageValue)
-            .apply()
+        prefs.edit { putString(KEY_DEFAULT_QUALITY, value.storageValue) }
     }
 
     fun readUpdateCheckMode(): UpdateCheckMode {
@@ -56,9 +55,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeUpdateCheckMode(value: UpdateCheckMode) {
-        prefs.edit()
-            .putString(KEY_UPDATE_CHECK_MODE, value.storageValue)
-            .apply()
+        prefs.edit { putString(KEY_UPDATE_CHECK_MODE, value.storageValue) }
     }
 
     fun readAndroidTvChannelMode(): AndroidTvChannelMode {
@@ -68,9 +65,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeAndroidTvChannelMode(value: AndroidTvChannelMode) {
-        prefs.edit()
-            .putString(KEY_ANDROID_TV_CHANNEL_MODE, value.storageValue)
-            .apply()
+        prefs.edit { putString(KEY_ANDROID_TV_CHANNEL_MODE, value.storageValue) }
     }
 
     fun readAndroidTvChannelId(): Long? {
@@ -82,15 +77,11 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeAndroidTvChannelId(value: Long) {
-        prefs.edit()
-            .putLong(KEY_ANDROID_TV_CHANNEL_ID, value)
-            .apply()
+        prefs.edit { putLong(KEY_ANDROID_TV_CHANNEL_ID, value) }
     }
 
     fun clearAndroidTvChannelId() {
-        prefs.edit()
-            .remove(KEY_ANDROID_TV_CHANNEL_ID)
-            .apply()
+        prefs.edit { remove(KEY_ANDROID_TV_CHANNEL_ID) }
     }
 
     fun readAndroidTvFavoritesChannelId(): Long? {
@@ -102,15 +93,11 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeAndroidTvFavoritesChannelId(value: Long) {
-        prefs.edit()
-            .putLong(KEY_ANDROID_TV_FAVORITES_CHANNEL_ID, value)
-            .apply()
+        prefs.edit { putLong(KEY_ANDROID_TV_FAVORITES_CHANNEL_ID, value) }
     }
 
     fun clearAndroidTvFavoritesChannelId() {
-        prefs.edit()
-            .remove(KEY_ANDROID_TV_FAVORITES_CHANNEL_ID)
-            .apply()
+        prefs.edit { remove(KEY_ANDROID_TV_FAVORITES_CHANNEL_ID) }
     }
 
     fun readHomeFavoritesRailEnabled(): Boolean {
@@ -118,9 +105,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeFavoritesRailEnabled(value: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_HOME_FAVORITES_RAIL_ENABLED, value)
-            .apply()
+        prefs.edit { putBoolean(KEY_HOME_FAVORITES_RAIL_ENABLED, value) }
     }
 
     fun readHomeFavoriteSeriesEnabled(): Boolean {
@@ -128,9 +113,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeFavoriteSeriesEnabled(value: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_HOME_FAVORITE_SERIES_ENABLED, value)
-            .apply()
+        prefs.edit { putBoolean(KEY_HOME_FAVORITE_SERIES_ENABLED, value) }
     }
 
     fun readHomeMoviesEnabled(): Boolean {
@@ -138,9 +121,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeMoviesEnabled(value: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_HOME_MOVIES_ENABLED, value)
-            .apply()
+        prefs.edit { putBoolean(KEY_HOME_MOVIES_ENABLED, value) }
     }
 
     fun readHomeSeriesEnabled(): Boolean {
@@ -148,9 +129,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeSeriesEnabled(value: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_HOME_SERIES_ENABLED, value)
-            .apply()
+        prefs.edit { putBoolean(KEY_HOME_SERIES_ENABLED, value) }
     }
 
     fun readHomeMenuLabelsEnabled(): Boolean {
@@ -158,9 +137,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeMenuLabelsEnabled(value: Boolean) {
-        prefs.edit()
-            .putBoolean(KEY_HOME_MENU_LABELS_ENABLED, value)
-            .apply()
+        prefs.edit { putBoolean(KEY_HOME_MENU_LABELS_ENABLED, value) }
     }
 
     fun readWatchedMarkingMode(): WatchedMarkingMode {
@@ -170,9 +147,7 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeWatchedMarkingMode(value: WatchedMarkingMode) {
-        prefs.edit()
-            .putString(KEY_WATCHED_MARKING_MODE, value.storageValue)
-            .apply()
+        prefs.edit { putString(KEY_WATCHED_MARKING_MODE, value.storageValue) }
     }
 
     fun readTorrServeUsername(): String = readTorrServeCredentials().first
@@ -180,10 +155,16 @@ class PlaybackPreferencesStore internal constructor(
 
     fun writeTorrServeCredentials(username: String, password: String): Boolean = synchronized(prefs) {
         runCatching {
-            if (!torrServeSecrets.edit().putString(KEY_TORRSERVE_USERNAME, username)
-                    .putString(KEY_TORRSERVE_PASSWORD, password).commit()) return false
-            prefs.edit().putBoolean(KEY_TORRSERVE_CREDENTIALS_MIGRATED, true)
-                .remove(KEY_TORRSERVE_USERNAME).remove(KEY_TORRSERVE_PASSWORD).commit()
+            val stored = torrServeSecrets.commitChanges {
+                putString(KEY_TORRSERVE_USERNAME, username)
+                putString(KEY_TORRSERVE_PASSWORD, password)
+            }
+            if (!stored) return false
+            prefs.commitChanges {
+                putBoolean(KEY_TORRSERVE_CREDENTIALS_MIGRATED, true)
+                remove(KEY_TORRSERVE_USERNAME)
+                remove(KEY_TORRSERVE_PASSWORD)
+            }
         }.getOrDefault(false)
     }
 
@@ -212,21 +193,17 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeTorrServeBaseUrl(value: String) {
-        prefs.edit()
-            .putString(KEY_TORRSERVE_BASE_URL, value)
-            .apply()
+        prefs.edit { putString(KEY_TORRSERVE_BASE_URL, value) }
     }
 
     fun resetTorrServeBaseUrl() {
-        prefs.edit()
-            .remove(KEY_TORRSERVE_BASE_URL)
-            .apply()
+        prefs.edit { remove(KEY_TORRSERVE_BASE_URL) }
     }
 
     fun readAutomaticLostFilmMirror(): Boolean = prefs.getBoolean(KEY_LOSTFILM_AUTOMATIC_MIRROR, false)
 
     fun writeAutomaticLostFilmMirror(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_LOSTFILM_AUTOMATIC_MIRROR, enabled).apply()
+        prefs.edit { putBoolean(KEY_LOSTFILM_AUTOMATIC_MIRROR, enabled) }
     }
 
     fun readLostFilmBaseUrl(): String {
@@ -236,13 +213,13 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeLostFilmBaseUrl(value: String) {
-        prefs.edit().putString(KEY_LOSTFILM_BASE_URL, value).apply()
+        prefs.edit { putString(KEY_LOSTFILM_BASE_URL, value) }
     }
 
     internal fun commitLostFilmBaseUrl(value: String): Boolean = synchronized(prefs) {
         val previous = readLostFilmBaseUrl()
-        if (prefs.edit().putString(KEY_LOSTFILM_BASE_URL, value).commit()) return true
-        prefs.edit().putString(KEY_LOSTFILM_BASE_URL, previous).apply()
+        if (prefs.commitChanges { putString(KEY_LOSTFILM_BASE_URL, value) }) return true
+        prefs.edit { putString(KEY_LOSTFILM_BASE_URL, previous) }
         false
     }
 
@@ -253,14 +230,12 @@ class PlaybackPreferencesStore internal constructor(
     }
 
     fun writeHomeSelectedFeedMode(value: HomeFeedMode) {
-        prefs.edit()
-            .putString(KEY_HOME_SELECTED_FEED_MODE, value.storageValue)
-            .apply()
+        prefs.edit { putString(KEY_HOME_SELECTED_FEED_MODE, value.storageValue) }
     }
 
     internal fun readFeedWatchedOwner(): String? = prefs.getString("feed_watched_owner", null)
     internal fun writeFeedWatchedOwner(owner: String) {
-        prefs.edit().putString("feed_watched_owner", owner).apply()
+        prefs.edit { putString("feed_watched_owner", owner) }
     }
 
     internal fun readCatalogSort(mode: HomeFeedMode): CatalogSort =
@@ -268,7 +243,7 @@ class PlaybackPreferencesStore internal constructor(
             ?: CatalogSort.Added
 
     internal fun writeCatalogSort(mode: HomeFeedMode, sort: CatalogSort) {
-        prefs.edit().putString("catalog_sort_${mode.storageValue}", sort.name).apply()
+        prefs.edit { putString("catalog_sort_${mode.storageValue}", sort.name) }
     }
 
     internal fun readSeriesStatus(): SeriesStatus =
@@ -276,7 +251,7 @@ class PlaybackPreferencesStore internal constructor(
             ?: SeriesStatus.All
 
     internal fun writeSeriesStatus(status: SeriesStatus) {
-        prefs.edit().putString("catalog_series_status", status.name).apply()
+        prefs.edit { putString("catalog_series_status", status.name) }
     }
 
     internal fun readReleaseWatchFilter(mode: HomeFeedMode): ReleaseWatchFilter =
@@ -284,17 +259,17 @@ class PlaybackPreferencesStore internal constructor(
             ?: ReleaseWatchFilter.All
 
     internal fun writeReleaseWatchFilter(mode: HomeFeedMode, filter: ReleaseWatchFilter) {
-        prefs.edit().putString("release_filter_${mode.storageValue}", filter.name).apply()
+        prefs.edit { putString("release_filter_${mode.storageValue}", filter.name) }
     }
 
     internal fun readFavoriteSeriesNewOnly(): Boolean = prefs.getBoolean("favorite_series_new_only", false)
     internal fun writeFavoriteSeriesNewOnly(enabled: Boolean) {
-        prefs.edit().putBoolean("favorite_series_new_only", enabled).apply()
+        prefs.edit { putBoolean("favorite_series_new_only", enabled) }
     }
 
     internal fun readScheduleFavoritesOnly(): Boolean = prefs.getBoolean("schedule_favorites_only", false)
     internal fun writeScheduleFavoritesOnly(enabled: Boolean) {
-        prefs.edit().putBoolean("schedule_favorites_only", enabled).apply()
+        prefs.edit { putBoolean("schedule_favorites_only", enabled) }
     }
 
     internal fun settingsBackup(): SettingsBackup = SettingsBackup(
@@ -314,22 +289,22 @@ class PlaybackPreferencesStore internal constructor(
     )
 
     internal fun restoreSettingsBackup(backup: SettingsBackup) {
-        val editor = prefs.edit()
-            .putString(KEY_DEFAULT_QUALITY, backup.quality)
-            .putString(KEY_UPDATE_CHECK_MODE, backup.updateMode)
-            .putString(KEY_ANDROID_TV_CHANNEL_MODE, backup.channelMode)
-            .putString(KEY_WATCHED_MARKING_MODE, backup.watchedMode)
-            .putBoolean(KEY_HOME_FAVORITES_RAIL_ENABLED, backup.favoriteReleasesEnabled)
-            .putBoolean(KEY_HOME_FAVORITE_SERIES_ENABLED, backup.favoriteSeriesEnabled)
-            .putBoolean(KEY_HOME_MOVIES_ENABLED, backup.moviesEnabled)
-            .putBoolean(KEY_HOME_SERIES_ENABLED, backup.seriesEnabled)
-            .putBoolean(KEY_HOME_MENU_LABELS_ENABLED, backup.menuLabelsEnabled)
-            .putString(KEY_TORRSERVE_BASE_URL, backup.torrServeUrl)
-            .putString(KEY_LOSTFILM_BASE_URL, backup.lostFilmUrl)
         if (backup.torrServeUrl != readTorrServeBaseUrl() && readTorrServeCredentials() != ("" to "")) {
             check(writeTorrServeCredentials("", "")) { "Не удалось очистить сохранённые данные TorrServe" }
         }
-        editor.apply()
+        prefs.edit {
+            putString(KEY_DEFAULT_QUALITY, backup.quality)
+            putString(KEY_UPDATE_CHECK_MODE, backup.updateMode)
+            putString(KEY_ANDROID_TV_CHANNEL_MODE, backup.channelMode)
+            putString(KEY_WATCHED_MARKING_MODE, backup.watchedMode)
+            putBoolean(KEY_HOME_FAVORITES_RAIL_ENABLED, backup.favoriteReleasesEnabled)
+            putBoolean(KEY_HOME_FAVORITE_SERIES_ENABLED, backup.favoriteSeriesEnabled)
+            putBoolean(KEY_HOME_MOVIES_ENABLED, backup.moviesEnabled)
+            putBoolean(KEY_HOME_SERIES_ENABLED, backup.seriesEnabled)
+            putBoolean(KEY_HOME_MENU_LABELS_ENABLED, backup.menuLabelsEnabled)
+            putString(KEY_TORRSERVE_BASE_URL, backup.torrServeUrl)
+            putString(KEY_LOSTFILM_BASE_URL, backup.lostFilmUrl)
+        }
     }
 
     @Suppress("DEPRECATION")

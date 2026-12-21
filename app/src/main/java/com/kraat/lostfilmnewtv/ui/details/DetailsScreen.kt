@@ -1,11 +1,11 @@
 package com.kraat.lostfilmnewtv.ui.details
 
+import androidx.core.net.toUri
 import com.kraat.lostfilmnewtv.ui.theme.LocalAppearance
 import com.kraat.lostfilmnewtv.ui.theme.LocalLostFilmPalette
 import com.kraat.lostfilmnewtv.ui.theme.LostFilmAppearance
 import com.kraat.lostfilmnewtv.ui.theme.titleFont
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -130,7 +130,7 @@ fun DetailsScreen(
         onAuthClick = onAuthClick,
         onOpenTorrServe = { _, url ->
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                Intent(Intent.ACTION_VIEW, url.toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )
@@ -307,7 +307,11 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
 
     LaunchedEffect(message) {
         withFrameNanos { }
-        runCatching { retryRequester.requestFocus() }
+        try {
+            retryRequester.requestFocus()
+        } catch (_: IllegalStateException) {
+            // A successful retry may have already detached the button.
+        }
     }
 
     Box(
@@ -631,7 +635,7 @@ private fun HeroStage(
                             onSeriesGuideClick = onSeriesGuideClick,
                             onMoreClick = { isOverflowPanelVisible = !isOverflowPanelVisible },
                         ),
-                        modifier = detailsSecondaryActionModifier(action)
+                        modifier = Modifier.detailsSecondaryActionModifier(action)
                             .focusRequester(secondaryActionRequesters.getValue(action.actionId))
                             .testTag(secondaryActionTag(action)),
                         enabled = action.enabled,
@@ -665,8 +669,8 @@ private fun HeroStage(
     }
 }
 
-private fun detailsSecondaryActionModifier(action: DetailsStageActionUiModel): Modifier {
-    val width = when (action.actionType) {
+private fun Modifier.detailsSecondaryActionModifier(action: DetailsStageActionUiModel): Modifier {
+    val actionWidth = when (action.actionType) {
         DetailsStageActionType.OPEN_SERIES_OVERVIEW -> 118.dp
         DetailsStageActionType.OPEN_SERIES_GUIDE -> 104.dp
         DetailsStageActionType.TOGGLE_FAVORITE -> 128.dp
@@ -674,7 +678,7 @@ private fun detailsSecondaryActionModifier(action: DetailsStageActionUiModel): M
         DetailsStageActionType.OPEN_MORE_ACTIONS -> 56.dp
         else -> 116.dp
     }
-    return Modifier.width(width)
+    return width(actionWidth)
 }
 
 @Composable

@@ -36,7 +36,7 @@ class LostFilmSessionVerifier(
                 throw IOException("LostFilm session check returned HTTP ${response.code}")
             }
 
-            val body = response.body?.string() ?: return@withContext LostFilmSessionVerification.UNKNOWN
+            val body = response.body.string()
             when {
                 lostFilmResponseLooksAuthenticated(body) -> LostFilmSessionVerification.AUTHENTICATED
                 body.contains(ANONYMOUS_LOGIN_MARKER, ignoreCase = true) -> LostFilmSessionVerification.ANONYMOUS

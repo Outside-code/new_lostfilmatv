@@ -39,7 +39,7 @@ open class GitHubReleaseClient(
                 )
             }
 
-            val body = response.body?.string() ?: throw IOException("Empty response body for $url")
+            val body = response.body.string()
             val release = json.decodeFromString(GitHubLatestReleaseDto.serializer(), body)
             GitHubRelease(
                 version = release.tagName,

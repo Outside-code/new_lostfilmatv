@@ -1,5 +1,8 @@
 package com.kraat.lostfilmnewtv.ui.auth
 
+import android.graphics.Color
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -18,10 +21,10 @@ object QrCodeGenerator {
 
     fun generateImageBitmap(content: String, size: Int): ImageBitmap {
         val matrix = generateMatrix(content, size)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+        val bitmap = createBitmap(size, size, Bitmap.Config.RGB_565)
         for (x in 0 until size) {
             for (y in 0 until size) {
-                bitmap.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                bitmap[x, y] = if (matrix[x, y]) Color.BLACK else Color.WHITE
             }
         }
         return bitmap.asImageBitmap()

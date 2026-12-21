@@ -5055,22 +5055,31 @@
             "title": "Черный снег",
             "originalTitle": "Black Snow",
             "releaseDate": "2023",
+            "imageId": 1199,
             "year": 2023
+        },
+        {
+            "path": "/series/SAS_Rogue_Heroes",
+            "title": "САС: Неизвестные герои",
+            "originalTitle": "SAS: Rogue Heroes",
+            "releaseDate": "2022",
+            "imageId": 1196,
+            "year": 2022
         },
         {
             "path": "/series/Pride_and_Prejudice",
             "title": "Гордость и предубеждение",
             "originalTitle": "Pride and Prejudice",
             "releaseDate": "2026",
-            "availability": "Скоро",
+            "imageId": 1195,
             "year": 2026
         },
         {
             "path": "/series/Ted_The_Animated_Series",
-            "title": "Третий лишний: мультсериал",
+            "title": "Третий лишний: Мультсериал",
             "originalTitle": "Ted: The Animated Series",
             "releaseDate": "2026",
-            "availability": "Скоро",
+            "imageId": 1194,
             "year": 2026
         },
         {
@@ -5078,7 +5087,7 @@
             "title": "Король Фриско",
             "originalTitle": "Frisco King",
             "releaseDate": "2026",
-            "availability": "Скоро",
+            "imageId": 1193,
             "year": 2026
         },
         {
@@ -5118,6 +5127,7 @@
             "title": "12 12 12",
             "originalTitle": "12 12 12",
             "releaseDate": "2026",
+            "imageId": 1187,
             "year": 2026
         },
         {
@@ -5125,6 +5135,7 @@
             "title": "Ноктюрн",
             "originalTitle": "Nocturne",
             "releaseDate": "2026",
+            "imageId": 1186,
             "year": 2026
         },
         {
@@ -5132,6 +5143,7 @@
             "title": "К востоку от Эдема",
             "originalTitle": "East of Eden",
             "releaseDate": "2026",
+            "imageId": 1177,
             "year": 2026
         },
         {
@@ -5139,6 +5151,7 @@
             "title": "Убить Джеки",
             "originalTitle": "Kill Jackie",
             "releaseDate": "2026",
+            "imageId": 1176,
             "year": 2026
         },
         {
@@ -5146,6 +5159,7 @@
             "title": "Остров сокровищ",
             "originalTitle": "Treasure Island",
             "releaseDate": "2026",
+            "imageId": 1175,
             "year": 2026
         },
         {
@@ -5153,6 +5167,7 @@
             "title": "Подноготная",
             "originalTitle": "The Lowdown",
             "releaseDate": "2025",
+            "imageId": 1166,
             "year": 2025
         },
         {
@@ -5160,6 +5175,7 @@
             "title": "Басс из машины",
             "originalTitle": "Bass X Machina",
             "releaseDate": "2026",
+            "imageId": 1164,
             "year": 2026
         },
         {
@@ -5167,6 +5183,7 @@
             "title": "Бегущий по лезвию 2099",
             "originalTitle": "Blade Runner 2099",
             "releaseDate": "2026",
+            "imageId": 1163,
             "year": 2026
         },
         {
@@ -5174,6 +5191,7 @@
             "title": "Хрустальное озеро",
             "originalTitle": "Crystal Lake",
             "releaseDate": "2026",
+            "imageId": 1162,
             "year": 2026
         },
         {
@@ -5181,6 +5199,7 @@
             "title": "Квест Вижена",
             "originalTitle": "VisionQuest",
             "releaseDate": "2026",
+            "imageId": 1161,
             "year": 2026
         },
         {
@@ -5188,14 +5207,9 @@
             "title": "Аватар: Семь убежищ",
             "originalTitle": "Avatar: Seven Havens",
             "releaseDate": "2026",
-            "year": 2026
-        },
-        {
-            "path": "/series/Below",
-            "title": "Глубина",
-            "originalTitle": "Below",
-            "releaseDate": "2026",
+            "imageId": 1160,
             "year": 2026
         }
-    ]
+    ],
+    "seriesGeneratedAt": 1797878734737
 }

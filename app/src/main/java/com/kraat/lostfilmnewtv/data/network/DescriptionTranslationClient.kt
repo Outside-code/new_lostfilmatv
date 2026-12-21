@@ -38,7 +38,7 @@ internal class DescriptionTranslationClient(
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Translation HTTP ${response.code}")
-            val body = response.body?.string() ?: return@withContext null
+            val body = response.body.string()
             json.decodeFromString(TranslationResponseDto.serializer(), body)
                 .text
                 .trim()

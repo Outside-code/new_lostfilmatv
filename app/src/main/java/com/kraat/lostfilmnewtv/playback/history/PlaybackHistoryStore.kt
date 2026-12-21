@@ -1,5 +1,6 @@
 package com.kraat.lostfilmnewtv.playback.history
 
+import androidx.core.content.edit
 import android.content.Context
 import com.kraat.lostfilmnewtv.data.model.LostFilmSession
 import okio.ByteString.Companion.encodeUtf8
@@ -87,7 +88,7 @@ class PlaybackHistoryStore @Inject constructor(@ApplicationContext context: Cont
     }
 
     private fun save(entries: List<PlaybackHistoryEntry>) {
-        preferences.edit().putString("entries", Json.encodeToString(entries)).apply()
+        preferences.edit { putString("entries", Json.encodeToString(entries)) }
         state.value = entries
     }
 

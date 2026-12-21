@@ -62,7 +62,7 @@ class SettingsAutoBackupWorker @AssistedInject constructor(
 
 @Singleton
 class LocalCacheCleaner @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val catalogPageCache: CatalogPageCache,
 ) {
     private val mutex = Mutex()

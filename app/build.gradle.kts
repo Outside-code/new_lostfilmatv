@@ -3,7 +3,6 @@ import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization)
@@ -55,12 +54,14 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
 
 android {
     namespace = "com.kraat.lostfilmnewtv"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.outside.lostfilmnewtv"
-        minSdk = 28
-        targetSdk = 35
+        minSdk = 29
+        targetSdk = 36
         versionCode = releaseVersionCodeProvider.get().toInt()
         versionName = releaseVersionNameProvider.get()
         buildConfigField("String", "DESCRIPTION_TRANSLATION_BASE_URL", "\"$descriptionTranslationBaseUrl\"")
@@ -103,11 +104,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs = listOf("-opt-in=androidx.compose.foundation.ExperimentalFoundationApi", "-opt-in=androidx.compose.ui.ExperimentalComposeUiApi")
-    }
-
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -122,11 +118,33 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        optIn.addAll(
+            "androidx.compose.foundation.ExperimentalFoundationApi",
+            "androidx.compose.ui.ExperimentalComposeUiApi",
+        )
+    }
+}
+
 ksp {
     arg("room.schemaLocation", layout.projectDirectory.dir("schemas").asFile.path)
 }
 
+// Hilt 2.61 ships a Kotlin 2.3 reader. Keep its processor aligned with the compiler.
+configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
+    dependencies.add(project.dependencies.create("org.jetbrains.kotlin:kotlin-metadata-jvm:${libs.versions.kotlin.get()}"))
+}
+
+// Attach Mockito at JVM startup, including on hosts that reject dynamic agent loading.
+val mockitoAgent = configurations.create("mockitoAgent") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    mockitoAgent(libs.mockito.core)
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
 
@@ -151,11 +169,11 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-ui:1.8.0")
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
     ksp(libs.androidx.room.compiler)
     implementation(libs.hilt.android)
-    implementation(libs.hilt.navigation.compose)
+    implementation(libs.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.android.compiler)
     implementation(libs.hilt.work)
     ksp(libs.hilt.work.compiler)
@@ -189,6 +207,8 @@ tasks.configureEach {
 
 // Robolectric uses Java2D pixel buffers on Linux; isolate batches and allow enough heap for TV screens.
 tasks.withType<Test>().configureEach {
+    val agent = mockitoAgent.elements
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agent.get().single().asFile}") })
     maxHeapSize = "1g"
     forkEvery = 20
 }

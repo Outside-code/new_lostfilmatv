@@ -36,11 +36,11 @@ class PreviewProgramRecordSerializationTest {
 
         val values = record.toContentValues()
 
-        assertEquals(42L, values.getAsLong(TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID)?.toLong())
-        assertEquals(9, values.getAsInteger(TvContractCompat.PreviewPrograms.COLUMN_WEIGHT)?.toInt())
+        assertEquals(42L, values.getAsLong(TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID))
+        assertEquals(9, values.getAsInteger(TvContractCompat.PreviewPrograms.COLUMN_WEIGHT))
         assertEquals(
             TvContractCompat.PreviewProgramColumns.TYPE_CLIP,
-            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_TYPE)?.toInt(),
+            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_TYPE),
         )
         assertEquals("provider-id", values.getAsString(TvContractCompat.PreviewProgramColumns.COLUMN_INTERNAL_PROVIDER_ID))
         assertEquals("Title", values.getAsString("title"))
@@ -49,11 +49,11 @@ class PreviewProgramRecordSerializationTest {
         assertEquals("https://example.com/thumb.jpg", values.getAsString("thumbnail_uri"))
         assertEquals(
             TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_2_3,
-            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_POSTER_ART_ASPECT_RATIO)?.toInt(),
+            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_POSTER_ART_ASPECT_RATIO),
         )
         assertEquals(
             TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9,
-            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_THUMBNAIL_ASPECT_RATIO)?.toInt(),
+            values.getAsInteger(TvContractCompat.PreviewProgramColumns.COLUMN_THUMBNAIL_ASPECT_RATIO),
         )
         assertEquals(launchIntent.toUri(Intent.URI_INTENT_SCHEME), values.getAsString(TvContractCompat.PreviewProgramColumns.COLUMN_INTENT_URI))
         assertEquals(false, values.containsKey(TvContractCompat.PreviewProgramColumns.COLUMN_BROWSABLE))

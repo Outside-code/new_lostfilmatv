@@ -198,7 +198,11 @@ private fun GuideErrorState(
 
     LaunchedEffect(message) {
         withFrameNanos { }
-        runCatching { retryRequester.requestFocus() }
+        try {
+            retryRequester.requestFocus()
+        } catch (_: IllegalStateException) {
+            // A successful retry may have already detached the button.
+        }
     }
 
     GuideStatusLayout(state) {
@@ -233,7 +237,11 @@ private fun GuideEmptyState(
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { retryRequester.requestFocus() }
+        try {
+            retryRequester.requestFocus()
+        } catch (_: IllegalStateException) {
+            // A successful retry may have already detached the button.
+        }
     }
 
     GuideStatusLayout(state) {

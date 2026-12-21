@@ -25,7 +25,7 @@ import okhttp3.Request
  * Скачивает APK по HTTPS во внутренний кэш и открывает системный установщик (один тап в UI).
  */
 open class ReleaseApkLauncher @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    @param:ApplicationContext private val appContext: Context,
     private val httpClient: OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
@@ -82,7 +82,7 @@ open class ReleaseApkLauncher @Inject constructor(
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code}")
                 }
-                val body = response.body ?: throw IOException("Empty body")
+                val body = response.body
                 val contentLength = body.contentLength()
                 body.byteStream().use { input ->
                     temporary.outputStream().use { output ->
@@ -126,7 +126,7 @@ open class ReleaseApkLauncher @Inject constructor(
         return httpClient.newCall(request).execute().use { response ->
             if (response.code == 404) return null // Releases published before checksum files still require a valid signature.
             if (!response.isSuccessful) throw IOException("Could not check the published APK digest")
-            val source = response.body?.source() ?: throw IOException("Empty APK digest response")
+            val source = response.body.source()
             if (source.request(1025)) throw IOException("Invalid APK digest response")
             val hex = source.readUtf8().trim().takeWhile { !it.isWhitespace() }
             if (hex.length != 64 || hex.any { it.digitToIntOrNull(16) == null }) throw IOException("Invalid APK digest")

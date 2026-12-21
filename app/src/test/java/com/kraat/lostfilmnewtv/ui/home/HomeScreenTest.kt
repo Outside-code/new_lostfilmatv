@@ -1,5 +1,7 @@
 package com.kraat.lostfilmnewtv.ui.home
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -16,7 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,7 +53,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class HomeScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     @Test
     fun seriesRailReturnsToTheFirstPosterAfterFourBatchesInEachDirection() {
@@ -86,6 +88,32 @@ class HomeScreenTest {
                 poster(if (direction == Key.DirectionRight) steps else 24 - steps).assertIsFocused()
             }
         }
+    }
+
+    @Test
+    fun newReleasesWaitForRailFocusBeforeFetchingPageTwo() {
+        val shows = seededState().items
+        var pages = 0
+        composeRule.setContent {
+            val requesters = remember {
+                shows.associate { homeItemKey(HOME_RAIL_ALL_NEW, it.detailsUrl) to FocusRequester() }
+            }
+            LostFilmTheme {
+                HomeRail(
+                    railId = HOME_RAIL_ALL_NEW, items = shows, focusedItemKey = null,
+                    entryFocusRequester = remember { FocusRequester() }, cardFocusRequesters = requesters,
+                    shouldRequestFocus = false, returnFocusRequestVersion = 0,
+                    upTargetRequester = null, leftTargetRequester = null, downTargetRequester = null,
+                    isPaging = false, onItemFocused = {}, onRailFocusChanged = {},
+                    onOpenDetails = {}, onEndReached = { pages++ },
+                    pageWarmupDistance = 16, nextPage = 2,
+                )
+            }
+        }
+        composeRule.runOnIdle { assertEquals(0, pages) }
+        composeRule.onNodeWithTag(posterTag(HOME_RAIL_ALL_NEW, shows.first().detailsUrl))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.runOnIdle { assertEquals(1, pages) }
     }
 
     @Test
@@ -1038,7 +1066,7 @@ class HomeScreenTest {
         val textLayouts = mutableListOf<TextLayoutResult>()
 
         composeRule.onNodeWithText(longEpisodeTitle).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-            action(textLayouts)
+            assertTrue(action(textLayouts))
         }
 
         composeRule.onNodeWithText("S09E13").assertExists()
@@ -1066,7 +1094,7 @@ class HomeScreenTest {
         val textLayouts = mutableListOf<TextLayoutResult>()
 
         composeRule.onNodeWithText("17:00").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-            action(textLayouts)
+            assertTrue(action(textLayouts))
         }
 
         assertTrue("rootBounds=$rootBounds stageBounds=$stageBounds", stageBounds.bottom < rootBounds.bottom - 16f)

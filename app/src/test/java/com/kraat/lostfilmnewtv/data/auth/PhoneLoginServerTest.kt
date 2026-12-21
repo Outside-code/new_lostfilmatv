@@ -33,7 +33,7 @@ class PhoneLoginServerTest {
 
             http.newCall(Request.Builder().url(qrUrl).build()).execute().use {
                 assertEquals(200, it.code)
-                val html = it.body!!.string()
+                val html = it.body.string()
                 assertTrue(html.contains("Вход в LostFilm"))
                 assertTrue(!html.contains(token))
             }
@@ -55,7 +55,7 @@ class PhoneLoginServerTest {
 
             val current = FormBody.Builder().add("t", token).build()
             http.newCall(Request.Builder().url(captchaUrl).post(current).build()).execute().use {
-                val bytes = it.body!!.bytes()
+                val bytes = it.body.bytes()
                 assertEquals(bytes.decodeToString(), 200, it.code)
                 assertArrayEquals(captcha, bytes)
             }
@@ -72,7 +72,7 @@ class PhoneLoginServerTest {
                 .build()
             http.newCall(Request.Builder().url(loginUrl).post(login).build()).execute().use {
                 assertEquals(200, it.code)
-                assertEquals("""{"status":"ok"}""", it.body!!.string())
+                assertEquals("""{"status":"ok"}""", it.body.string())
             }
         } finally {
             server.stop()

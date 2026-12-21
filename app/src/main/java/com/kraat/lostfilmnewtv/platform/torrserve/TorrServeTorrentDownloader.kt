@@ -58,7 +58,7 @@ class TorrServeTorrentDownloader(
                 throw IOException("HTTP ${response.code}")
             }
 
-            val body = response.body ?: throw IOException("Empty torrent response")
+            val body = response.body
             if (body.contentLength() > MAX_TORRENT_BYTES) throw IOException("Torrent file is too large")
             val bytes = body.source().let { source ->
                 if (source.request(MAX_TORRENT_BYTES + 1)) throw IOException("Torrent file is too large")

@@ -1,9 +1,11 @@
 package com.kraat.lostfilmnewtv.ui.search
 
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -19,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SearchRemoteTest {
-    @get:Rule val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
     @Test fun voiceButtonStartsWithCenterAndCanBeReachedFromTextField() {
         var voiceClicks = 0
         composeRule.setContent {

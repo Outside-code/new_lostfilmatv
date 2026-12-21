@@ -114,6 +114,7 @@ fun HomeHeader(
     onUpdateClick: () -> Unit,
     selectedNavItem: NavItem,
     onNavItemSelected: (NavItem) -> Unit,
+    modifier: Modifier = Modifier,
     onNavItemLongClick: (NavItem) -> Unit = {},
     updateVersionText: String?,
     isUpdateDownloading: Boolean,
@@ -127,7 +128,6 @@ fun HomeHeader(
     downTarget: FocusRequester?,
     showLabels: Boolean,
     isVisualFocusEnabled: Boolean = true,
-    modifier: Modifier = Modifier,
     onContinueWatching: (() -> Unit)? = null,
     continueWatchingEntry: PlaybackHistoryEntry? = null,
     isContinuingWatching: Boolean = false,
@@ -424,8 +424,8 @@ private fun HomeHeaderModeSegmentedControl(
     onBackClick: () -> Boolean,
     showLabels: Boolean,
     buttonHeight: Dp,
-    isVisualFocusEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    isVisualFocusEnabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(LocalLostFilmPalette.current.buttonRadius)
 
@@ -481,8 +481,8 @@ private fun HomeModeSegmentButton(
     onBackClick: () -> Boolean,
     showLabel: Boolean,
     buttonHeight: Dp,
-    isVisualFocusEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    isVisualFocusEnabled: Boolean = true,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val showFocusedStyle = isFocused && isVisualFocusEnabled
@@ -563,12 +563,12 @@ private enum class HeaderActionIcon {
 private fun HomeHeaderActionButton(
     label: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
     statusLabel: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onInteraction: () -> Unit = {},
     onBackClick: () -> Boolean = { false },
-    modifier: Modifier = Modifier,
     isPrimary: Boolean = false,
     observeKeyInteractions: Boolean = true,
     minWidth: androidx.compose.ui.unit.Dp = 156.dp,

@@ -6,6 +6,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.TmdbImageUrls
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor.Companion.TMDB_DIRECT_IMAGE_PREFIX
+import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -58,13 +59,19 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
     }
 
     internal fun firstPage(kind: ReleaseKind, now: Long): List<ReleaseSummary> {
-        if (now - snapshot.generatedAt !in 0..SNAPSHOT_MAX_AGE_MS) return emptyList()
+        val generatedAt = if (kind == ReleaseKind.SERIES) snapshot.seriesGeneratedAt else snapshot.generatedAt
+        if (generatedAt <= 0 || generatedAt > now) return emptyList()
+        // The unfiltered series row is only a preview until the live request finishes.
+        // Expire time-sensitive badges, not the entire row when the APK gets older.
+        val expired = now - generatedAt > SNAPSHOT_MAX_AGE_MS
+        if (expired && kind != ReleaseKind.SERIES) return emptyList()
         val cards = if (kind == ReleaseKind.MOVIE) snapshot.movies else snapshot.series
         return cards.mapIndexedNotNull { position, card ->
             val url = resolveUrl(card.path)
             val artwork = entry(url, card.year)?.artwork()
             if (key(url) == null) return@mapIndexedNotNull null
-            ReleaseSummary(
+            val poster = card.imageId?.takeIf { it > 0 }?.let { resolveUrl("/Static/Images/$it/Posters/image.jpg") }
+            val item = ReleaseSummary(
                 id = url,
                 kind = kind,
                 titleRu = card.title,
@@ -72,16 +79,16 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
                 seasonNumber = null,
                 episodeNumber = null,
                 releaseDateRu = card.releaseDate,
-                posterUrl = artwork?.posterUrl.orEmpty(),
+                posterUrl = poster.orEmpty(),
                 detailsUrl = url,
                 pageNumber = 1,
                 positionInPage = position,
-                fetchedAt = snapshot.generatedAt,
-                availabilityLabel = card.availability,
+                fetchedAt = generatedAt,
+                availabilityLabel = card.availability.takeUnless { expired },
                 originalReleaseYear = card.year,
-                backdropUrl = artwork?.backdropUrl,
-                tmdbRating = artwork?.rating,
+                backdropUrl = poster?.let(::lostFilmBackdropUrl),
             )
+            TmdbPosterEnricher.enrichSummary(item, artwork)
         }
     }
 
@@ -91,6 +98,7 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
         val generatedAt: Long = 0,
         val movies: List<Card> = emptyList(),
         val series: List<Card> = emptyList(),
+        val seriesGeneratedAt: Long = generatedAt,
     )
 
     @Serializable
@@ -99,6 +107,7 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
         val title: String,
         val originalTitle: String? = null,
         val releaseDate: String = "",
+        val imageId: Int? = null,
         val availability: String? = null,
         val year: Int? = null,
     )

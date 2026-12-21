@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +41,6 @@ import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.ui.theme.TextPrimary
 import com.kraat.lostfilmnewtv.ui.theme.HomePanelBorder
-import kotlinx.coroutines.delay
-
-private const val PREVIEW_HEAD_START_MS = 450L
 
 @Composable
 fun PosterImage(
@@ -54,19 +50,18 @@ fun PosterImage(
     contentScale: ContentScale = ContentScale.Crop,
     alpha: Float = 1f,
     placeholderTitle: String? = null,
-    cachedThumbnail: ImageRequest? = null,
+    thumbnailRequest: ImageRequest? = null,
     allowSquare: Boolean = false,
-    preview: ImageRequest? = null,
 ) {
     val context = LocalContext.current
     val effectiveModel = remember(context, model) {
         when (model) {
             is String -> model.takeIf(String::isNotBlank)?.let {
-                ImageRequest.Builder(context).data(it).portraitRequest().build()
+                ImageRequest.Builder(context).data(it).portraitRequest(visible = true).build()
             }
             is ImageRequest -> {
                 if ((model.data as? String)?.isBlank() == true) null
-                else model.newBuilder().portraitRequest().build()
+                else model.newBuilder().portraitRequest(visible = true).build()
             }
             else -> model
         }
@@ -74,13 +69,6 @@ fun PosterImage(
 
     var state by remember(effectiveModel, allowSquare) {
         mutableStateOf(if (effectiveModel == null) PosterState.UNAVAILABLE else PosterState.LOADING)
-    }
-    var canStartFullImage by remember(preview) { mutableStateOf(preview == null) }
-    LaunchedEffect(preview) {
-        if (preview != null) {
-            delay(PREVIEW_HEAD_START_MS)
-            canStartFullImage = true
-        }
     }
     val posterOnly: (AsyncImagePainter.State) -> AsyncImagePainter.State = remember(allowSquare) {
         { state ->
@@ -99,24 +87,19 @@ fun PosterImage(
         if (state != PosterState.READY) {
             if (state == PosterState.LOADING) PosterSkeleton(Modifier.fillMaxSize())
             PosterPlaceholder(Modifier.fillMaxSize(), placeholderTitle)
-            val thumbnail = preview ?: cachedThumbnail
-            if (thumbnail != null) {
+            // The thumbnail can fill an empty card but never gates a memory/disk hit.
+            if (thumbnailRequest != null) {
                 AsyncImage(
-                    model = thumbnail,
+                    model = thumbnailRequest,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = contentScale,
                     alpha = alpha,
                     transform = posterOnly,
-                    onState = { result ->
-                        if (result is AsyncImagePainter.State.Success || result is AsyncImagePainter.State.Error) {
-                            canStartFullImage = true
-                        }
-                    },
                 )
             }
         }
-        if (effectiveModel != null && canStartFullImage) {
+        if (effectiveModel != null) {
             key(effectiveModel, allowSquare) {
                 AsyncImage(
                     model = effectiveModel,
@@ -183,7 +166,7 @@ internal fun DetailPosterImage(
         modifier = modifier,
         contentScale = contentScale,
         alpha = alpha,
-        cachedThumbnail = cachedThumbnail,
+        thumbnailRequest = cachedThumbnail,
     )
 }
 

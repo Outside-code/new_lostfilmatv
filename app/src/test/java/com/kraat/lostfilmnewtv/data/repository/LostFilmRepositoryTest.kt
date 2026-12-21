@@ -320,6 +320,37 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun expiredSeriesSnapshotStartsWithoutNetworkThenYieldsToLiveCatalog() = runTest {
+        val old = NOW - 3 * SEVEN_DAYS_MS
+        var requests = 0
+        val repository = createRepository(
+            pageHandler = { error("Unexpected new releases request") },
+            detailsHandler = {
+                requests++
+                """{"result":"ok","data":[{"title":"Новый","link":"/series/Live"}]}"""
+            },
+            catalogPosterIndex = CatalogPosterIndex {
+                """{"generatedAt":$old,"series":[{"path":"/series/Old","title":"Сериал","imageId":42,"availability":"Скоро"}]}"""
+            },
+        )
+
+        val preview = repository.observeSeriesCatalog(1).first() as PageState.Content
+        assertEquals(0, requests)
+        assertTrue(preview.isStale)
+        assertFalse(preview.hasNextPage)
+        val item = preview.items.single()
+        assertEquals("$BASE_URL/Static/Images/42/Posters/image.jpg", item.posterUrl)
+        assertEquals("$BASE_URL/Static/Images/42/Posters/poster.jpg", item.backdropUrl)
+        assertEquals(old, item.fetchedAt)
+        assertNull(item.availabilityLabel)
+
+        val fresh = repository.observeSeriesCatalog(1).take(2).toList().last() as PageState.Content
+        assertEquals(1, requests)
+        assertFalse(fresh.isStale)
+        assertEquals("Новый", fresh.items.single().titleRu)
+    }
+
+    @Test
     fun observeMovies_emitsRefreshErrorAfterBundledCardsWhenOffline() = runTest {
         val repository = createRepository(
             pageHandler = { error("Unexpected new releases request") },
