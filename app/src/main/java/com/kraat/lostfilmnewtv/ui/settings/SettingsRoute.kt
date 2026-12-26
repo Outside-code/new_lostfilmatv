@@ -20,6 +20,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.ui.home.requestFocusWhenReady
+import com.kraat.lostfilmnewtv.ui.rememberLocalNetworkAccess
 
 @Composable
 fun SettingsRoute(
@@ -32,6 +33,7 @@ fun SettingsRoute(
     onInitialBackupRead: () -> Unit = {},
 ) {
     val state = viewModel.uiState.collectAsStateWithLifecycle()
+    val requestNetworkAccess = rememberLocalNetworkAccess()
     val activeMirror = LostFilmBaseUrl.activeUrl.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val files = remember(context) { SettingsBackupFiles(context.applicationContext) }
@@ -82,7 +84,7 @@ fun SettingsRoute(
         onTorrServeBaseUrlChanged = viewModel::onTorrServeBaseUrlChanged,
         onSaveTorrServeClick = viewModel::onSaveTorrServeBaseUrlClick,
         onResetTorrServeClick = viewModel::onResetTorrServeBaseUrlClick,
-        onCheckTorrServeClick = viewModel::onCheckTorrServeClick,
+        onCheckTorrServeClick = { viewModel.onCheckTorrServeClick(requestNetworkAccess) },
         isAuthenticated = isAuthenticated,
         onAuthClick = onAuthClick,
         installedVersionText = state.value.installedVersionText,

@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.kraat.lostfilmnewtv.data.network.portraitRequest
+import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.request.ImageRequest
+import com.kraat.lostfilmnewtv.ui.components.PrefetchArtwork
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
@@ -266,7 +270,11 @@ fun SearchScreen(
                         }
                     }
 
+                    val results = rememberLazyListState()
+                    val request = rememberSearchRequest()
+                    PrefetchArtwork(results, state.items, request)
                     LazyColumn(
+                        state = results,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -303,10 +311,7 @@ private fun SearchResultCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val posterWidthPx = with(density) { 86.dp.toPx().roundToInt().coerceAtLeast(1) }
-    val posterHeightPx = with(density) { 124.dp.toPx().roundToInt().coerceAtLeast(1) }
+    val requestFor = rememberSearchRequest()
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.02f else 1f,
@@ -347,16 +352,7 @@ private fun SearchResultCard(
                     .background(DetailsSurfaceSoft, RoundedCornerShape(16.dp))
                     .border(1.dp, DetailsBorderDefault, RoundedCornerShape(16.dp)),
             ) {
-                val posterUrl = item.posterUrl?.takeIf(String::isNotBlank) ?: item.targetUrl
-                val request = remember(context, item.targetUrl, item.kind, posterUrl, posterWidthPx, posterHeightPx) {
-                    ImageRequest.Builder(context)
-                        .data(posterUrl)
-                        .size(posterWidthPx, posterHeightPx)
-                        .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
-                        .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES) }
-                        .artworkDetailsUrl(item.targetUrl)
-                        .build()
-                }
+                val request = remember(requestFor, item) { requestFor(item) }
                 PosterImage(
                     model = request,
                     contentDescription = item.titleRu,
@@ -443,3 +439,24 @@ private fun searchBackgroundBrush(): Brush = Brush.verticalGradient(
     0.32f to DetailsBackgroundMid,
     1f to BackgroundPrimary,
 )
+
+@Composable
+private fun rememberSearchRequest(): (LostFilmSearchItem) -> ImageRequest {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val posterWidthPx = with(density) { 86.dp.toPx().roundToInt().coerceAtLeast(1) }
+    val posterHeightPx = with(density) { 124.dp.toPx().roundToInt().coerceAtLeast(1) }
+    return remember(context, posterWidthPx, posterHeightPx) {
+        { item ->
+            val source = item.posterUrl?.takeIf(String::isNotBlank) ?: item.targetUrl
+            ImageRequest.Builder(context)
+                .data(TmdbImageInterceptor.thumbnailUrl(source, posterWidthPx, 1920))
+                .size(posterWidthPx, posterHeightPx)
+                .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, true) }
+                .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES) }
+                .artworkDetailsUrl(item.targetUrl)
+                .portraitRequest()
+                .build()
+        }
+    }
+}

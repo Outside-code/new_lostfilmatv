@@ -221,6 +221,50 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun provisionalSeriesNeverDelayPagingOrOverrideConfirmedEpisodes() = runTest(dispatcher) {
+        val cards = (1..11).map { summary("https://www.lostfilm.today/series/Show$it/season_1/episode_1/") }
+        val first = cards.take(2)
+        val confirmed = cards[2].copy(isWatched = true, pageNumber = 2)
+        val repo = FakeLostFilmRepository(pageResults = mapOf(
+            1 to PageState.Content(1, first, true, false, previewTail = cards),
+            2 to PageState.Content(2, first + confirmed, false, false),
+        ))
+        val model = createViewModel(repo, SavedStateHandle(), ioDispatcher = dispatcher)
+        model.onStart()
+        advanceUntilIdle()
+        assertEquals(cards, model.uiState.value.items)
+        assertEquals(9, model.uiState.value.modeData(HomeFeedMode.AllNew).previewCount)
+        model.warmShortFeed()
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), repo.pageRequests)
+        assertEquals(first + confirmed, model.uiState.value.items)
+        assertEquals(0, model.uiState.value.modeData(HomeFeedMode.AllNew).previewCount)
+    }
+
+    @Test
+    fun warmShortFeedOnlyAddsOnePageAndNeverRacesNavigation() = runTest(dispatcher) {
+        for (size in listOf(8, 9)) {
+            val first = (1..size).map {
+                summary(detailsUrl = "https://www.lostfilm.today/series/Show$it/season_1/episode_1/")
+            }
+            val repo = FakeLostFilmRepository(pageResults = mapOf(
+                1 to PageState.Content(1, first, true, false),
+                2 to PageState.Content(2, first, true, false),
+            ))
+            val model = createViewModel(repo, SavedStateHandle(), ioDispatcher = dispatcher)
+            model.onStart()
+            advanceUntilIdle()
+            model.warmShortFeed()
+            model.warmShortFeed()
+            if (size == 8) model.onEndReached()
+            advanceUntilIdle()
+            model.warmShortFeed()
+            advanceUntilIdle()
+            assertEquals(if (size == 8) listOf(1, 2) else listOf(1), repo.pageRequests)
+        }
+    }
+
+    @Test
     fun onEndReached_loadsNextPageOnce() = runTest(dispatcher) {
         val firstItem = summary(detailsUrl = "https://www.lostfilm.today/series/9-1-1/season_9/episode_13/")
         val secondItem = summary(
@@ -536,6 +580,26 @@ class HomeViewModelTest {
         assertEquals(listOf(2), repository.seriesRequests)
         assertEquals(null, viewModel.uiState.value.seriesPagingErrorMessage)
         assertEquals(listOf(firstSeries, secondSeries), viewModel.uiState.value.seriesItems)
+    }
+
+    @Test
+    fun retryAfterOfflinePreviewRequestsFirstPageInsteadOfSkippingIt() = runTest(dispatcher) {
+        val repository = FakeLostFilmRepository(
+            pageResults = mapOf(1 to PageState.Content(
+                pageNumber = 1,
+                items = listOf(summary(detailsUrl = "https://www.lostfilm.today/series/A/season_1/episode_1/")),
+                hasNextPage = false,
+                isStale = true,
+                pagingErrorMessage = "offline",
+            )),
+        )
+        val model = createViewModel(repository = repository, savedStateHandle = SavedStateHandle(), ioDispatcher = dispatcher)
+        model.onStart()
+        advanceUntilIdle()
+        repository.pageRequests.clear()
+        model.onPagingRetry()
+        advanceUntilIdle()
+        assertEquals(listOf(1), repository.pageRequests)
     }
 
     @Test

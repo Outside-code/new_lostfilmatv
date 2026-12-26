@@ -36,6 +36,8 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseDetails
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.model.toCardPreview
 import com.kraat.lostfilmnewtv.ui.details.DetailsTorrentRowUiModel
+import com.kraat.lostfilmnewtv.ui.rememberLocalNetworkAccess
+import com.kraat.lostfilmnewtv.ui.TORRSERVE_LAN_DENIED
 import com.kraat.lostfilmnewtv.ui.auth.AuthScreen
 import com.kraat.lostfilmnewtv.ui.auth.AuthUiState
 import com.kraat.lostfilmnewtv.ui.auth.AuthViewModel
@@ -73,11 +75,16 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
         EntryPointAccessors.fromApplication(appContext, AppGraphEntryPoint::class.java)
     }
 
+    val requestNetworkAccess = rememberLocalNetworkAccess()
+
     suspend fun openEpisodePlayer(
         details: ReleaseDetails,
         torrent: DetailsTorrentRowUiModel,
         startPositionMs: Long = 0L,
     ): Boolean {
+        if (!requestNetworkAccess(appGraphEntryPoint.playbackPreferencesStore().readTorrServeBaseUrl())) {
+            throw EpisodePlaybackFailure(TORRSERVE_LAN_DENIED)
+        }
         return try {
             val playlist = appGraphEntryPoint.seasonPlaybackCoordinator().prepareEpisode(details, torrent)
             context.startActivity(SeasonPlayerActivity.episodeIntent(context, playlist, startPositionMs))
@@ -93,6 +100,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
     }
 
     // AuthViewModel scoped to the NavHost — один экземпляр на весь граф
+    val homeViewModel: HomeViewModel = hiltViewModel()
     val authViewModel: AuthViewModel = hiltViewModel()
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val isAuthenticated = authState is AuthUiState.Authenticated
@@ -176,7 +184,6 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
 
         // ── Home ──────────────────────────────────────────────────────────────
         composable(AppDestination.Home.route) { backStackEntry ->
-            val homeViewModel: HomeViewModel = hiltViewModel()
             val state by homeViewModel.uiState.collectAsStateWithLifecycle()
             val savedAppUpdate by homeViewModel.savedAppUpdate.collectAsStateWithLifecycle()
             val selectedNavItem by homeViewModel.selectedNavItem.collectAsStateWithLifecycle()
@@ -225,6 +232,7 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             HomeScreen(
                 state = state,
                 onWarmSeries = homeViewModel::warmSeriesCatalog,
+                onWarmShortFeed = homeViewModel::warmShortFeed,
                 filterPreferences = appGraphEntryPoint.playbackPreferencesStore(),
                 focusStateFlow = homeViewModel.focusState,
                 onItemFocused = homeViewModel::onItemFocused,
@@ -523,28 +531,19 @@ fun AppNavGraph(initialDetailsUrl: String? = null, backupUri: Uri? = null) {
             ),
         ) { backStackEntry ->
             val sectionArg = backStackEntry.arguments?.getString("section")
-            val homeBackStack = remember(backStackEntry) {
-                runCatching {
-                    navController.getBackStackEntry(AppDestination.Home.route)
-                }.getOrNull()
-            }
-            val homeViewModel: HomeViewModel? = homeBackStack?.let { hiltViewModel(it) }
             val settingsViewModel: SettingsViewModel = hiltViewModel()
 
             LaunchedEffect(settingsViewModel, homeViewModel) {
-                if (homeViewModel == null) return@LaunchedEffect
                 settingsViewModel.railVisibilityEvents.collect { isVisible ->
                     homeViewModel.onFavoritesRailVisibilityChanged(isVisible)
                 }
             }
             LaunchedEffect(settingsViewModel, homeViewModel) {
-                if (homeViewModel == null) return@LaunchedEffect
                 settingsViewModel.homeMenuLabelsVisibilityEvents.collect { isVisible ->
                     homeViewModel.onHomeMenuLabelsVisibilityChanged(isVisible)
                 }
             }
             LaunchedEffect(settingsViewModel, homeViewModel) {
-                if (homeViewModel == null) return@LaunchedEffect
                 settingsViewModel.homeModeVisibilityEvents.collect { (mode, isVisible) ->
                     homeViewModel.onHomeModeVisibilityChanged(mode, isVisible)
                 }

@@ -51,7 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.request.ImageRequest
-import coil3.request.crossfade
+import com.kraat.lostfilmnewtv.data.network.portraitRequest
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
+import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import coil3.request.allowRgb565
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SCHEDULE_SEASON
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
@@ -599,8 +601,8 @@ internal fun ScheduleItemImage(
         contentAlignment = Alignment.Center,
     ) {
         if (posterUrl != null || SERIES_ONLY) {
-            val season = item.episodeLabel?.takeWhile(Char::isDigit)?.toIntOrNull()
-            val request = rememberScheduleImageRequest(posterUrl ?: item.targetUrl, season, item.targetUrl)
+            val context = LocalContext.current
+            val request = remember(context, item) { scheduleImageRequest(context, item) }
             PosterImage(
                 model = request,
                 contentDescription = item.title,
@@ -622,20 +624,22 @@ internal fun ScheduleItemImage(
     }
 }
 
-@Composable
-private fun rememberScheduleImageRequest(posterUrl: String, season: Int?, detailsUrl: String): ImageRequest {
-    val context = LocalContext.current
-    return remember(context, posterUrl, season, detailsUrl) {
-        ImageRequest.Builder(context)
-            .data(TmdbImageInterceptor.smallPosterUrl(posterUrl))
-            .size(300)
-            .precision(coil3.size.Precision.INEXACT)
-            .apply { extras.set(LOSTFILM_SCHEDULE_SEASON, season ?: 0) }
-            .artworkDetailsUrl(detailsUrl)
-            .allowRgb565(false)
-            .crossfade(true)
-            .build()
-    }
+internal fun scheduleImageRequest(context: android.content.Context, item: ScheduleItem): ImageRequest {
+    val source = item.posterUrl?.takeIf(String::isNotBlank) ?: item.targetUrl
+    val season = item.episodeLabel?.takeWhile(Char::isDigit)?.toIntOrNull()
+    return ImageRequest.Builder(context)
+        .data(TmdbImageInterceptor.smallPosterUrl(source))
+        .size(300)
+        .precision(coil3.size.Precision.INEXACT)
+        .apply {
+            extras.set(LOSTFILM_SCHEDULE_SEASON, season ?: 0)
+            extras.set(LOSTFILM_SERIES_PORTRAIT, item.kind == ReleaseKind.SERIES)
+            extras.set(LOSTFILM_COMPACT_ARTWORK, true)
+        }
+        .artworkDetailsUrl(item.targetUrl)
+        .portraitRequest()
+        .allowRgb565(false)
+        .build()
 }
 
 @Composable

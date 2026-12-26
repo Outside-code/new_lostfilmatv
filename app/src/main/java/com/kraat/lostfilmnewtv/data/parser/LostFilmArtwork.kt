@@ -40,10 +40,11 @@ internal fun lostFilmPortraitUrl(source: String, preferSeriesPortrait: Boolean, 
 }
 
 private val scheduleIcon =
-    Regex("""(/Static/Images/\d+/Posters/)icon(?:_s(\d+))?\.jpg""", RegexOption.IGNORE_CASE)
+    Regex("""(/Static/Images/\d+/Posters/)(?:icon(?:_s(\d+))?|image)\.jpg""", RegexOption.IGNORE_CASE)
 
 internal fun lostFilmSchedulePreviewUrls(source: String, seasonNumber: Int?): List<String> {
     val path = lostFilmArtworkUrl(source)?.toHttpUrlOrNull()?.encodedPath ?: return emptyList()
+    if (path.endsWith("image.jpg", ignoreCase = true) && seasonNumber == null) return emptyList()
     val icon = scheduleIcon.matchEntire(path) ?: return emptyList()
     val directory = icon.groupValues[1]
     val season = seasonNumber ?: icon.groupValues[2].toIntOrNull()

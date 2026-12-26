@@ -34,6 +34,8 @@ private fun schedulePageUrl(): String = "$BASE_URL/schedule/my_0/type_0"
 interface LostFilmHttpClient {
     suspend fun fetchNewPage(pageNumber: Int): String
 
+    suspend fun prefetchNewPage(server: String, pageNumber: Int): String? = null
+
     suspend fun fetchMoviesPage(pageNumber: Int = 1): String = fetchDetails(moviesPageUrl(pageNumber))
 
     suspend fun fetchSeriesCatalogPage(pageNumber: Int = 1): String = fetchDetails(seriesCatalogPageUrl(pageNumber))
@@ -94,6 +96,20 @@ class OkHttpLostFilmHttpClient(
     override suspend fun fetchNewPage(pageNumber: Int): String = withContext(Dispatchers.IO) {
         val url = if (pageNumber <= 1) "$BASE_URL/new/" else "$BASE_URL/new/page_$pageNumber"
         executeLostFilm(url, expectReleasePage = pageNumber <= 1)
+    }
+
+    // Speculation must never probe the backup mirror, follow redirects or carry credentials.
+    private val previewClient by lazy {
+        okHttpClient.newBuilder().cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).build()
+    }
+
+    override suspend fun prefetchNewPage(server: String, pageNumber: Int): String? {
+        if (server != BASE_URL || pageNumber <= 1) return null
+        val url = requireLostFilmUrl("$server/new/page_$pageNumber")
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT_PUBLIC).build()
+        return previewClient.newCall(request).awaitBody(url)
     }
 
     override suspend fun fetchMoviesPage(pageNumber: Int): String = withContext(Dispatchers.IO) {
@@ -208,17 +224,20 @@ class OkHttpLostFilmHttpClient(
             if (failure is LostFilmHttpFailure && failure.code != 403 && failure.code != 408 &&
                 failure.code != 429 && failure.code !in 500..599
             ) throw failure
+            var verifiedPage: String? = null
             val alternative = LostFilmBaseUrl.failoverMutex.withLock {
                 val current = LostFilmBaseUrl.selection
                 if (current !== selection) {
                     current.url.takeIf { current.revision == selection.revision }
                 } else {
-                    LostFilmBaseUrl.AUTO_MIRRORS.firstOrNull {
-                        it != selection.url && mirrorChecker.isAvailable(it)
-                    }?.takeIf { LostFilmBaseUrl.switchMirror(selection, it) }
+                    val (mirror, page) = mirrorChecker.verifiedBackup(selection) ?: return@withLock null
+                    verifiedPage = page
+                    mirror.takeIf { LostFilmBaseUrl.switchMirror(selection, it) }
                 }
             } ?: throw failure
             coroutineContext.ensureActive()
+            // The probe already fetched the anonymous first page without redirects or cookies.
+            if (url.encodedPath == "/new/" && url.query == null) verifiedPage?.let { return it }
             return request(url.onLostFilmMirror(requireLostFilmUrl(alternative)), automaticClient, true)
         }
     }

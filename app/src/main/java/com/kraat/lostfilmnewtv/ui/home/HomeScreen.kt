@@ -132,6 +132,7 @@ fun HomeScreen(
     onPosterActionsClick: ((ReleaseSummary) -> Unit)? = null,
     filterPreferences: PlaybackPreferencesStore? = null,
     onWarmSeries: () -> Unit = {},
+    onWarmShortFeed: () -> Unit = {},
 ) {
     val focusState by if (focusStateFlow != null) {
         focusStateFlow.collectAsStateWithLifecycle()
@@ -163,10 +164,14 @@ fun HomeScreen(
     }
     var newFavoritesOnly by rememberSaveable { mutableStateOf(filterPreferences?.readFavoriteSeriesNewOnly() == true) }
     val watchFilter = if (state.selectedMode == HomeFeedMode.Favorites) favoriteWatchFilter else newWatchFilter
-    val activeItems = remember(activeModeData.items, state.selectedMode, watchFilter, newFavoritesOnly, seriesWithNewEpisodes, markedKeys) {
+    val activeItems = remember(activeModeData.items, activeModeData.previewCount, state.selectedMode, watchFilter, newFavoritesOnly, seriesWithNewEpisodes, markedKeys) {
         when (state.selectedMode) {
             HomeFeedMode.AllNew, HomeFeedMode.Favorites -> {
-                val releases = if (markedKeys.isEmpty()) activeModeData.items else activeModeData.items.map {
+                // Provisional episodes have no account-specific watched state.
+                val source = if (watchFilter == ReleaseWatchFilter.All || activeModeData.previewCount == 0) {
+                    activeModeData.items
+                } else activeModeData.items.dropLast(activeModeData.previewCount)
+                val releases = if (markedKeys.isEmpty()) source else source.map {
                     if (!it.isWatched && it.detailsUrl.releaseKey() in markedKeys) it.copy(isWatched = true) else it
                 }
                 watchFilter.apply(releases)
@@ -358,12 +363,20 @@ fun HomeScreen(
         }
         var firstBackdropReady by remember(state.selectedMode) { mutableStateOf(false) }
         HomeBackdrop(item = focusedItem, onSettled = { firstBackdropReady = true })
-        if (isAllNewMode && isHomeMenuFocused && !isContentRailFocused && state.items.isNotEmpty() &&
-            state.isSeriesModeVisible && state.seriesStatus != SeriesStatus.Favorites
-        ) {
-            // A missing or slow backdrop must not block catalog preparation indefinitely.
-            LaunchedEffect(Unit) { delay(1_800); firstBackdropReady = true }
-            if (firstBackdropReady) WarmSeriesRow(state.seriesItems, onWarmSeries)
+        if (isAllNewMode && isHomeMenuFocused && !isContentRailFocused && state.items.isNotEmpty()) {
+            // Prepare only the first screen of each enabled menu, after the visible row.
+            LaunchedEffect(Unit) { delay(750); firstBackdropReady = true }
+            if (firstBackdropReady) {
+                val favorites = state.favoriteSeriesItems.takeIf { state.isFavoriteSeriesModeVisible }.orEmpty()
+                val series = state.isSeriesModeVisible && state.seriesStatus != SeriesStatus.Favorites
+                if (series && state.seriesItems.isEmpty()) LaunchedEffect(Unit) { onWarmSeries() }
+                WarmMenuCovers(favorites, state.seriesItems.takeIf { series }.orEmpty())
+                if (activeModeData.hasNextPage && activeModeData.nextPage == 2 &&
+                    watchFilter == ReleaseWatchFilter.All
+                ) {
+                    LaunchedEffect(Unit) { delay(100); onWarmShortFeed() }
+                }
+            }
         }
         if (SERIES_ONLY && isAllNewMode && isContentRailFocused) {
             val frame = remember(focusedItem?.detailsUrl, focusedItem?.posterUrl, focusedItem?.backdropUrl) {
@@ -491,11 +504,11 @@ fun HomeScreen(
 
                 when {
                     isAllNewMode && state.isInitialLoading && state.items.isEmpty() && state.fullScreenErrorMessage == null -> {
-                        HomeLoadingSkeleton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        )
+                        // Room and the bundled first row normally finish during the first
+                        // composition. Skip building and animating a throwaway poster row.
+                        var showLoading by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) { delay(150); showLoading = true }
+                        if (showLoading) HomeLoadingSkeleton(Modifier.fillMaxWidth().weight(1f))
                     }
                     isAllNewMode && state.items.isEmpty() && state.fullScreenErrorMessage != null -> {
                         HomeActionPanel(
@@ -572,6 +585,7 @@ fun HomeScreen(
                                         onMoveToNextMode = { switchModeFromRail(offset = 1) },
                                         onEndReached = onEndReached,
                                         nextPage = activeModeData.nextPage.takeIf { activeModeData.hasNextPage },
+                                        previewCount = activeModeData.previewCount,
                                         pageWarmupDistance = when (state.selectedMode) {
                                             HomeFeedMode.AllNew -> if (watchFilter == ReleaseWatchFilter.All) HOME_PAGE_PREFETCH_DISTANCE else 0
                                             HomeFeedMode.Movies -> MOVIE_POSTER_LOOKAHEAD
@@ -851,17 +865,13 @@ private fun Int.formatFavoriteSeriesCount(): String {
 
 // Only work while the menu is idle. Leave the first slots on a cold launch to the visible row.
 @Composable
-private fun WarmSeriesRow(items: List<ReleaseSummary>, onWarmSeries: () -> Unit) {
-    if (items.isEmpty()) {
-        LaunchedEffect(Unit) {
-            onWarmSeries()
-        }
-        return
-    }
-
+private fun WarmMenuCovers(favorites: List<ReleaseSummary>, items: List<ReleaseSummary>) {
+    if (favorites.isEmpty() && items.isEmpty()) return
     val loader = LocalContext.current.imageLoader
     val requestForPoster = rememberPosterRequestFactory()
-    val posters = remember(items) { items.take(6).mapNotNull { it.posterSource() }.distinct() }
+    val posters = remember(favorites, items) {
+        (favorites.take(6) + items.take(SERIES_POSTER_LOOKAHEAD)).mapNotNull { it.posterSource() }.distinct()
+    }
     LaunchedEffect(loader, posters, requestForPoster) {
         delay(250)
         posters.chunked(2).forEach { batch ->
@@ -871,7 +881,7 @@ private fun WarmSeriesRow(items: List<ReleaseSummary>, onWarmSeries: () -> Unit)
         }
     }
 
-    val (url, fallback) = rememberHomeBackdrop(items.first())
+    val (url, fallback) = rememberHomeBackdrop(items.firstOrNull())
     if (url == null) return
     val request = rememberBackdropImageRequest(url, fallbackUrl = fallback)
     LaunchedEffect(loader, request) {
@@ -894,7 +904,7 @@ private fun HomeBackdrop(item: ReleaseSummary?, onSettled: () -> Unit) {
     LaunchedEffect(backdrop) {
         if (settledBackdrop != backdrop) {
             // Held D-pad keys should move focus without decoding a full-size backdrop per card.
-            if (settledBackdrop.first != null) delay(90)
+            if (settledBackdrop.first != null) delay(215)
             settledBackdrop = backdrop
         }
     }

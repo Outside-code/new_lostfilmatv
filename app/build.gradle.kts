@@ -61,7 +61,7 @@ android {
     defaultConfig {
         applicationId = "com.outside.lostfilmnewtv"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = releaseVersionCodeProvider.get().toInt()
         versionName = releaseVersionNameProvider.get()
         buildConfigField("String", "DESCRIPTION_TRANSLATION_BASE_URL", "\"$descriptionTranslationBaseUrl\"")

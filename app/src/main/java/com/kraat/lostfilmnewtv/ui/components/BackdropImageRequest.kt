@@ -25,6 +25,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Precision
+import coil3.size.Scale
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.backdropRequest
 import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
@@ -56,17 +57,31 @@ internal fun rememberBackdropImageRequest(
     val height = maxOf(window.height, displayMode?.physicalHeight ?: 0)
         .coerceIn(1, 1080)
     return remember(context, url, width, height, crossfadeMillis, cacheInMemory, fallbackUrl) {
-        ImageRequest.Builder(context)
-            .data(url?.let { backdropUrlForDisplay(it, width, height) })
-            .backdropRequest(fallbackUrl?.let { backdropUrlForDisplay(it, width, height) })
-            .size(width, height)
-            .precision(Precision.EXACT)
-            .allowRgb565(false)
-            .memoryCachePolicy(if (cacheInMemory) CachePolicy.ENABLED else CachePolicy.READ_ONLY)
-            .crossfade(crossfadeMillis)
-            .build()
+        backdropImageRequest(context, url, width, height, crossfadeMillis, cacheInMemory, fallbackUrl)
     }
 }
+
+internal fun backdropImageRequest(
+    context: android.content.Context,
+    url: String?,
+    width: Int,
+    height: Int,
+    crossfadeMillis: Int = 0,
+    cacheInMemory: Boolean = true,
+    fallbackUrl: String? = null,
+): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url?.let { backdropUrlForDisplay(it, width, height) })
+        .backdropRequest(fallbackUrl?.let { backdropUrlForDisplay(it, width, height) })
+        // FIT caps both decoded dimensions even for wide episode stills. The view
+        // still crops to fill its bounds at draw time.
+        .size(width, height)
+        .scale(Scale.FIT)
+        .precision(Precision.EXACT)
+        .allowRgb565(false)
+        .memoryCachePolicy(if (cacheInMemory) CachePolicy.ENABLED else CachePolicy.READ_ONLY)
+        .crossfade(crossfadeMillis)
+        .build()
 
 @Composable
 internal fun TvBackdrop(

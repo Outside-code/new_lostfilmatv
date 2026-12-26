@@ -33,6 +33,9 @@ class TmdbImageInterceptorTest {
         val backdrop = "https://image.tmdb.org/t/p/original/backdrop.jpg"
         val other = "https://example.org/t/p/w780/poster.jpg"
 
+        assertEquals("https://image.tmdb.org/t/p/w185/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 172, 1920))
+        assertEquals("https://image.tmdb.org/t/p/w185/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 185, 1920))
+        assertEquals("https://image.tmdb.org/t/p/w342/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 186, 1920))
         assertEquals("https://image.tmdb.org/t/p/w342/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 239, 1920))
         assertEquals("https://image.tmdb.org/t/p/w500/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 477, 3840))
         assertEquals("https://image.tmdb.org/t/p/w500/poster.jpg", TmdbImageInterceptor.thumbnailUrl(poster, 239, 3840))
@@ -40,6 +43,73 @@ class TmdbImageInterceptorTest {
         assertEquals(poster, TmdbImageInterceptor.thumbnailUrl(poster, 640, 3840))
         assertEquals(backdrop, TmdbImageInterceptor.thumbnailUrl(backdrop, 239, 1920))
         assertEquals(other, TmdbImageInterceptor.thumbnailUrl(other, 239, 1920))
+    }
+
+    @Test
+    fun bundledMiniatureIsOnlyUsedForTheMatchingPublicSeasonThumbnail() = runTest {
+        val interceptor = TmdbImageInterceptor(bundledPreviews = { setOf("362-s9.jpg") })
+        val url = "https://www.lostfilm.tv/Static/Images/362/Posters/t_shmoster_s9.jpg"
+        val file = "file:///android_asset/first-row/mini/362-s9.jpg"
+        for (source in listOf(url, "$url?v=1", url.replace("s9.", "s8."),
+            url.replace("t_shmoster", "shmoster"), url.replace("www.lostfilm.tv", "example.org"))) {
+            val request = ImageRequest.Builder(context).data(source).build()
+            interceptor.intercept(FakeChain(request) { req ->
+                assertEquals(if (source == url) file else source, req.data)
+                SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.DISK)
+            })
+        }
+        val tried = mutableListOf<Any>()
+        val request = ImageRequest.Builder(context).data(url).build()
+        interceptor.intercept(FakeChain(request) { req ->
+            tried.add(req.data)
+            if (req.data == file) ErrorResult(null, req, java.io.IOException())
+            else SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
+        })
+        assertEquals(listOf(file, url), tried)
+    }
+
+    @Test
+    fun postersShareCacheAcrossOfficialMirrorsWithoutChangingTheDestination() = runTest {
+        val path = "/Static/Images/362/Posters/t_shmoster_s9.jpg?v=5"
+        val expected = "https://www.lostfilm.today$path"
+        val interceptor = TmdbImageInterceptor()
+        for (domain in listOf("today", "tv", "download")) {
+            val url = "https://www.lostfilm.$domain$path"
+            val initial = ImageRequest.Builder(context).data(url).build()
+            interceptor.intercept(FakeChain(initial) { req ->
+                assertEquals(url, req.data)
+                assertEquals(expected, req.diskCacheKey)
+                assertEquals(expected, req.memoryCacheKey)
+                SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
+            })
+        }
+        assertEquals(null, TmdbImageInterceptor.publicArtworkKey("https://example.org$path"))
+        assertEquals(null, TmdbImageInterceptor.publicArtworkKey("https://www.lostfilm.tv/new/"))
+        assertEquals(null, TmdbImageInterceptor.publicArtworkKey("https://www.lostfilm.tv:9090$path"))
+        assertTrue(TmdbImageInterceptor.publicArtworkKey(expected + "1") != expected)
+    }
+
+    @Test
+    fun bundledArtworkMatchesOnlyItsExactSizeAndRecoversIfAssetIsMissing() = runTest {
+        val interceptor = TmdbImageInterceptor(bundledImages = { setOf("w342-poster.jpg") })
+        val cdn = TmdbImageInterceptor.TMDB_DIRECT_IMAGE_PREFIX
+        val paths = mutableListOf<String>()
+        suspend fun load(path: String, missing: Boolean = false) {
+            val request = ImageRequest.Builder(context).data(cdn + path).build()
+            val result = interceptor.intercept(FakeChain(request) { req ->
+                paths += req.data.toString()
+                if (missing && req.data.toString().startsWith("file:")) ErrorResult(null, req, java.io.IOException())
+                else SuccessResult(ColorDrawable(Color.BLUE).asImage(), req, coil3.decode.DataSource.NETWORK)
+            })
+            assertTrue(result is SuccessResult)
+        }
+        load("w342/poster.jpg")
+        load("w500/poster.jpg")
+        load("w342/other.jpg")
+        load("w342/poster.jpg", missing = true)
+        val local = "file:///android_asset/first-row/cdn/w342-poster.jpg"
+        assertEquals(listOf(local, cdn + "w500/poster.jpg", cdn + "w342/other.jpg",
+            local, cdn + "w342/poster.jpg"), paths)
     }
 
     @Test

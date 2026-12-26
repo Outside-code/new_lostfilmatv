@@ -1,10 +1,6 @@
 package com.kraat.lostfilmnewtv.data.network
 
 import android.os.SystemClock
-import com.kraat.lostfilmnewtv.SERIES_ONLY
-import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
-import com.kraat.lostfilmnewtv.data.parser.isOfficialLostFilmHost
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.LruCache
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -36,11 +32,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal val LOSTFILM_SERIES_PORTRAIT = Extras.Key(false)
 internal val PREFER_LOSTFILM_PORTRAIT = Extras.Key(false)
+internal val RAIL_POSTER = Extras.Key(false)
+internal val HAS_NATIVE_PREVIEW = Extras.Key(false)
 internal val LOSTFILM_COMPACT_ARTWORK = Extras.Key(false)
 internal val LOSTFILM_SCHEDULE_SEASON = Extras.Key<Int?>(null)
 private val PORTRAIT_REQUEST = Extras.Key(false)
 private val VISIBLE_POSTER = Extras.Key(false)
-private val guideFramePath = Regex("""/Static/Images/[0-9]+/Posters/e_[0-9]+_[0-9]+\.jpg""")
 private val BACKDROP_REQUEST = Extras.Key<BackdropRequest?>(null)
 private val ARTWORK_DETAILS_URL = Extras.Key<String?>(null)
 private const val MAX_REMEMBERED_MISSES = 512
@@ -68,14 +65,6 @@ internal class LostFilmArtworkInterceptor(
     private data class PreferredPortrait(val url: String, val expiresAt: Long)
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        if (SERIES_ONLY && !chain.request.getExtra(PORTRAIT_REQUEST)) {
-            val url = (chain.request.data as? String)?.toHttpUrlOrNull()
-            if (url != null && url.isHttps && url.host.isOfficialLostFilmHost() &&
-                guideFramePath.matches(url.encodedPath)
-            ) {
-                return loadFrame(chain, url.encodedPath, url.host.removePrefix("www."))
-            }
-        }
         chain.request.getExtra(BACKDROP_REQUEST)?.let { return loadBackdrop(chain, it.fallbackUrl) }
         if (!chain.request.getExtra(PORTRAIT_REQUEST)) return loadArtwork(chain)
         suspend fun loadOnce() = withTimeoutOrNull(PORTRAIT_TIMEOUT_MS) { loadArtwork(chain) }
@@ -89,27 +78,6 @@ internal class LostFilmArtworkInterceptor(
         // Stay in the painter's coroutine. Scrolling away cancels the delayed retry.
         delay(VISIBLE_RECOVERY_DELAY_MS)
         return loadOnce()
-    }
-
-    // A wide episode still is never a portrait. A busy host must not leave the rail blank.
-    private suspend fun loadFrame(chain: Interceptor.Chain, path: String, host: String): ImageResult {
-        val request = chain.request
-        val primary = withTimeoutOrNull(BACKDROP_ATTEMPT_TIMEOUT_MS) { chain.proceed() }
-        if (primary is SuccessResult) return primary
-
-        // Recreate only the public static path. No URL parameters, cookies or account headers.
-        val mirror = LostFilmBaseUrl.MIRRORS.first { !it.endsWith(".$host") }
-        val retry = request.newBuilder().data(mirror + path).build()
-        val second = withTimeoutOrNull(5500L) { chain.withRequest(retry).proceed() }
-        if (second is SuccessResult) return second
-
-        val banner = request.getExtra(BACKDROP_REQUEST)?.fallbackUrl
-        if (!banner.isNullOrBlank() && banner != request.data) {
-            val fallback = request.newBuilder().data(banner).build()
-            withTimeoutOrNull(BACKDROP_ATTEMPT_TIMEOUT_MS) { chain.withRequest(fallback).proceed() }
-                ?.let { return it }
-        }
-        return second ?: primary ?: ErrorResult(null, request, SocketTimeoutException("Episode frame timed out"))
     }
 
     private suspend fun loadBackdrop(chain: Interceptor.Chain, fallbackUrl: String?): ImageResult {
@@ -134,6 +102,14 @@ internal class LostFilmArtworkInterceptor(
         }
         val source = (request.data as? String)?.let { lostFilmArtworkUrl(it) }
         val alternate = indexed?.alternatePortrait()
+        if (source != null && request.getExtra(RAIL_POSTER)) {
+            val cached = catalogPosterIndex()?.coverFor(source)
+            if (cached != null) {
+                val bundled = request.newBuilder().data(cached).build()
+                val result = chain.withRequest(bundled).proceed()
+                if (result.isPortrait(allowSquare = false)) return result
+            }
+        }
 
         val scheduleSeason = request.getExtra(LOSTFILM_SCHEDULE_SEASON)
         val compact = request.getExtra(LOSTFILM_COMPACT_ARTWORK)
@@ -143,8 +119,9 @@ internal class LostFilmArtworkInterceptor(
             lostFilmSchedulePreviewUrls(source, scheduleSeason.takeIf { it > 0 })
         } else emptyList()
         val width = (chain.size.width as? Dimension.Pixels)?.px ?: 0
+        val rail = request.getExtra(RAIL_POSTER)
         val indexedPoster = indexed?.tmdbPosterUrl()?.let {
-            TmdbImageInterceptor.thumbnailUrl(it, width, if (compact || scheduleSeason != null) 1920 else 3840)
+            TmdbImageInterceptor.thumbnailUrl(it, width, if (compact || scheduleSeason != null || (rail && width <= 342)) 1920 else 3840)
         }
         val indexOnly = detailsUrl != null && request.data == detailsUrl
         if (source == null && alternate == null && !indexOnly) {
@@ -164,6 +141,16 @@ internal class LostFilmArtworkInterceptor(
             portrait ?: allowedSource?.takeUnless(::isLostFilmCatalogPreview)
         } else null
         val candidates = buildList {
+            if (scheduleSeason != null) {
+                val thumbnail = previews.firstOrNull { "/t_shmoster_" in it } ?: portrait?.takeIf { compact }
+                if (thumbnail != null) add(thumbnail)
+            }
+            // The season original can be several MB. A rail has a separate instant
+            // seasonal preview, so use a display-sized cover before the full original.
+            if (rail && nativeFirst != null) {
+                if (alternate != null) add(alternate)
+                if (indexedPoster != null) add(indexedPoster)
+            }
             if (nativeFirst != null) add(nativeFirst)
             if (alternate != null) add(alternate)
             if (preferIndexed && indexedPoster != null) add(indexedPoster)
@@ -181,7 +168,9 @@ internal class LostFilmArtworkInterceptor(
         var retryCandidate: ImageRequest? = null
         for (url in ordered) {
             if (url != source && nowMillis() < (missingPortraits.get(url) ?: 0L)) continue
-            val candidate = request.newBuilder().data(url).build()
+            val candidate = request.newBuilder().data(url).apply {
+                if (rail && portrait != null && url == indexedPoster) extras.set(HAS_NATIVE_PREVIEW, true)
+            }.build()
             val result = if (TmdbImageInterceptor.isTmdbArtworkUrl(url)) {
                 // The CDN interceptor already owns the timeout and its one retry.
                 chain.withRequest(candidate).proceed()

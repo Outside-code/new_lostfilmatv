@@ -90,6 +90,8 @@ interface LostFilmRepository {
         emit(loadPage(pageNumber))
     }
 
+    fun observePage(pageNumber: Int, window: NewReleaseWindow?): Flow<PageState> = observePage(pageNumber)
+
     fun observeMovies(pageNumber: Int, sort: CatalogSort): Flow<PageState> = observeMovies(pageNumber)
 
     fun observeSeriesCatalog(pageNumber: Int, sort: CatalogSort, status: SeriesStatus): Flow<PageState> =

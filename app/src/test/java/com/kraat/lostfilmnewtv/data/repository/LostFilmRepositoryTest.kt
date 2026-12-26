@@ -459,6 +459,79 @@ class LostFilmRepositoryTest {
         assertTrue("Свежий маппинг нельзя трогать", tmdbPosterDao.getByDetailsUrl(freshKey) != null)
     }
 
+    private fun previewIndex(at: Long = NOW): CatalogPosterIndex {
+        val guest = LostFilmListParser().parse(fixture("new-page-1.html"), 1, at)
+            .first { "/series/9-1-1/" in it.detailsUrl }
+            .copy(titleRu = "Local", isWatched = true)
+        return CatalogPosterIndex(readRow = {
+            kotlinx.serialization.json.Json.encodeToString(listOf(guest))
+        }) { "{}" }
+    }
+
+    @Test
+    fun recentTailNeedsAnOrderedOverlapAndCannotSupplyWatchedMarksOrDuplicates() {
+        val template = LostFilmListParser().parse(fixture("new-page-1.html"), 1, NOW)
+            .first { "/series/9-1-1/" in it.detailsUrl }
+        fun episode(show: String, number: Int = 1) = template.copy(
+            detailsUrl = "https://www.lostfilm.tv/series/$show/season_1/episode_$number/",
+            isWatched = true,
+        )
+        val rows = listOf(episode("A"), episode("B"), episode("C"), episode("D"), episode("A", 2))
+        val index = CatalogPosterIndex(readRecent = {
+            kotlinx.serialization.json.Json.encodeToString(rows)
+        }) { "{}" }
+        val live = rows.take(3).map { it.copy(detailsUrl = it.detailsUrl.replace(".tv/", ".today/")) }
+        val item = index.recentTail(live, NOW).single()
+        assertTrue(item.detailsUrl.endsWith("/series/D/season_1/episode_1/"))
+        assertTrue(item.detailsUrl.startsWith(com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl.get() + "/"))
+        assertEquals(item.detailsUrl, item.id)
+        assertFalse(item.isWatched)
+        assertTrue(index.recentTail(live.takeLast(2), NOW).isEmpty())
+        assertTrue(index.recentTail(listOf(live[1], live[0], live[2]), NOW).isEmpty())
+        assertTrue(index.recentTail(live, NOW - 1).isEmpty())
+        assertTrue(index.recentTail(live, NOW + 15L * 86400000).isEmpty())
+        assertTrue(index.recentTail(rows, NOW).isEmpty())
+        assertTrue(CatalogPosterIndex(readRecent = { "broken" }) { "{}" }.recentTail(live, NOW).isEmpty())
+    }
+
+    @Test
+    fun firstRowIsOnlyAPreviewAndCannotReplaceOrMarkTheLiveFeed() = runTest {
+        var requests = 0
+        val repository = createRepository(
+            pageHandler = { requests++; fixture("new-page-1.html") },
+            catalogPosterIndex = previewIndex(),
+        )
+        val preview = repository.observePage(1).first() as PageState.Content
+        assertTrue(preview.isStale)
+        assertFalse(preview.hasNextPage)
+        assertEquals("Local", preview.items.single().titleRu)
+        assertFalse(preview.items.single().isWatched)
+        assertTrue(releaseDao.getSummariesUpToPage(1).isEmpty())
+        assertEquals(0, requests)
+        val live = repository.observePage(1).take(2).toList().last() as PageState.Content
+        assertFalse(live.isStale)
+        assertTrue(live.items.none { it.titleRu == "Local" })
+        val cached = repository.observePage(1).first() as PageState.Content
+        assertFalse(cached.isStale)
+        assertEquals(live.items.first().detailsUrl, cached.items.first().detailsUrl)
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun firstRowSkipsExpiredFutureMalformedAndSignedInPreviews() = runTest {
+        assertTrue(previewIndex(NOW - 49L * 3600000).newReleasePreview(NOW).isEmpty())
+        assertTrue(previewIndex(NOW + 1).newReleasePreview(NOW).isEmpty())
+        assertTrue(CatalogPosterIndex(readRow = { "broken" }) { "{}" }.newReleasePreview(NOW).isEmpty())
+        val repo = createRepository(
+            pageHandler = { fixture("new-page-1.html") },
+            catalogPosterIndex = previewIndex(),
+            isAuthenticated = true,
+        )
+        val result = repo.observePage(1).first() as PageState.Content
+        assertFalse(result.isStale)
+        assertTrue(result.items.none { it.titleRu == "Local" })
+    }
+
     @Test
     fun observePage_skipsNetwork_whenRoomCacheIsFresh() = runTest {
         // Seed Room with cache fetched 5 minutes ago — within 10-min TTL.
@@ -3089,6 +3162,56 @@ class LostFilmRepositoryTest {
     }
 
     @Test
+    fun newPagesFetchInParallelButBecomeVisibleInOrderWithoutRepeatingHttp() = runTest {
+        val window = NewReleaseWindow(this)
+        val third = CompletableDeferred<Unit>()
+        val normal = mutableListOf<Int>()
+        val ahead = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        val repository = createRepository(
+            pageHandler = { number ->
+                normal.add(number)
+                if (number == 2) withContext(Dispatchers.IO) {
+                    check(withTimeoutOrNull(5_000) { third.await() } != null)
+                }
+                fixture("new-page-$number.html")
+            },
+            previewHandler = { number ->
+                ahead.add(number)
+                third.complete(Unit)
+                fixture("new-page-2.html").replace("/series/", "/series/next_")
+            },
+        )
+        repository.observePage(1, window).first()
+        window.focus(0)
+        val second = repository.observePage(2, window).first { it is PageState.Content && !it.isStale }
+        assertEquals(2, (second as PageState.Content).pageNumber)
+        assertTrue(second.items.all { it.pageNumber <= 2 })
+        assertTrue(releaseDao.getPageMetadata(3) == null)
+        window.focus(1)
+        window.focus(0)
+        val result = repository.observePage(3, window).first { it is PageState.Content && !it.isStale }
+        assertTrue((result as PageState.Content).items.any { it.pageNumber == 3 })
+        assertEquals(listOf(1, 2), normal)
+        assertEquals(listOf(3), ahead.toList())
+    }
+
+    @Test
+    fun newPagesDoNotPrefetchAFreshRoomPage() = runTest {
+        val window = NewReleaseWindow(this)
+        val previews = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        val repository = createRepository(
+            pageHandler = { fixture("new-page-$it.html") },
+            previewHandler = { previews.add(it); null },
+        )
+        repository.observePage(1, window).first()
+        seedPage(pageNumber = 3, fetchedAt = NOW)
+        window.focus(0)
+        repository.observePage(2, window).first { it is PageState.Content && !it.isStale }
+        window.take(3)?.await()
+        assertTrue(previews.isEmpty())
+    }
+
+    @Test
     fun observeNextPageShowsCardsWhileWatchingMarksAreStillLoading() = runTest {
         val gate = CompletableDeferred<Unit>()
         val marksStarted = CompletableDeferred<Unit>()
@@ -3461,9 +3584,11 @@ class LostFilmRepositoryTest {
         scheduleCache: ScheduleCache? = null,
         catalogPageCache: CatalogPageCache? = null,
         repositoryClock: () -> Long = { NOW },
+        previewHandler: suspend (Int) -> String? = { null },
     ): LostFilmRepository {
         val fakeHttpClient = FakeLostFilmHttpClient(
             pageHandler = pageHandler,
+            previewHandler = previewHandler,
             detailsHandler = detailsHandler,
             torrentHandler = torrentHandler,
             torrentPageHandler = torrentPageHandler,
@@ -3537,6 +3662,7 @@ private class GatedTmdbResolver(
 }
 
 private class FakeLostFilmHttpClient(
+    private val previewHandler: suspend (Int) -> String? = { null },
     private val pageHandler: suspend (Int) -> String,
     private val detailsHandler: suspend (String) -> String,
     private val torrentHandler: suspend (String) -> String,
@@ -3547,6 +3673,8 @@ private class FakeLostFilmHttpClient(
     private val accountPageHandler: suspend (String) -> String,
 ) : LostFilmHttpClient {
     override suspend fun fetchNewPage(pageNumber: Int): String = pageHandler(pageNumber)
+
+    override suspend fun prefetchNewPage(server: String, pageNumber: Int): String? = previewHandler(pageNumber)
 
     override suspend fun fetchDetails(detailsUrl: String): String {
         return detailsHandler(detailsUrl)

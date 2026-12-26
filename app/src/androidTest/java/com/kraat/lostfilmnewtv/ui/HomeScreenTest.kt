@@ -98,6 +98,42 @@ class HomeScreenTest {
     }
 
     @Test
+    fun lastNewPoster_waitsForNextPageWithoutAnotherPress() = verifyNewPageFocus(false)
+
+    @Test
+    fun lastNewPoster_turningBackCancelsPendingStep() = verifyNewPageFocus(true)
+
+    private fun verifyNewPageFocus(turnBack: Boolean) {
+        val template = seededState().items.first()
+        val cards = (0..2).map { index ->
+            val url = "https://www.lostfilm.today/series/Next$index/season_1/episode_1/"
+            template.copy(id = url, detailsUrl = url, titleRu = "Next$index")
+        }
+        var loading by mutableStateOf(true)
+        composeRule.setContent {
+            val row = if (loading) cards.take(2) else cards
+            LostFilmTheme {
+                HomeScreen(state = HomeUiState(
+                    items = row,
+                    allNewModeState = HomeModeContentState.Content(row),
+                    isPaging = loading,
+                    nextPage = if (loading) 2 else 3,
+                    hasNextPage = loading,
+                ))
+            }
+        }
+        fun card(index: Int) = composeRule.onNodeWithTag(posterTag(cards[index].detailsUrl))
+        composeRule.onNodeWithTag("home-mode-toggle").assertIsFocused().pressRemote(Key.DirectionRight)
+        card(0).assertIsFocused().pressRemote(Key.DirectionRight)
+        card(1).assertIsFocused().pressRemote(Key.DirectionRight)
+        card(1).assertIsFocused()
+        if (turnBack) card(1).pressRemote(Key.DirectionLeft)
+        composeRule.runOnIdle { loading = false }
+        composeRule.waitForIdle()
+        card(if (turnBack) 0 else 2).assertIsFocused()
+    }
+
+    @Test
     fun movingFocus_updatesHero() {
         composeRule.setContent {
             LostFilmTheme {

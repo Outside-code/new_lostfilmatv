@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.input.TextFieldState
@@ -32,7 +33,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kraat.lostfilmnewtv.data.auth.PhoneLoginServer
 import com.kraat.lostfilmnewtv.ui.theme.*
+import com.kraat.lostfilmnewtv.ui.hasLocalNetworkAccess
+import com.kraat.lostfilmnewtv.ui.rememberLocalNetworkAccess
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
@@ -42,13 +46,25 @@ fun AuthScreen(
     onNavigateBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val requestNetworkAccess = rememberLocalNetworkAccess()
+    val scope = rememberCoroutineScope()
+    var accessDenied by remember { mutableStateOf(false) }
+    fun withPhoneAccess(onGranted: () -> Unit) {
+        scope.launch {
+            accessDenied = !requestNetworkAccess(null)
+            if (!accessDenied) onGranted()
+        }
+    }
     val leave = { onNavigateBack() }
     BackHandler(onBack = leave)
     DisposableEffect(viewModel) {
         onDispose { viewModel.leaveAuthScreen() }
     }
     LaunchedEffect(autoStart) {
-        if (autoStart && state is AuthUiState.Idle) viewModel.startPhoneLoginLan()
+        if (autoStart && state is AuthUiState.Idle && context.hasLocalNetworkAccess()) {
+            viewModel.startPhoneLoginLan()
+        }
     }
     LaunchedEffect(state) {
         if (state is AuthUiState.Authenticated) onAuthComplete()
@@ -88,6 +104,12 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (accessDenied && state !is AuthUiState.EnterCredentials) {
+                Text(
+                    "Для входа с телефона разрешите доступ к устройствам поблизости в настройках приложения.",
+                    color = HomeTextSecondary, lineHeight = 22.sp,
+                )
+            }
             when (val current = state) {
                 is AuthUiState.WaitingForPhoneLan -> {
                     PhoneLoginCode(current.url)
@@ -102,7 +124,7 @@ fun AuthScreen(
                 }
                 AuthUiState.Authenticated -> Text("Вход выполнен", color = HomeAccentGold)
                 AuthUiState.Idle -> {
-                    AuthAction("Войти с телефона", state::class, viewModel::startPhoneLoginLan)
+                    AuthAction("Войти с телефона", state::class) { withPhoneAccess(viewModel::startPhoneLoginLan) }
                     AuthAction("Войти на телевизоре", null, viewModel::startCredentialsLogin)
                     AuthAction("Назад", null, leave)
                 }
@@ -112,7 +134,7 @@ fun AuthScreen(
                         is AuthUiState.RecoverableError -> current.messageRes
                     }
                     Text(stringResource(message), color = HomeTextSecondary, lineHeight = 22.sp)
-                    AuthAction("Попробовать ещё раз", state::class, viewModel::retryAuth)
+                    AuthAction("Попробовать ещё раз", state::class) { withPhoneAccess(viewModel::retryAuth) }
                     AuthAction("Войти на телевизоре", null, viewModel::startCredentialsLogin)
                     AuthAction("Назад", null, leave)
                 }

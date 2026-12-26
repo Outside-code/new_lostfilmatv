@@ -36,9 +36,70 @@ class LostFilmMirrorFailoverTest {
 
         assertEquals(VALID_PAGE, result)
         assertEquals(LostFilmBaseUrl.TV, LostFilmBaseUrl.get())
-        assertEquals(listOf("www.lostfilm.today", "www.lostfilm.tv", "www.lostfilm.tv"), requests.map { it.url.host })
+        assertEquals(listOf("www.lostfilm.today", "www.lostfilm.tv"), requests.map { it.url.host })
         requests.forEach { assertNull(it.header("Cookie")) }
         LostFilmBaseUrl.setAutomatic(false)
+        assertEquals(LostFilmBaseUrl.TODAY, LostFilmBaseUrl.get())
+    }
+
+    @Test
+    fun anExplicitServerNeverProbesOtherMirrorsOnFailure() = runTest {
+        LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD, automatic = false)
+        val requests = mutableListOf<Request>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request()
+            throw IOException("offline")
+        }.build()
+        val result = runCatching { OkHttpLostFilmHttpClient(okHttpClient = client).fetchNewPage(1) }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals(listOf("www.lostfilm.download"), requests.map { it.url.host })
+    }
+
+    @Test
+    fun offlineScreensShareFailedProbeButExplicitSelectionResetsIt() = runTest {
+        LostFilmBaseUrl.set(LostFilmBaseUrl.TODAY, automatic = true)
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request().url.host
+            throw IOException("offline")
+        }.build()
+        val feed = OkHttpLostFilmHttpClient(okHttpClient = client)
+        val schedule = OkHttpLostFilmHttpClient(okHttpClient = client)
+        assertTrue(runCatching { feed.fetchNewPage(1) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { schedule.fetchSchedulePage() }.exceptionOrNull() is IOException)
+        assertEquals(listOf("www.lostfilm.today", "www.lostfilm.tv", "www.lostfilm.today"), requests)
+        LostFilmBaseUrl.set(LostFilmBaseUrl.TODAY, automatic = true)
+        assertTrue(runCatching { feed.fetchNewPage(1) }.exceptionOrNull() is IOException)
+        assertEquals(2, requests.count { it == "www.lostfilm.tv" })
+    }
+
+    @Test
+    fun healthyAutoModeMakesOneRequestPerPage() = runTest {
+        LostFilmBaseUrl.set(LostFilmBaseUrl.DOWNLOAD, automatic = true)
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request().url.host
+            response(chain.request(), VALID_PAGE)
+        }.build()
+        val feed = OkHttpLostFilmHttpClient(okHttpClient = client)
+        feed.fetchNewPage(1)
+        feed.fetchSchedulePage()
+        assertEquals(listOf("www.lostfilm.download", "www.lostfilm.download"), requests)
+    }
+
+    @Test
+    fun lookaheadCannotProbeBackupOrForwardCookiesEvenWhenAutomatic() = runTest {
+        LostFilmBaseUrl.set(LostFilmBaseUrl.TODAY, automatic = true)
+        val requests = mutableListOf<Request>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request()
+            throw IOException("offline")
+        }.build()
+        val feed = OkHttpLostFilmHttpClient(okHttpClient = client)
+        assertNull(feed.prefetchNewPage(LostFilmBaseUrl.TV, 4))
+        assertTrue(runCatching { feed.prefetchNewPage(LostFilmBaseUrl.TODAY, 4) }.isFailure)
+        assertEquals(listOf("https://www.lostfilm.today/new/page_4"), requests.map { it.url.toString() })
+        assertNull(requests.single().header("Cookie"))
         assertEquals(LostFilmBaseUrl.TODAY, LostFilmBaseUrl.get())
     }
 

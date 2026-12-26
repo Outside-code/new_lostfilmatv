@@ -4,6 +4,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import com.kraat.lostfilmnewtv.ui.home.HomeFeedMode
+import com.kraat.lostfilmnewtv.ui.components.warmFirstPosters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import com.kraat.lostfilmnewtv.ui.home.HomeViewModel
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,9 +38,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var playbackPreferencesStore: PlaybackPreferencesStore
     @Inject lateinit var descriptionTranslator: DescriptionTranslator
-    @Inject lateinit var homeChannelBackgroundScheduler: HomeChannelBackgroundScheduler
-    @Inject lateinit var appUpdateBackgroundScheduler: AppUpdateBackgroundScheduler
+    @Inject lateinit var homeChannelBackgroundScheduler: dagger.Lazy<HomeChannelBackgroundScheduler>
+    @Inject lateinit var appUpdateBackgroundScheduler: dagger.Lazy<AppUpdateBackgroundScheduler>
 
+    private val home: HomeViewModel by viewModels()
     private var hasResumedOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,6 +49,18 @@ class MainActivity : ComponentActivity() {
         hideLauncherBars()
         val initialDetailsUrl = AppLaunchTarget.parseDetailsUrl(intent)
         val backupUri = AppLaunchTarget.parseSettingsBackupUri(intent)
+        // Start the same feed the UI observes while Compose builds the navigation graph.
+        if (savedInstanceState == null && initialDetailsUrl == null && backupUri == null) {
+            val startedAt = System.currentTimeMillis()
+            home.onStart()
+            val state = home.uiState
+            lifecycleScope.launch(Dispatchers.IO) {
+                val page = state.first { !it.isInitialLoading || it.selectedMode != HomeFeedMode.AllNew }
+                if (page.selectedMode == HomeFeedMode.AllNew && page.items.isNotEmpty()) {
+                    warmFirstPosters(applicationContext, page.items, startedAt)
+                }
+            }
+        }
         setContent {
             var appearance by remember { mutableStateOf(playbackPreferencesStore.readAppearance()) }
             CompositionLocalProvider(LocalDescriptionTranslator provides descriptionTranslator) {
@@ -56,8 +77,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (hasResumedOnce) {
-            homeChannelBackgroundScheduler.requestImmediateRefresh()
-            appUpdateBackgroundScheduler.requestImmediateRefresh()
+            homeChannelBackgroundScheduler.get().requestImmediateRefresh()
+            appUpdateBackgroundScheduler.get().requestImmediateRefresh()
         } else {
             hasResumedOnce = true
         }

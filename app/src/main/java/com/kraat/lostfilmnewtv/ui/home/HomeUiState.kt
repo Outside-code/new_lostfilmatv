@@ -16,6 +16,7 @@ data class HomeModeData(
     val nextPage: Int = 1,
     val hasNextPage: Boolean = true,
     val isVisible: Boolean = true,
+    val previewCount: Int = 0,
 )
 
 data class HomeUiState(

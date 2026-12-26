@@ -2,7 +2,10 @@ package com.kraat.lostfilmnewtv.ui
 
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.input.InputMode
+import android.Manifest
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,12 +19,24 @@ import com.kraat.lostfilmnewtv.ui.theme.LostFilmTheme
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class AuthScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
+
+    @Before
+    fun allowPhoneConnections() {
+        if (Build.VERSION.SDK_INT >= 37) {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.uiAutomation.grantRuntimePermission(
+                instrumentation.targetContext.packageName,
+                Manifest.permission.ACCESS_LOCAL_NETWORK,
+            )
+        }
+    }
 
     @Test
     fun phoneLoginShowsQrAndTvPasswordAlternative() {

@@ -15,6 +15,7 @@ import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
 import com.kraat.lostfilmnewtv.data.parser.resolveUrl
 import com.kraat.lostfilmnewtv.data.repository.DetailsResult
 import com.kraat.lostfilmnewtv.data.repository.LostFilmRepository
+import com.kraat.lostfilmnewtv.data.repository.NewReleaseWindow
 import com.kraat.lostfilmnewtv.data.repository.FavoritesRepository
 import com.kraat.lostfilmnewtv.playback.CardPlaybackPrefetch
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
@@ -131,6 +132,7 @@ class HomeViewModel @Inject constructor(
     private var started = false
     private var catalogServer = LostFilmBaseUrl.get()
     private var favoriteRequestToken = 0L
+    private val newPages = NewReleaseWindow(viewModelScope)
     private var allNewLoadJob: Job? = null
     private var favoriteLoadJob: Job? = null
     private var favoriteSeriesLoadJob: Job? = null
@@ -221,8 +223,9 @@ class HomeViewModel @Inject constructor(
         val md = state.modeData(mode)
         when (mode) {
             HomeFeedMode.AllNew -> {
-                if (md.pagingErrorMessage == null || md.isPaging || state.isInitialLoading || !md.hasNextPage) return
-                loadPage(pageNumber = md.nextPage, isPagingRequest = true)
+                if (md.pagingErrorMessage == null || md.isPaging || state.isInitialLoading) return
+                // A bundled preview cannot paginate until the real first page arrives.
+                if (!md.hasNextPage) onRetry() else loadPage(pageNumber = md.nextPage, isPagingRequest = true)
             }
             HomeFeedMode.Movies, HomeFeedMode.Series -> {
                 if (md.pagingErrorMessage == null || md.isPaging) return
@@ -313,6 +316,9 @@ class HomeViewModel @Inject constructor(
         val state = _uiState.value
         val mode = itemMode(state, itemKey)
         val normalizedKey = preferredDetailsUrl(itemKey) ?: itemKey
+        if (mode == HomeFeedMode.AllNew && mode == state.selectedMode) {
+            newPages.focus(state.items.indexOfFirst { it.detailsUrl == normalizedKey })
+        }
         _focusState.update { focus ->
             focus.copy(
                 rememberedItemKeyByMode = focus.rememberedItemKeyByMode + (mode to normalizedKey),
@@ -461,6 +467,7 @@ class HomeViewModel @Inject constructor(
     fun onModeSelected(mode: HomeFeedMode) {
         val current = _uiState.value
         if (mode == current.selectedMode || mode !in current.availableModes) return
+        if (current.selectedMode == HomeFeedMode.AllNew) newPages.reset()
         preferencesStore.writeHomeSelectedFeedMode(mode)
         // Reset the target rail to its first card when changing sections from the menu.
         _focusState.update { focus ->
@@ -476,6 +483,18 @@ class HomeViewModel @Inject constructor(
             if (mode == HomeFeedMode.FavoriteSeries && favoriteSeriesLoadJob?.isActive != true) {
                 loadFavoriteSeries()
             }
+        }
+    }
+
+    internal fun warmShortFeed() {
+        val state = _uiState.value
+        val feed = state.modeData(HomeFeedMode.AllNew)
+        // Do not cancel a refresh or chase a chain of pages containing duplicate series.
+        if (state.selectedMode == HomeFeedMode.AllNew && feed.nextPage == 2 &&
+            feed.items.size - feed.previewCount in 1..8 && allNewLoadJob?.isActive != true
+        ) {
+            newPages.shortFirstPage()
+            onEndReached()
         }
     }
 
@@ -509,6 +528,7 @@ class HomeViewModel @Inject constructor(
 
     private fun observeAllNewPage() {
         allNewLoadJob?.cancel()
+        newPages.reset()
         _uiState.update { state ->
             val mode = state.modeData(HomeFeedMode.AllNew)
             state.copy(
@@ -526,7 +546,7 @@ class HomeViewModel @Inject constructor(
             var hadCacheEmission = false
             var sawFreshContent = false
             try {
-                repository.observePage(1)
+                repository.observePage(1, newPages)
                     .onCompletion { cause ->
                         // Синхронизацию канала снимаем с пути сбора: syncNow()
                         // ждёт сеть (до 30 резолвов TMDB) и в вызове emit
@@ -556,10 +576,13 @@ class HomeViewModel @Inject constructor(
                                         fullScreenErrorMessage = null,
                                     ).updateMode(HomeFeedMode.AllNew) { md ->
                                         val keepTail = md.nextPage > result.pageNumber + 1
-                                        val tail = if (keepTail) md.items.filter { it.pageNumber > result.pageNumber } else emptyList()
-                                        val updated = (result.items + tail).distinctBy { it.detailsUrl }.latestSeriesReleases()
+                                        val tail = if (keepTail) md.items.dropLast(md.previewCount)
+                                            .filter { it.pageNumber > result.pageNumber } else emptyList()
+                                        val live = (result.items + tail).distinctBy { it.detailsUrl }.latestSeriesReleases()
+                                        val updated = live.withPublicTail(result.previewTail)
                                         md.copy(
                                             items = updated,
+                                            previewCount = updated.size - live.size,
                                             isPaging = false,
                                             pagingErrorMessage = result.pagingErrorMessage,
                                             nextPage = if (keepTail) md.nextPage else result.pageNumber + 1,
@@ -639,7 +662,7 @@ class HomeViewModel @Inject constructor(
         allNewLoadJob = viewModelScope.launch(ioDispatcher) {
             var appliedEmission = false
             try {
-                repository.observePage(pageNumber).collect { result ->
+                repository.observePage(pageNumber, newPages).collect { result ->
                     when (result) {
                         is PageState.Content -> {
                             // Кэш-эмиссия при пагинации — не новые данные: спиннер
@@ -652,7 +675,8 @@ class HomeViewModel @Inject constructor(
                                 showAllNewPagingError(result.pagingErrorMessage, result.items)
                                 return@collect
                             }
-                            val updatedItems = result.items.latestSeriesReleases()
+                            val live = result.items.latestSeriesReleases()
+                            val updatedItems = live.withPublicTail(result.previewTail)
                             _uiState.update { state ->
                                 state.copy(
                                     isInitialLoading = false,
@@ -660,6 +684,7 @@ class HomeViewModel @Inject constructor(
                                 ).updateMode(HomeFeedMode.AllNew) { md ->
                                     md.copy(
                                         items = updatedItems,
+                                        previewCount = updatedItems.size - live.size,
                                         isPaging = false,
                                         pagingErrorMessage = result.pagingErrorMessage,
                                         nextPage = result.pageNumber + 1,
@@ -1021,6 +1046,12 @@ private fun applyOptimisticFavoriteChange(
         idx == -1 || idx > matchingAllNewIndex
     }.let { if (it >= 0) it else favoriteItemsWithoutSeries.size }
     return favoriteItemsWithoutSeries.toMutableList().apply { add(insertIndex, matchingAllNewItem) }
+}
+
+private fun List<ReleaseSummary>.withPublicTail(tail: List<ReleaseSummary>): List<ReleaseSummary> {
+    if (tail.isEmpty()) return this
+    val known = mapTo(hashSetOf()) { it.detailsUrl.seriesSlug() ?: it.detailsUrl }
+    return this + tail.filter { known.add(it.detailsUrl.seriesSlug() ?: it.detailsUrl) }
 }
 
 private fun HomeUiState.withResolvedHomeSelection(

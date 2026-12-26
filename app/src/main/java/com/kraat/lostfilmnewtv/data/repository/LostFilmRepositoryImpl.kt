@@ -28,6 +28,7 @@ import com.kraat.lostfilmnewtv.data.parser.isLostFilmCatalogPreview
 import com.kraat.lostfilmnewtv.data.parser.lostFilmArtworkUrl
 import com.kraat.lostfilmnewtv.data.parser.lostFilmImageUrl
 import com.kraat.lostfilmnewtv.data.parser.BASE_URL
+import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
 import com.kraat.lostfilmnewtv.data.parser.LostFilmDetailsParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmFavoriteSeriesParser
 import com.kraat.lostfilmnewtv.data.parser.LostFilmListParser
@@ -240,7 +241,9 @@ class LostFilmRepositoryImpl(
         }
     }
 
-    override fun observePage(pageNumber: Int): Flow<PageState> = flow {
+    override fun observePage(pageNumber: Int): Flow<PageState> = observePage(pageNumber, null)
+
+    override fun observePage(pageNumber: Int, window: NewReleaseWindow?): Flow<PageState> = flow {
         ensureWatchedOwner()
         cleanupExpiredDataIfNeeded()
 
@@ -250,13 +253,27 @@ class LostFilmRepositoryImpl(
         val cacheFresh = currentItems.isNotEmpty() && metadata != null &&
             currentItems.first().detailsUrl == resolveUrl(currentItems.first().detailsUrl) &&
             (clock() - metadata.fetchedAt) < NEW_RELEASES_ROOM_FRESH_MS
+        suspend fun previewTail(): List<ReleaseSummary> {
+            if (window == null || catalogPosterIndex == null || !SERIES_ONLY) return emptyList()
+            return catalogPosterIndex.recentTail(currentItems, clock()).withIndexedArtwork(preferLostFilm = true)
+        }
+        var preview = if (cacheFresh && metadata.hasNextPage) previewTail() else emptyList()
         if (currentItems.isNotEmpty()) {
             emit(PageState.Content(
                 pageNumber = pageNumber,
                 items = currentItems,
                 hasNextPage = metadata?.hasNextPage ?: true,
                 isStale = !cacheFresh,
+                previewTail = preview,
             ))
+        }
+
+        if (pageNumber == 1 && currentItems.isEmpty() && SERIES_ONLY && !hasAuthenticatedSession()) {
+            val preview = catalogPosterIndex?.newReleasePreview(clock()).orEmpty()
+                .withIndexedArtwork(preferLostFilm = true)
+            if (preview.isNotEmpty()) {
+                emit(PageState.Content(1, preview, hasNextPage = false, isStale = true))
+            }
         }
 
         var loadedPage = pageNumber
@@ -267,7 +284,7 @@ class LostFilmRepositoryImpl(
             hasNextPage = metadata.hasNextPage
         } else {
             val fetchedPage = try {
-                fetchAndPersistPage(pageNumber, deferWatched = true)
+                fetchAndPersistPage(pageNumber, deferWatched = true, window = window)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -286,7 +303,9 @@ class LostFilmRepositoryImpl(
             currentItems = currentItems.withIndexedArtwork(preferLostFilm = true)
             // Paging cancels the previous collector; keep any portraits it did not finish.
             itemsToEnrich = currentItems.filter { it.pageNumber == loadedPage || it.needsCatalogPortrait() }
+            preview = if (hasNextPage) previewTail() else emptyList()
             emit(PageState.Content(
+                previewTail = preview,
                 pageNumber = loadedPage,
                 items = currentItems,
                 hasNextPage = hasNextPage,
@@ -317,7 +336,7 @@ class LostFilmRepositoryImpl(
                     update.byUrl[item.detailsUrl]?.let { item.copy(isWatched = it) } ?: item
                 }
             }
-            emit(PageState.Content(loadedPage, currentItems, hasNextPage, isStale = false))
+            emit(PageState.Content(loadedPage, currentItems, hasNextPage, isStale = false, previewTail = preview))
         }
     }
 
@@ -1099,20 +1118,40 @@ class LostFilmRepositoryImpl(
     private suspend fun fetchAndPersistPage(
         pageNumber: Int,
         deferWatched: Boolean = false,
+        window: NewReleaseWindow? = null,
     ): FetchedPage {
-        var result = fetchReleasePage(pageNumber, deferWatched)
+        var result = fetchReleasePage(pageNumber, deferWatched, window)
         // A page consisting entirely of movies must not leave the rail without a paging trigger.
         while (SERIES_ONLY && result.items.isEmpty() && result.hasNextPage && result.number - pageNumber < 4) {
-            result = fetchReleasePage(result.number + 1, deferWatched)
+            result = fetchReleasePage(result.number + 1, deferWatched, window)
         }
         return result
     }
 
-    private suspend fun fetchReleasePage(pageNumber: Int, deferWatched: Boolean): FetchedPage = coroutineScope {
+    private suspend fun fetchReleasePage(
+        pageNumber: Int,
+        deferWatched: Boolean,
+        window: NewReleaseWindow?,
+    ): FetchedPage = coroutineScope {
         val fetchedAt = clock()
-        val server = BASE_URL
+        val selection = LostFilmBaseUrl.selection
+        val server = selection.url
+        val staged = window?.take(pageNumber)
         val htmlRequest = async(start = CoroutineStart.UNDISPATCHED) {
+            if (staged != null) {
+                val prepared = staged.await()
+                if (prepared != null && LostFilmBaseUrl.selection === selection) return@async prepared
+                // The user may already be going back by the time a failed speculative
+                // request completes. Leave the cursor unchanged for a future forward step.
+                if (!window.stillNeeded(selection)) throw CancellationException("Left forward paging")
+            }
             anonymousHttpClient.fetchNewPage(pageNumber)
+        }
+        if (pageNumber > 1) window?.prepareAfter(pageNumber, selection) { next ->
+            val cached = releaseDao.getPageMetadata(next)
+            if (cached != null && clock() - cached.fetchedAt in 0 until NEW_RELEASES_ROOM_FRESH_MS &&
+                releaseDao.getPageSummaries(next).firstOrNull()?.detailsUrl?.startsWith("$server/") == true
+            ) null else anonymousHttpClient.prefetchNewPage(server, next)
         }
         val hasAuthenticatedSession = hasAuthenticatedSession()
         val sessionKey = if (hasAuthenticatedSession && deferWatched) feedSessionKey() else null
@@ -1123,6 +1162,7 @@ class LostFilmRepositoryImpl(
         if (page.items.isEmpty() && (pageNumber == 1 || !page.hasReleaseList)) {
             throw IOException("Не удалось прочитать список новых релизов")
         }
+        window?.recordLimit(selection, page.highestPageNumber)
         val releases = page.items.visibleReleases()
         val markers = if (SERIES_ONLY && page.watchMarkers.isNotEmpty()) {
             val seriesUrls = releases.mapTo(hashSetOf()) { it.detailsUrl }

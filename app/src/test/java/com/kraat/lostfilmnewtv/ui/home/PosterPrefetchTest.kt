@@ -13,7 +13,7 @@ class PosterPrefetchTest {
 
     @Test
     fun edgesNeverRequestVisibleOrMissingCards() {
-        for (budget in listOf(6, 7, null)) {
+        for (budget in listOf(6, 7, 10, null)) {
             for (reverse in listOf(true, false)) {
                 for (first in 0..29) {
                     val last = minOf(first + 5, 29)

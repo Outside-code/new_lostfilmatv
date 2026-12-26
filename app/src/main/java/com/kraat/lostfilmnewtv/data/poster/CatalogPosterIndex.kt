@@ -15,6 +15,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+private val seasonalPreview = Regex("""^/Static/Images/(\d+)/Posters/t_shmoster_s(\d+)\.jpg$""")
+
+internal fun seasonPreviewName(path: String): String? {
+    val match = seasonalPreview.matchEntire(path.toHttpUrlOrNull()?.encodedPath ?: path)
+        ?: return null
+    return "${match.groupValues[1]}-s${match.groupValues[2]}.jpg"
+}
+
 private val seriesEpisodePath = Regex("""^(/series/[^/]+)/(?:season_\d+|additional)(?:/.*)?$""")
 
 internal fun String.isOfficialAppleTvArtwork(): Boolean = toHttpUrlOrNull()?.let {
@@ -29,11 +37,92 @@ internal fun catalogArtworkUrl(detailsUrl: String, kind: ReleaseKind): String {
 }
 
 @Singleton
-class CatalogPosterIndex internal constructor(read: () -> String) {
+class CatalogPosterIndex internal constructor(
+    readRow: () -> String? = { null },
+    readRecent: () -> String? = { null },
+    listPreviews: () -> Set<String> = { emptySet() },
+    listImages: () -> Set<String> = { emptySet() },
+    read: () -> String,
+) {
     @Inject
-    constructor(@ApplicationContext context: Context) : this({
-        context.assets.open(FILE_NAME).bufferedReader().use { it.readText() }
-    })
+    constructor(@ApplicationContext context: Context) : this(
+        readRow = { context.assets.open("first-row/items.json").bufferedReader().use { it.readText() } },
+        readRecent = { context.assets.open("first-row/recent.json").bufferedReader().use { it.readText() } },
+        listPreviews = { context.assets.list("first-row/mini").orEmpty().toSet() },
+        listImages = { context.assets.list("first-row/cdn").orEmpty().toSet() },
+        read = { context.assets.open(FILE_NAME).bufferedReader().use { it.readText() } },
+    )
+
+    internal val bundledPreviews by lazy {
+        try { listPreviews() } catch (_: java.io.IOException) { emptySet() }
+    }
+
+    internal val bundledImages by lazy {
+        try { listImages() } catch (_: java.io.IOException) { emptySet() }
+    }
+
+    private val firstRow by lazy {
+        try {
+            readRow()?.let { Json.decodeFromString<List<ReleaseSummary>>(it) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // Only public entries from the build. They never become a Room page or a watched mark.
+    internal fun newReleasePreview(now: Long): List<ReleaseSummary> = firstRow.mapNotNull { item ->
+        if (item.kind != ReleaseKind.SERIES || now - item.fetchedAt !in 0L..FIRST_ROW_TTL_MS) return@mapNotNull null
+        val details = resolveUrl(item.detailsUrl)
+        item.copy(
+            id = details, detailsUrl = details, isWatched = false,
+            posterUrl = resolveUrl(item.posterUrl),
+            backdropUrl = item.backdropUrl?.let(::resolveUrl),
+        )
+    }
+
+    private val recent by lazy {
+        try {
+            readRecent()?.let { Json.decodeFromString<List<ReleaseSummary>>(it) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private val recentPositions by lazy {
+        recent.mapIndexed { index, item -> item.episodePath() to index }.toMap()
+    }
+
+    private fun ReleaseSummary.episodePath() = detailsUrl.substringAfter("/series/")
+
+    // Only use older public episodes when the live feed overlaps the snapshot in order.
+    // These are display hints, not a cursor, user history or watched-state updates.
+    internal fun recentTail(live: List<ReleaseSummary>, now: Long): List<ReleaseSummary> {
+        val fetched = recent.firstOrNull()?.fetchedAt ?: return emptyList()
+        if (live.size < 3 || now - fetched !in 0L..SNAPSHOT_MAX_AGE_MS) return emptyList()
+        val end = recentPositions[live.last().episodePath()] ?: return emptyList()
+        if (end < 2 || end == recent.lastIndex) return emptyList()
+        if ((1..2).any { recent[end - it].episodePath() != live[live.lastIndex - it].episodePath() }) {
+            return emptyList()
+        }
+        val seen = live.mapTo(hashSetOf()) { it.episodePath().substringBefore('/') }
+        return recent.asSequence().drop(end + 1).mapNotNull { item ->
+            if (item.kind != ReleaseKind.SERIES || !seen.add(item.episodePath().substringBefore('/'))) {
+                return@mapNotNull null
+            }
+            val url = resolveUrl(item.detailsUrl)
+            item.copy(id = url, detailsUrl = url, isWatched = false, posterUrl = resolveUrl(item.posterUrl),
+                backdropUrl = item.backdropUrl?.let(::resolveUrl))
+        }.take(32).toList()
+    }
+
+    private val bundledCovers by lazy {
+        firstRow.mapIndexedNotNull { index, item ->
+            item.posterUrl.toHttpUrlOrNull()?.encodedPath?.let { it to "file:///android_asset/first-row/$index.jpg" }
+        }.toMap()
+    }
+
+    internal fun coverFor(source: String?): String? =
+        source?.toHttpUrlOrNull()?.encodedPath?.let(bundledCovers::get)
 
     private val snapshot by lazy {
         try {
@@ -42,6 +131,13 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
             Log.w("CatalogPosterIndex", "Unable to load bundled poster index", error)
             Snapshot()
         }
+    }
+
+    internal fun warmUp() {
+        firstRow
+        bundledImages
+        bundledPreviews
+        snapshot
     }
 
     internal fun entry(detailsUrl: String, year: Int?): Entry? {
@@ -134,6 +230,7 @@ class CatalogPosterIndex internal constructor(read: () -> String) {
     }
 
     companion object {
+        private const val FIRST_ROW_TTL_MS = 2L * 24 * 60 * 60 * 1000
         internal const val FILE_NAME = "catalog-posters.json"
         private const val SNAPSHOT_MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
         private val CATALOG_PATH = Regex("/(?:movies|series)/[^/]+")

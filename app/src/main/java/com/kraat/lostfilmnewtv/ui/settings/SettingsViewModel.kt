@@ -1,6 +1,7 @@
 package com.kraat.lostfilmnewtv.ui.settings
 
 import androidx.lifecycle.ViewModel
+import com.kraat.lostfilmnewtv.ui.TORRSERVE_LAN_DENIED
 import androidx.lifecycle.viewModelScope
 import com.kraat.lostfilmnewtv.BuildConfig
 import com.kraat.lostfilmnewtv.data.auth.AuthRepositoryContract
@@ -391,7 +392,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onCheckTorrServeClick() {
+    fun onCheckTorrServeClick(requestNetworkAccess: suspend (String) -> Boolean) {
         if (torrServeCheckJob?.isActive == true) return
         val draft = _uiState.value
         val address = normalizeTorrServeBaseUrl(draft.torrServeBaseUrl)
@@ -407,6 +408,12 @@ class SettingsViewModel @Inject constructor(
             return
         }
         torrServeCheckJob = viewModelScope.launch(ioDispatcher) {
+            if (!requestNetworkAccess(address)) {
+                _uiState.update {
+                    it.copy(torrServeStatusText = TORRSERVE_LAN_DENIED)
+                }
+                return@launch
+            }
             _uiState.update { it.copy(isCheckingTorrServe = true, torrServeStatusText = "Проверяем TorrServe...") }
             val result = runCatching {
                 torrServeEndpointChecker.check(address)

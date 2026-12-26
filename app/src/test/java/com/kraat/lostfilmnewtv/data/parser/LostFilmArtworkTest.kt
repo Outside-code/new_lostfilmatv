@@ -60,6 +60,8 @@ class LostFilmArtworkTest {
             listOf("${directory}image.jpg"),
             lostFilmSchedulePreviewUrls("${directory}icon.jpg", seasonNumber = null),
         )
+        assertEquals("${directory}t_shmoster_s2.jpg",
+            lostFilmSchedulePreviewUrls("${directory}image.jpg", seasonNumber = 2).first())
         assertEquals(emptyList<String>(), lostFilmSchedulePreviewUrls("${directory}image_s2.jpg", seasonNumber = 2))
     }
 

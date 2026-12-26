@@ -79,7 +79,7 @@ private const val CATALOG_POSTERS_BEHIND = 2
 private const val POSTERS_AHEAD = 10
 private const val POSTERS_BEHIND = 8
 private const val POSTER_PREFETCH_CONCURRENCY = 3
-private const val NEW_RELEASES_LOOKAHEAD = 5
+private const val NEW_RELEASES_LOOKAHEAD = 10
 private val HOME_RAIL_CARD_SPACING = 9.dp
 
 internal fun posterPrefetchIndices(
@@ -109,10 +109,11 @@ internal fun posterPrefetchIndices(
 
 // Keep the in-flight download when a neighbour becomes the selected card. Never store
 // BlackholeDecoder's empty image in the memory cache used by the visible backdrop.
+@OptIn(coil3.annotation.ExperimentalCoilApi::class)
 @Composable
 private fun WarmAdjacentBackdrops(items: List<ReleaseSummary>, index: Int, reverse: Boolean) {
     val loader = LocalContext.current.imageLoader
-    for (offset in 0..2) {
+    for (offset in 0..1) {
         val item = items.getOrNull(if (reverse) index - offset else index + offset) ?: break
         key(item.detailsUrl) {
             val (url, fallback) = rememberHomeBackdrop(item)
@@ -120,7 +121,7 @@ private fun WarmAdjacentBackdrops(items: List<ReleaseSummary>, index: Int, rever
                 val request = rememberBackdropImageRequest(url, fallbackUrl = fallback)
                 LaunchedEffect(loader, request) {
                     if (offset == 0) return@LaunchedEffect
-                    delay(60)
+                    delay(340)
                     loader.execute(
                         request.newBuilder()
                             .memoryCachePolicy(CachePolicy.DISABLED)
@@ -130,6 +131,27 @@ private fun WarmAdjacentBackdrops(items: List<ReleaseSummary>, index: Int, rever
                 }
             }
         }
+    }
+}
+
+internal class PageWarmupWindow {
+    private var furthest = -1
+    private var lastPage = 0
+    private var extraPages = 0
+
+    fun advance(position: Int, page: Int, shortOnCards: Boolean = false): Boolean {
+        if (page < lastPage) furthest = -1
+        if (page == lastPage || position < furthest) return false
+        if (position == furthest) {
+            if (!shortOnCards || extraPages == 0) return false
+            extraPages--
+        } else {
+            // A page may contain only episodes of series we already have.
+            extraPages = if (shortOnCards && position > 0) 2 else 0
+        }
+        lastPage = page
+        furthest = position
+        return true
     }
 }
 
@@ -174,6 +196,7 @@ fun HomeRail(
     onMoveToNextMode: (() -> Unit)? = null,
     onEndReached: () -> Unit,
     pageWarmupDistance: Int = 0,
+    previewCount: Int = 0,
     nextPage: Int? = null,
     seriesWithNewEpisodes: Set<String> = emptySet(),
     firstCardLeftTarget: FocusRequester? = leftTargetRequester,
@@ -221,21 +244,35 @@ fun HomeRail(
     val requestForPoster = rememberPosterRequestFactory()
     val imageLoader = LocalContext.current.imageLoader
 
-    LaunchedEffect(railId, items.size, pageWarmupDistance, nextPage) {
+    // Bound replenishment by actual forward movement, even across duplicate-only pages.
+    val pageWindow = remember(railId, itemKeys.firstOrNull(), pageWarmupDistance) { PageWarmupWindow() }
+    LaunchedEffect(pageWindow, itemKeys, nextPage, previewCount) {
         if (items.isEmpty() || pageWarmupDistance == 0 || nextPage == null) return@LaunchedEffect
-        val preloadFromIndex = (items.lastIndex - pageWarmupDistance).coerceAtLeast(0)
+        val liveEnd = items.lastIndex - previewCount
+        // With a verified continuation already on screen keep only one live row ahead.
+        val distance = if (previewCount >= pageWarmupDistance) 6 else pageWarmupDistance
+        val preloadFromIndex = (liveEnd - distance).coerceAtLeast(0)
         snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            focusedCardKey != null && lastVisible >= preloadFromIndex
-        }.first { it }
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (last < preloadFromIndex) null else focusedCardKey?.let(indices::get)
+        }.first { position ->
+            position != null && pageWindow.advance(
+                position, nextPage, shortOnCards = preferLostFilm && items.lastIndex - position < 10,
+            )
+        }
         requestNextPage()
     }
 
+    val context = LocalContext.current
     LaunchedEffect(railId, imageLoader, requestForPoster) {
         val inWindow = mutableMapOf<PosterSource, Job>()
-        // A season portrait can be several MB. Leave a slot for a visible card.
-        val permits = Semaphore(if (preferLostFilm) 1 else POSTER_PREFETCH_CONCURRENCY)
-        val budget = if (preferLostFilm) NEW_RELEASES_LOOKAHEAD else catalogPosterBudget
+        val permits = Semaphore(POSTER_PREFETCH_CONCURRENCY)
+        val budget = when {
+            preferLostFilm -> NEW_RELEASES_LOOKAHEAD
+            railId == HOME_RAIL_FAVORITE_SERIES -> SERIES_POSTER_LOOKAHEAD
+            else -> catalogPosterBudget
+        }
+        var initialWindow = true
         var previousFirst = 0
         var reverse = false
         snapshotFlow {
@@ -255,6 +292,11 @@ fun HomeRail(
                 return@collectLatest
             }
             val (current, first, last) = window
+            // Give visible requests the first connection slots. Movement cancels this grace period.
+            if (initialWindow) {
+                initialWindow = false
+                delay(180)
+            }
             if (first != previousFirst) reverse = first < previousFirst
             previousFirst = first
             val pending = posterPrefetchIndices(first, last, current.size, budget, reverse)
@@ -269,9 +311,12 @@ fun HomeRail(
             }
             for (poster in pending) {
                 if (poster !in inWindow) {
-                    inWindow[poster] = launch {
+                    // A change of viewport cancels collectLatest's child scope. Keep downloads
+                    // in the rail scope instead, until the poster actually leaves the buffer.
+                    inWindow[poster] = this@LaunchedEffect.launch {
                         permits.withPermit {
-                            val request = requestForPoster(poster)
+                            val preview = if (preferLostFilm) poster.lostFilmPreviewRequest(context) else null
+                            val request = preview ?: requestForPoster(poster)
                             // Reuse the decoded card in the existing bounded Coil cache.
                             imageLoader.execute(if (SERIES_ONLY) request else
                                 request.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY).build())
@@ -282,6 +327,28 @@ fun HomeRail(
         }
     }
 
+    // Keep at most one right press while the next page is arriving. Never
+    // steal focus if the viewer already turned back or left the rail.
+    var waitingAt by remember(railId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(waitingAt, focusedCardKey, itemKeys, nextPage, isPaging) {
+        val anchor = waitingAt ?: return@LaunchedEffect
+        if (focusedCardKey != anchor || anchor !in indices) {
+            waitingAt = null
+            return@LaunchedEffect
+        }
+        val index = indices.getValue(anchor) + 1
+        val next = itemKeys.getOrNull(index)
+        if (next == null) {
+            if (!isPaging && nextPage == null) waitingAt = null
+            return@LaunchedEffect
+        }
+        val requester = cardFocusRequesters[homeItemKey(railId, next)] ?: return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.key == next }) {
+            listState.scrollToItem((index - 4).coerceAtLeast(0))
+        }
+        if (focusedCardKey == anchor) requestFocusWhenReady(requester)
+        waitingAt = null
+    }
     val step = remember(railId) { RailStep() }
     var movingBack by remember(railId) { mutableStateOf(false) }
     if (railId == HOME_RAIL_SERIES || railId == HOME_RAIL_ALL_NEW) {
@@ -452,7 +519,15 @@ fun HomeRail(
                                 }
 
                                 if (SERIES_ONLY) {
+                                    if (event.key != Key.DirectionRight) waitingAt = null
                                     if (event.key == Key.DirectionLeft) return@onPreviewKeyEvent stepLeft(index)
+                                    if (event.key == Key.DirectionRight && index == items.lastIndex &&
+                                        nextPage != null && pageWarmupDistance > 0
+                                    ) {
+                                        if (preferLostFilm) waitingAt = item.detailsUrl
+                                        if (!isPaging && event.nativeKeyEvent.repeatCount == 0) requestNextPage()
+                                        return@onPreviewKeyEvent true
+                                    }
                                     step.reset()
                                 }
                                 when {

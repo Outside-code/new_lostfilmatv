@@ -471,6 +471,35 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun checkTorrServeCanRetryAfterNetworkPermissionDenied() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            installedVersion = "1.0.0",
+            initialPlaybackQuality = PlaybackQualityPreference.Q1080,
+            initialUpdateMode = UpdateCheckMode.MANUAL,
+            refreshSavedUpdateState = { AppUpdateRefreshResult.UpToDate(installedVersion = "1.0.0") },
+            ioDispatcher = dispatcher,
+        )
+        val url = "http://192.168.1.7:8090"
+        viewModel.onTorrServeBaseUrlChanged(url)
+        viewModel.onCheckTorrServeClick { error("Unsaved addresses must not request permission") }
+        advanceUntilIdle()
+        assertEquals("Сохраните настройки TorrServe перед проверкой", viewModel.uiState.value.torrServeStatusText)
+
+        checkNotNull(lastSettingsPreferencesStore).writeTorrServeBaseUrl(url)
+        viewModel.onCheckTorrServeClick { address ->
+            assertEquals(url, address)
+            false
+        }
+        advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.isCheckingTorrServe)
+        assertEquals(true, viewModel.uiState.value.torrServeStatusText?.contains("локальной сети"))
+
+        viewModel.onCheckTorrServeClick { true }
+        advanceUntilIdle()
+        assertEquals("TorrServe доступен", viewModel.uiState.value.torrServeStatusText)
+    }
+
+    @Test
     fun onInstallUpdateFailed_showsUserFacingErrorMessage() = runTest(dispatcher) {
         val viewModel = createViewModel(
             installedVersion = "1.0.0",

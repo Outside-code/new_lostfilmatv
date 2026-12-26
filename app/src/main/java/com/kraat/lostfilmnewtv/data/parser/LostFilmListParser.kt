@@ -25,6 +25,7 @@ internal data class ParsedNewReleasesPage(
     val watchMarkers: List<ReleaseWatchMarker>,
     val hasReleaseList: Boolean,
     val hasNextPage: Boolean,
+    val highestPageNumber: Int?,
 )
 
 class LostFilmListParser {
@@ -51,6 +52,7 @@ class LostFilmListParser {
             items = items,
             watchMarkers = if (includeWatchMarkers) parseWatchMarkers(rows) else emptyList(),
             hasReleaseList = document.selectFirst(".serials-list") != null,
+            highestPageNumber = highestPageNumber,
             hasNextPage = items.isNotEmpty() && (highestPageNumber == null || pageNumber < highestPageNumber),
         )
     }

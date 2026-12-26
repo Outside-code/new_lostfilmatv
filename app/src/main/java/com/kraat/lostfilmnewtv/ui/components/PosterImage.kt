@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +90,15 @@ fun PosterImage(
             if (state == PosterState.LOADING) PosterSkeleton(Modifier.fillMaxSize())
             PosterPlaceholder(Modifier.fillMaxSize(), placeholderTitle)
             // The thumbnail can fill an empty card but never gates a memory/disk hit.
-            if (thumbnailRequest != null) {
+            var showPreview by remember(thumbnailRequest) { mutableStateOf(false) }
+            if (thumbnailRequest != null && !showPreview) {
+                // Allow a memory or disk hit to finish before spending a connection on a preview.
+                LaunchedEffect(thumbnailRequest) {
+                    delay(55)
+                    showPreview = true
+                }
+            }
+            if (thumbnailRequest != null && showPreview) {
                 AsyncImage(
                     model = thumbnailRequest,
                     contentDescription = null,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.kraat.lostfilmnewtv.ui.components.PrefetchArtwork
 import coil3.request.crossfade
 import com.kraat.lostfilmnewtv.R
 import com.kraat.lostfilmnewtv.data.model.ScheduleDay
@@ -46,7 +47,6 @@ import com.kraat.lostfilmnewtv.ui.theme.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val pill = RoundedCornerShape(50)
@@ -187,6 +187,8 @@ internal fun ColumnScope.SeriesCalendar(
             Text("›", fontSize = 24.sp, color = if (index < days.lastIndex) DetailsTextSecondary else HomePanelBorder)
         }
         Spacer(Modifier.height(15.dp))
+        val context = LocalContext.current
+        PrefetchArtwork(list, day.items) { scheduleImageRequest(context, it) }
         LazyColumn(state = list, modifier = Modifier.testTag(listTag), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             itemsIndexed(day.items, key = { _, item -> item.focusKey(day.date) }) { n, item ->
                 CalendarRow(
@@ -258,23 +260,26 @@ private fun CalendarRow(
 private fun CalendarFrame(item: ScheduleItem, season: Int?, episode: Int?, modifier: Modifier) {
     val directory = remember(item.posterUrl) { guideDirectory(null, item.posterUrl, emptyList()) } ?: return
     val context = LocalContext.current
-    var request by remember(item.targetUrl, directory) { mutableStateOf<ImageRequest?>(null) }
-    LaunchedEffect(item.targetUrl, directory, season, episode) {
-        delay(120)
+    val request = remember(context, directory, season, episode) {
         val banner = lostFilmArtworkUrl("$directory/poster.jpg")
         val frame = if (season != null && episode != null && episode in 1..998) {
             lostFilmArtworkUrl("$directory/e_${season}_${episode}.jpg")
         } else null
-        request = ImageRequest.Builder(context).data(frame ?: banner).backdropRequest(banner)
-            .size(560, 260).crossfade(130).build()
+        ImageRequest.Builder(context).data(frame ?: banner).backdropRequest(banner)
+            .size(560, 260).crossfade(80).build()
     }
-    if (request != null) {
-        Box(modifier.width(245.dp).fillMaxHeight()) {
-            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                0f to FocusBackground, .35f to Color.Transparent, .65f to Color.Transparent, 1f to FocusBackground,
-            )))
-        }
+    // The row cover is already visible. Only fetch the much larger still after a brief dwell.
+    var settled by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        kotlinx.coroutines.delay(190)
+        settled = true
+    }
+    if (!settled) return
+    Box(modifier.width(245.dp).fillMaxHeight()) {
+        AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to FocusBackground, .35f to Color.Transparent, .65f to Color.Transparent, 1f to FocusBackground,
+        )))
     }
 }
 

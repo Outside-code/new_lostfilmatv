@@ -11,6 +11,9 @@ import coil3.disk.directory
 import coil3.network.CacheStrategy
 import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.NetworkFetcher
+import coil3.network.NetworkClient
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.okhttp.asNetworkClient
@@ -21,6 +24,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import com.kraat.lostfilmnewtv.data.db.LostFilmDatabase
 import javax.inject.Inject
@@ -28,6 +32,7 @@ import java.util.concurrent.TimeUnit
 import com.kraat.lostfilmnewtv.playback.PlaybackPreferencesStore
 import com.kraat.lostfilmnewtv.playback.scheduleLocalMaintenance
 import com.kraat.lostfilmnewtv.data.parser.LostFilmBaseUrl
+import com.kraat.lostfilmnewtv.data.network.HAS_NATIVE_PREVIEW
 import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LostFilmArtworkInterceptor
 import com.kraat.lostfilmnewtv.data.poster.CatalogPosterIndex
@@ -60,6 +65,10 @@ class LostFilmApplication : Application(), Configuration.Provider, SingletonImag
         CoroutineScope(Dispatchers.IO).launch {
             okHttpClient.get()
             database.get()
+            catalogPosterIndex.get().warmUp()
+            // Register periodic jobs off the startup path. The first automatic backup can
+            // also start disk I/O immediately when WorkManager has no previous record.
+            delay(2_000)
             scheduleLocalMaintenance(WorkManager.getInstance(this@LostFilmApplication))
         }
     }
@@ -86,18 +95,39 @@ class LostFilmApplication : Application(), Configuration.Provider, SingletonImag
                         .callTimeout(25, TimeUnit.SECONDS)
                         .build()
                 }
+                val artworkNetwork by lazy { ArtworkNetworkClient(imageClient.asNetworkClient()) }
                 add(NetworkFetcher.Factory(
-                    networkClient = { imageClient.asNetworkClient() },
+                    networkClient = { artworkNetwork },
                     cacheStrategy = { CacheSuccessfulArtwork },
                     concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
                 ))
                 add(LostFilmArtworkInterceptor(catalogPosterIndex = { catalogPosterIndex.get() }))
-                add(TmdbImageInterceptor())
+                add(TmdbImageInterceptor(
+                    bundledImages = { catalogPosterIndex.get().bundledImages },
+                    bundledPreviews = { catalogPosterIndex.get().bundledPreviews },
+                ))
             }
             .build()
     }
 }
 
+// A cold CDN must not open a TLS connection for every visible and prefetched poster.
+// This sits after Coil's memory and disk caches; hits never queue behind downloads.
+internal class ArtworkNetworkClient(private val delegate: NetworkClient) : NetworkClient {
+    private val slots = Semaphore(3)
+    private val upgrades = Semaphore(2)
+
+    override suspend fun <T> executeRequest(
+        request: NetworkRequest,
+        block: suspend (NetworkResponse) -> T,
+    ): T {
+        if (!TmdbImageInterceptor.isTmdbArtworkUrl(request.url)) return delegate.executeRequest(request, block)
+        suspend fun download() = slots.withPermit { delegate.executeRequest(request, block) }
+        // Reserve capacity for cards with no LostFilm thumbnail and for the selected backdrop.
+        return if (request.extras[HAS_NATIVE_PREVIEW] == true) upgrades.withPermit { download() }
+        else download()
+    }
+}
 
 // LostFilm can publish a missing portrait later. Only successful image responses
 // should survive on disk between attempts.

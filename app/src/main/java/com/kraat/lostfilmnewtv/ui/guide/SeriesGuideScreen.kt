@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.kraat.lostfilmnewtv.ui.components.PrefetchArtwork
 import androidx.compose.ui.platform.LocalContext
 import com.kraat.lostfilmnewtv.SERIES_ONLY
 import com.kraat.lostfilmnewtv.data.network.backdropRequest
@@ -398,6 +399,9 @@ private fun GuideContent(
                     else -> "Просмотрено ${list.count { it.isWatched }} из ${list.size}"
                 }, color = DetailsTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            fun frameRequest(frame: String?) = ImageRequest.Builder(context)
+                .data(frame ?: banner).size(342, 192).backdropRequest(banner).build()
+            if (SERIES_ONLY) PrefetchArtwork(scroll, list) { frameRequest(it.frameUrl(directory)) }
             LazyRow(state = scroll, contentPadding = PaddingValues(horizontal = 40.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(list, key = { _, e -> e.detailsUrl }) { i, e ->
@@ -418,8 +422,7 @@ private fun GuideContent(
                             Text("Серия ${e.episodeNumber}", color = DetailsTextMuted, fontSize = 14.sp)
                             val frame = e.frameUrl(directory)
                             val image = remember(context, frame, banner) {
-                                if (SERIES_ONLY) ImageRequest.Builder(context).data(frame ?: banner)
-                                    .backdropRequest(banner).build() else frame
+                                if (SERIES_ONLY) frameRequest(frame) else frame
                             }
                             AsyncImage(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             if (e.isWatched) Text("✓", Modifier.align(Alignment.TopEnd).padding(5.dp)

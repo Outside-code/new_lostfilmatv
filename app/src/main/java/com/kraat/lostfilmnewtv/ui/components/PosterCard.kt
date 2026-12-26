@@ -44,7 +44,11 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Border
+import android.content.Context
+import coil3.imageLoader
 import coil3.request.ImageRequest
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import coil3.size.Scale
 import com.kraat.lostfilmnewtv.data.model.ReleaseKind
 import com.kraat.lostfilmnewtv.data.model.ReleaseSummary
@@ -52,7 +56,9 @@ import com.kraat.lostfilmnewtv.data.network.TmdbImageInterceptor
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_COMPACT_ARTWORK
 import com.kraat.lostfilmnewtv.data.network.LOSTFILM_SERIES_PORTRAIT
 import com.kraat.lostfilmnewtv.data.network.PREFER_LOSTFILM_PORTRAIT
+import com.kraat.lostfilmnewtv.data.network.RAIL_POSTER
 import com.kraat.lostfilmnewtv.data.network.artworkDetailsUrl
+import com.kraat.lostfilmnewtv.data.parser.lostFilmBackdropUrl
 import com.kraat.lostfilmnewtv.data.parser.lostFilmPlaybackThumbnailUrl
 import com.kraat.lostfilmnewtv.data.poster.catalogArtworkUrl
 import com.kraat.lostfilmnewtv.ui.theme.FocusBackground
@@ -258,7 +264,7 @@ internal data class PosterSource(
     val preferLostFilm: Boolean = false,
 ) {
     fun lostFilmPreviewRequest(context: android.content.Context): ImageRequest? {
-        if (!preferLostFilm || !preferSeriesPortrait) return null
+        if (!preferSeriesPortrait) return null
         val thumbnail = lostFilmPlaybackThumbnailUrl(url) ?: return null
         return ImageRequest.Builder(context).data(thumbnail).size(120, 160).build()
     }
@@ -287,18 +293,59 @@ internal fun rememberPosterRequestFactory(): (PosterSource) -> ImageRequest {
     val displayWidthPx = maxOf(windowWidthPx, outputWidthPx)
 
     return remember(context, targetWidthPx, targetHeightPx, displayWidthPx) {
-        { poster: PosterSource ->
-            ImageRequest.Builder(context)
-                .data(TmdbImageInterceptor.thumbnailUrl(poster.url, targetWidthPx, displayWidthPx))
-                .size(targetWidthPx, targetHeightPx)
-                .scale(Scale.FILL)
-                .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, !poster.preferLostFilm && displayWidthPx <= 1920) }
-                .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, poster.preferSeriesPortrait) }
-                .apply { extras.set(PREFER_LOSTFILM_PORTRAIT, poster.preferLostFilm) }
-                .artworkDetailsUrl(poster.detailsUrl)
-                .portraitRequest()
-                .build()
-        }
+        { poster: PosterSource -> poster.request(context, targetWidthPx, targetHeightPx, displayWidthPx) }
+    }
+}
+
+private fun PosterSource.request(
+    context: Context,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
+    displayWidthPx: Int,
+): ImageRequest = ImageRequest.Builder(context)
+    .data(TmdbImageInterceptor.thumbnailUrl(url, targetWidthPx, displayWidthPx))
+    .size(targetWidthPx, targetHeightPx)
+    .scale(Scale.FILL)
+    .apply { extras.set(LOSTFILM_COMPACT_ARTWORK, !preferLostFilm && displayWidthPx <= 1920) }
+    .apply { extras.set(LOSTFILM_SERIES_PORTRAIT, preferSeriesPortrait) }
+    .apply {
+        extras.set(PREFER_LOSTFILM_PORTRAIT, preferLostFilm)
+        extras.set(RAIL_POSTER, true)
+    }
+    .artworkDetailsUrl(detailsUrl)
+    .portraitRequest()
+    .build()
+
+// Begin decoding as soon as the first page arrives, before the first LazyRow layout.
+// The same URL, dimensions and extras as PosterCard make these memory-cache hits.
+@OptIn(coil3.annotation.ExperimentalCoilApi::class)
+internal suspend fun warmFirstPosters(
+    context: Context,
+    items: List<ReleaseSummary>,
+    startedAt: Long,
+) = coroutineScope {
+    val metrics = context.resources.displayMetrics
+    val width = (POSTER_CARD_WIDTH.value * metrics.density * POSTER_FOCUSED_SCALE).roundToInt()
+    val height = (POSTER_CARD_HEIGHT.value * metrics.density * POSTER_FOCUSED_SCALE).roundToInt()
+    val loader = context.imageLoader
+    val first = items.firstOrNull()
+    val fallback = first?.posterUrl?.let(::lostFilmBackdropUrl)
+    val backdrop = first?.backdropUrl?.takeIf(String::isNotBlank) ?: fallback
+    if (backdrop != null) launch {
+        val request = backdropImageRequest(
+            context, backdrop, metrics.widthPixels.coerceIn(1, 1920), metrics.heightPixels.coerceIn(1, 1080),
+            fallbackUrl = fallback,
+        )
+        // Decode just the first background. Home reads it from the same bounded memory
+        // cache, but subsequent backgrounds are disk-only while moving through the rail.
+        loader.execute(request)
+    }
+    items.take(6).forEach { item ->
+        val poster = item.posterSource(preferLostFilm = true) ?: return@forEach
+        // A live page has already spent part of the launch budget waiting for HTML.
+        // Start its small cover immediately. Room and the bundled row use the final image.
+        val preview = if (item.fetchedAt >= startedAt) poster.lostFilmPreviewRequest(context) else null
+        launch { loader.execute(preview ?: poster.request(context, width, height, metrics.widthPixels)) }
     }
 }
 
